@@ -10,7 +10,8 @@ smooth weights, d3 lowest eigenvalues with smooth weights, d4 contrast, d5 const
 that a sheared grid stands for (c2 has that grid); with coefficients that jump: e1 layers on grid planes, e2 layers
 between grid planes, e3 checkerboard, e4 0-forms with the constant source 1; cost: f1 source problems with every
 solver, f2 the same for 0-forms, f3 solvers against skewness, contrast and anisotropy, f4 three dimensions, f5 lowest
-eigenvalues (times need --jobs 1, and a first pass with --warm, which compiles the kernels). Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
+eigenvalues (times need --jobs 1, and a first pass with --warm, which compiles the kernels); twisted forms, which live on
+the dual complex: g1 source problems, g2 lowest eigenvalues. Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
 again: runs that the file has already are skipped. A refused combination of star and grid gives one row, `refused`.
 """
 from __future__ import annotations
@@ -142,6 +143,8 @@ def solver_options(case: dict) -> str:
 
 
 def keys(stage: str) -> list[str]:
+    if stage[0] == "g":
+        return [*KEYS, "orientation"]
     return [*KEYS, "coefficient", "solver"] if stage[0] == "f" else [*KEYS, "coefficient"] if stage[0] in "de" else KEYS
 
 
@@ -167,6 +170,8 @@ def mesh(case: dict) -> dict:
 def config(case: dict, out: str) -> dict:
     model = {"type": "hodge-laplacian", "hodge_star": STARS[case["star"]], "variables": {"u": {"degree": case["degree"]}},
              "measures": {}}
+    if case.get("orientation"):
+        model["variables"]["u"]["orientation"] = case["orientation"]
     if case["degree"] > 0:
         model["formulation"] = "mixed"
     if case.get("coefficient", "unit") != "unit":
@@ -282,6 +287,17 @@ def cases(stage: str):
         yield from add("eigen", 3, ["wavy-0.06"], four[:3], both[:1], [1], MAPPED[:-1], [8, 12])
     elif stage[0] in "def":
         yield from coefficient_cases(stage, add)
+    elif stage[0] == "g":  # the runs on the primal complex are in b1, b2, c1 and c2
+        def dual(*args):
+            for c in add(*args):
+                yield c | {"orientation": "twisted"}
+        fine = [16, 24, 32, 48, 64]
+        for grids, stars in ((["uniform", "stretched"], CORE), (["wavy-0.06"], MAPPED)):
+            if stage == "g1":
+                yield from dual("source", 2, grids, four[1:2], both[1:], [0, 1, 2], stars, fine)
+                yield from dual("source", 2, grids[:1], four[:1], both[:1], [0, 1, 2], stars, fine)
+            elif stage == "g2":
+                yield from dual("eigen", 2, grids, four[:2], both[:1], [1], stars, fine)
     else:
         raise SystemExit(f"unknown stage {stage}")
 

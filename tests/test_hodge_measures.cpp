@@ -352,8 +352,9 @@ TEST(HodgeMeasures, ConfigurationErrors)
     std::string small = box(2, 5, "essential");
     small.replace(small.find("stencil_width: 5"), 16, "stencil_width: 2");
     expect(small + hodge(1, whitney, source + ", measures: {}") + steady, "measures.common_norm");
-    // The 1-form on the dual complex.
-    expect(box(2, 16, "essential", "twisted-on-primal") + hodge(1, "", source + ", measures: {}", false) + steady, "measures");
+    // The high-order variants have no mass matrix for a form on the dual complex. The default norm has.
+    expect(box(2, 16, "essential", "twisted-on-primal") + hodge(1, "", source + ", measures: {common_norm: {scheme: high-order}}", false) + steady, "common_norm");
+    EXPECT_EQ(refused(box(2, 16, "essential", "twisted-on-primal") + hodge(1, "", source + ", measures: {}", false) + steady), "");
     if (!declib::EigenSolver::available()) return;
     expect(box(2, 48, "essential") + hodge(1, whitney, "") + "eigen: {count: all}\n", "5000");
     expect(box(2, 16, "essential") + hodge(1, whitney, "") + "eigen: {count: all, check_multiplicity: true}\n", "check_multiplicity");

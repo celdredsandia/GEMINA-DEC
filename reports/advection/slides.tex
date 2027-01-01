@@ -18,7 +18,7 @@
 \title{Transport of differential forms}
 \subtitle{Reconstructions, limiters, grids and boundaries in GEMINA-DEC's advection model}
 \author{The GEMINA-DEC developers}
-\date{Seventh edition, 27 December 2026}
+\date{Seventh edition, revised 30 December 2026}
 
 \begin{document}
 \begin{frame}[plain]
@@ -261,7 +261,7 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \begin{itemize}
   \item 0-forms and 1-forms: a vector velocity. Densities: a flux and the geometric carrier.
   \item Only 0-forms converge for smooth data without the carrier.
-  \item \alert{WENO7-Z and WENO5-Z amplify round-off.} MP5 does not, and is the choice here.
+  \item \alert{MP5 is the choice here}: the best or close to it for every degree. Constant densities hold with every scheme.
 \end{itemize}
 \end{frame}
 

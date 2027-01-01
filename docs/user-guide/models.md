@@ -408,11 +408,13 @@ model:
 
 The higher orders need a wider `mesh.stencil_width` and enough cells per axis;
 DecLib++'s message says how many. $M_{k-1}^{-1}$ is not sparse for these stars,
-so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it, and
-the solved form must be hosted on the primal complex (choose
-`mesh.grid_mapping`). They run `steady` and `eigen`, not `timestepping`. The
-`high-order` variants `pam` and `full` take only zero data on `natural` faces. The
-error columns use the norm of the chosen star. Steady runs of the mixed form
+so $k \ge 1$ needs `formulation: mixed`, whose matrix does not contain it.
+They run `steady` and `eigen`, not `timestepping`. When the solved form is
+hosted on the dual complex, the star takes its metric there, so that the mass
+matrices of the dual cells are the sparse ones; every scheme can do this except
+`high-order`, which needs a solved form on the primal complex (choose
+`mesh.grid_mapping`). The `high-order` variants `pam` and `full` take only zero
+data on `natural` faces. The error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
 in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
@@ -473,8 +475,10 @@ model:
   NaN for an eigenspace that `count` cuts, and for modes the grid does not
   resolve.
 
-The block needs a solved form on the primal complex and a grid on which the
-common star exists; otherwise the run is refused.
+The block needs a grid on which the common star exists; otherwise the run is
+refused. For a solved form on the dual complex the norm is that of the common
+star with its metric there, and the size of the exact solution, which divides
+the error, is that of its values without those at the walls.
 
 **Boundaries.** Every face of a non-periodic axis is `essential`
 ($\mathrm{tr}\,u$ and $\mathrm{tr}\,\delta u$ prescribed) or `natural`
@@ -494,6 +498,10 @@ each natural face $F$, with the basis $W_i$ that belongs to the Hodge star in
 use (DecLib++'s `natural_load`). So `natural` faces keep the order that a star
 has with `essential` ones; integrals over the dual boundary cells in their
 place would leave a 20 to 56 % error in the wall cells with the wider stars.
+The essential data of a dual-hosted form are its integrals over the dual cells
+of the walls. With a star that is not diagonal, the values of $u$, $du$,
+$\delta u$, $d\delta u$ and $f$ at the walls all enter through the mass
+matrices, which reach across several cells.
 
 For the last cell of the table the model solves for $v = \star u$, a form of degree
 $n-k$ and the opposite orientation on the primal complex, with every face's
@@ -592,7 +600,9 @@ fraction of the box `trig` gives plane waves with its period. `params.family`:
 second order for every degree, orientation, mapping and boundary set, with
 one exception with nonzero data: a dual-hosted form with essential faces
 converges at 3/2 in the $W$ norm and first order in the largest value (its
-data sit on half cells). With `scheme: discrete-geometric` the largest error of
+data sit on half cells). A high-order `hodge_star` cures that: in the study in `reports/hodge-laplacian`,
+1-forms with `galerkin` converge at about 3.7 (order 4) and 5 to 6 (order 6),
+with `collocation` at 2.5 and 3.5. With `scheme: discrete-geometric` the largest error of
 a 1-form with natural data is first order on the wall edges that end in a
 corner (the $W$ norm stays second order).
 Eigenvalues converge at second order. The heat flow of a mode converges at
@@ -1484,7 +1494,16 @@ too:
         rain_evaporation: 900.0
 ```
 
-With $c$ = `reactions` the rate of each reaction gains $c\sqrt{\Lambda_c\Lambda_r}$ times the drive of the other. A time $t_r$
+With $c$ = `reactions` the rate of each reaction gains a multiple of the drive of the other. Without a coupling to the flow both have the drive
+$d = q_{sat} - q_v$, and in air below saturation
+
+$$
+J_c = \frac h{\tau_c}\min(d, q_c) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r),\qquad
+J_r = \frac h{\tau_r}\min(d, q_r) + \frac{c\,h}{\sqrt{\tau_c\tau_r}}\min(d, q_c, q_r).
+$$
+
+The cross term needs cloud and rain, and is zero above saturation. With $c < -\sqrt{\tau_c/\tau_r}$ or $c < -\sqrt{\tau_r/\tau_c}$ one of the two waters grows
+by what evaporates from the other. A time $t_r$
 shifts the saturation value of reaction $r$ (for `zerroukat-allen` and $c = 0$) to
 
 $$
@@ -1494,7 +1513,12 @@ $$
 so with $t_r > 0$ converging flow condenses vapour before it is saturated. The same matrix then demands the reverse effect, a
 viscous pressure $p = -L\sum_r t_rJ_r$ in the momentum equation, whose work appears as heat. Energy, water and the sign of the entropy
 production hold to round-off for any $c$ in $[-1, 1]$ and any $t_r$. With a coupling to the flow no more vapour condenses
-than there is. The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
+than there is.
+
+With two different flow times each reaction has a distance to saturation of its own, $d_r = q_{sat}(1 + t_r\nabla\cdot u) - q_v$. The cross term of $c$ then has one more factor
+$\min(1, d_{rain}/|d_{cloud}|)$, zero where $d_{rain} \le 0$: rain takes no vapour, so its reaction ends there, and without the factor its rate would jump. It is 1 with equal times.
+
+The keys need positive `tau`; the coupling to the flow needs a rectilinear mesh, and with the curl form
 one of dimension 2. `saturation-adjustment` refuses a `coupling`.
 
 **Rain.** (Inside a step with a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) it takes no more cloud than there is.) `rain-formation` is
@@ -1630,7 +1654,9 @@ $k$ is the mobility of vapour, $q_0H_0/(2L)$ for `zerroukat-allen` and $q_v/R$ f
 $H_0/(2L)$ and $1/R$. The Soret flux of vapour, for example, is
 $-C\,h\sqrt{\kappa Dk}\;\nabla T/T$. By Onsager's relations $C$ is symmetric, so one number gives both effects.
 A `vapour_cloud` correlation moves cloud along or against the diffusion of vapour. The cloud's flux over an edge vanishes when one of its cells
-has none.
+has none. A root of a content has a slope without a bound at 0, so cross effects fade out where little is left: the root of $K_a$ for
+cloud and rain, and for the vapour of `ideal-gas-like`, has the factor $\sqrt{q_a/(q_a + q_{trace})}$. `trace_ratio` sets $q_{trace}$, by
+default $10^{-3}q_0$ of the entropy; at $q_a = 10\,q_{trace}$ the cross effect is 5% smaller, and `trace_ratio: 0` keeps the root.
 
 `odd_correlations` holds the antisymmetric $C'_{ab}$: fluxes perpendicular to the forces, which a mirror image of the
 flow would have with the opposite sign. They make no entropy, and need a 2D mesh. The entropy production is

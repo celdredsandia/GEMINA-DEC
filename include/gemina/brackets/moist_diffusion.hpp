@@ -68,6 +68,8 @@ struct CellPairs;
  * force of their own and do not diffuse; they move by the forces of heat and vapour.
  * Their K_a = (|f| / l) h_e D_a k' q_a, with q_a the harmonic mean over the two
  * cells and k' MoistShallowWaterEntropy::condensate_mobility(), vanishes where one cell has none.
+ * Their root in y_a, and that of vapour for `ideal-gas-like`, is sqrt(K_a) sqrt(q_a / (q_a + q_trace)) with `trace_ratio` q_trace: linear in
+ * q_a where little is left, so that the fluxes have derivatives there. It is never more than sqrt(K_a), so the bracket stays positive.
  *
  * Nothing passes through a wall.
  *
@@ -84,16 +86,17 @@ struct CellPairs;
  * With `equilibrium: cap` of the limiter an exchange over one of the 2 dim edges of a cell also goes at most
  * 1 / (2 dim) of the way to equal temperatures or mixing ratios of its two cells after the transport, and rests
  * where that would drive
- * them apart. The entropy is then not lowered by a step of any size. Without cross effects heat and vapour have a
- * factor
- * each, else all terms of an edge have one; it stops where the entropy they produce would change its sign, to first
- * order and
- * without the terms of C'. The bracket stays symmetric and positive.
+ * them apart. The entropy is then not lowered by a step of any size. Every kind has a factor of its own, t_a, also on its force in the fluxes
+ * of the others, so the matrix of an edge is diag(t) L diag(t) and more on the diagonal: symmetric and positive. Heat is limited
+ * before vapour and vapour before cloud and rain, each with the factors of those before it. Where heat and vapour are coupled they have one
+ * more factor together, which stops them where the entropy they produce would change its sign, to first order; with a C' between
+ * the two that is the entropy of all edges of a cell.
  *
  * YAML: `conductivity` (kappa) and `vapour_diffusivity` (D), both >= 0 with
  * default 0, at least one positive; `cloud_diffusivity`, `rain_diffusivity`
  * (D_a >= 0, for the cross effects only); `correlations` and `odd_correlations`, maps from pairs `<a>_<b>` of
- * `heat`, `vapour`, `cloud`, `rain`, in this order, to numbers in [-1, 1]. `odd_correlations` need dim 2.
+ * `heat`, `vapour`, `cloud`, `rain`, in this order, to numbers in [-1, 1]. `odd_correlations` need dim 2. `trace_ratio` >= 0, a mixing
+ * ratio, 1e-3 q0 of the entropy by default.
  *
  * Statistics: `entropy_production_moist-diffusion`, (S, S) at the state, and
  * the ranges over the cells of what the bracket evens out: `min_temperature`
@@ -135,25 +138,29 @@ private:
     /// K_a X_a on the edges without cross effects, null for what has no force.
     [[nodiscard]] std::array<declib::Expr, kinds> forces(const GradientExprs& dH, const GradientExprs& dS) const;
     [[nodiscard]] std::array<declib::Expr, kinds> coefficients(const StateExprs& x, const GradientExprs& dH) const;
+    /// The mixing ratio of the water @p a on the edges, the harmonic mean of the two cells.
+    [[nodiscard]] declib::Expr ratio(const StateExprs& x, std::size_t a) const;
     /// h_e |f| / l.
     [[nodiscard]] declib::Expr edge_weight(const StateExprs& x) const;
-    /// What fluxes() gives: the fluxes, those without C', or bounds of their sizes whatever the factors are.
-    enum class Part { All, Even, Bound };
-    /// The fluxes into the cells with the cross effects, where C' couples edges with the factors @p theta (empty: 1)
-    /// on the forces and once more to come on the fluxes.
+    /// What fluxes() gives: the fluxes, those without C', bounds of their sizes whatever the factors are, or K_a X_a.
+    enum class Part { All, Even, Bound, Own };
+    /// Factors on the edges for every kind, null for 1.
+    using Factors = std::array<declib::Expr, kinds>;
+    /// The fluxes into the cells with the cross effects, with the factors @p theta on the forces of the other kinds.
     [[nodiscard]] std::array<declib::Expr, kinds> fluxes(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                                                         Part part, const std::vector<declib::Expr>& theta = {}) const;
-    /// The tendency with the factors @p theta on the edges (factor_of()), or 1 without any.
-    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                                                     const std::vector<declib::Expr>& theta) const;
-    /// Which of the factors the kind @p a has.
-    [[nodiscard]] std::size_t factor_of(std::size_t a) const;
+                                                         Part part, const Factors& theta = {}) const;
+    /// The roots of the coefficients @p K that the cross effects have: less than sqrt(K_a) where there is little of a water.
+    [[nodiscard]] std::array<declib::Expr, kinds> roots(const StateExprs& x, const std::array<declib::Expr, kinds>& K) const;
+    /// The tendency of the fluxes @p J.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     std::array<Real, kinds> D_{};               // conductivity and diffusivities
     Matrix C_{}, odd_{};
+    Real trace_ = 0;                            // mixing ratio below which the cross effects of a water fade out
     bool coupled_ = false, rotates_ = false;    // C is not the identity; C' is not zero
+    bool joined_ = false, twisted_ = false;     // heat and vapour are coupled at all; by C'
     std::array<std::size_t, kinds> index_{};    // of S, Qv, Qc, Qr
     std::vector<std::size_t> moving_;           // the kinds of water that a flux can move
     const MoistShallowWaterEntropy* S_ = nullptr;
@@ -164,7 +171,6 @@ private:
     std::shared_ptr<const declib::FluxLimiter> limiter_;
     bool caps_ = false;                                   // an exchange stops at its equilibrium
     std::vector<std::size_t> limited_;                    // the kinds with a budget: moving_, and heat if S has one
-    std::size_t factors_ = 1;                             // 2: one for heat and one for vapour; 1: one for all
     std::shared_ptr<declib::Form> number_, capped_;       // for the statistics: diffusion number, 1 where capped
     ScalarNodes stats_;
 };

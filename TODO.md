@@ -53,8 +53,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
-| [S20](#s20) | The converged bounded step does not settle with coupled reactions where a water runs out | Fix | Later |  |
-| [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
 | [S10](#s10) | Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet | Fix | Later |  |
@@ -131,7 +129,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: open boundaries and divergence-free fluxes on mapped meshes | New | Next | DecLib++ (inflow walls) |
-| [A17](#a17) | Prescribed advection: Z weights amplify round-off on rough grids | Fix | Next |  |
 | [A18](#a18) | Prescribed advection: vector- and covector-valued forms are second order | New | Later | DecLib++ (fiber term) |
 | [A19](#a19) | Prescribed advection: slow with walls, and MP5's limiter | New | Later | DecLib++ (kernels) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
@@ -181,9 +178,8 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 | [P2](#p2) | Lie–Poisson stages assemble the frozen Jacobians every time | Fix | Next | DecLib++ |
 | [P3](#p3) | Moving inflow re-discretizes the whole grid at every stage | Fix | Next |  |
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
-| [P5](#p5) | `dissipative-em` right-hand side is 1.4 times the hand-written one | Fix | Later | a new measurement |
-| [P6](#p6) | `maxwell` right-hand side is 1.25 times the hand-written one | Fix | Later | a new measurement |
-| [P7](#p7) | Per-fiber statistics still read vectors on the host | Fix | Later |  |
+| [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
+| [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
 | [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
@@ -292,10 +288,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 - <a id="s12"></a>**S12. Thermal lake at rest is not exactly balanced with WENO transport**
   <br>Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a (s constant, h + b
   constant) would need scale-consistent face values S_f = s0 h_f.
-- <a id="s15"></a>**S15. Implicit steps of the curl form are slow**
-  <br>`assemble()` of DecLib++'s `TriskPhi` and `TriskQ` with one argument fixed falls back to one product per
-  column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and 15 linear iterations; the
-  Lie–Poisson form takes 0.3 s) and grows with the square of the cells.
 - <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls**
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
@@ -310,12 +302,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
   the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5
   and 6.2e-6.
-- <a id="s20"></a>**S20. The converged bounded step does not settle with coupled reactions where a water runs out**
-  <br>`phase-change` with `coupling: {reactions: c}` and `sweeps: converged`: the rate of the cross term goes with
-  the square root of the cloud or rain, whose slope has no bound in cells where one of them runs out, at any `tau`, with the caps
-  and for c > 0 without them too. Bounds and energy hold all the same. Where both are present everywhere it settles in 13 sweeps.
-  Use three sweeps. A fix needs a cross term that ends linearly. The same root gives the derivatives of a bounded stage
-  entries without a bound in such cells, as do caps with `odd_correlations`.
 - <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
   <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
   values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
@@ -529,13 +515,6 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   `plans/advection-prerequisites.md`, pull requests 7 and 8. Also left: on a box with both slip walls and open faces a density on
   the dual complex can cross the slip walls (0.1 % of its mass per period in `deformation` at 32 x 32 cells), since DecLib++ opens
   all walls of cut cells once a form has inflow data and extrapolates the velocity to them. It needs a closure for each wall.
-- <a id="a17"></a>**A17. Prescribed advection: Z weights amplify round-off on rough grids**
-  <br>A constant density on the `rough` grid with `geometric_carrier: true` and a flux velocity is an exact solution of the scheme,
-  but with `weno7-z` round-off grows to 0.1 by t = 2, with `weno5-z` more slowly and with `teno6` slower still (Courant number
-  0.4; `weno5`, `mp5` and `weno5-z-bvd` stay at 1e-14). The epsilon of these weights is 1e-40, so round-off counts as a jump. With
-  DecLib++'s `EpsilonScale::DomainMean`, as `weno5` has it, `weno5-z` and `teno6` are stable and `weno7-z` grows to 2e-10 by t = 4 (32 x 32
-  cells). To do: a key for the scale (`weno_epsilon` works once it is `DomainMean`), what the scale costs in accuracy at flat
-  points, and what is left with `weno7-z`. Runs: stage `grids_drift` of `reports/advection/code/model_runs.py`.
 - <a id="a18"></a>**A18. Prescribed advection: vector- and covector-valued forms are second order**
   <br>The fiber term of tangent- and cotangent-valued forms takes DecLib++'s `VelocityGradient`, a central difference of averaged
   velocities, so smooth fields converge at second order with every reconstruction (`reports/advection/`, section 9). To do in
@@ -630,19 +609,15 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   tendency graph): the integrators stay whole-state vector programs for now (plan section M.8); graphs may
   open optimizations (fused stages). DecLib++'s stencil language, which this waited for, is in; its plan
   leaves time steppers out, to explore later.
-- <a id="p5"></a>**P5. `dissipative-em` right-hand side is 1.4 times the hand-written one**
-  <br>The `dissipative-em` graph recomputes the wedges of its weights as separate nodes: its `rhs` is about 1.4
-  times the hand-written one at $8^3$ (measured under load); fusing the weight chain into one kernel (the
-  stencil DSL) would remove it. Measured node by node; generated kernels are DecLib++'s default since
-  2026-12-20, so measure again first.
-- <a id="p6"></a>**P6. `maxwell` right-hand side is 1.25 times the hand-written one**
-  <br>The `maxwell` energy's graph gradient applies both Hodge stars twice (the reverse sweep of $\tfrac12\langle
-  D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$): periodic Maxwell's `rhs` is about 1.25 times the
-  hand-written one at $16^3$; a symmetric-operator rule in DecLib++'s pairing node would remove it. Measured
-  node by node; generated kernels are DecLib++'s default since 2026-12-20, so measure again first.
-- <a id="p7"></a>**P7. Per-fiber statistics still read vectors on the host**
-  <br>The statistics' per-fiber reductions (`FormMeasures`) still read the vectors on the host (what is left of
-  section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done).
+- <a id="p6"></a>**P6. `maxwell` right-hand side applies both Hodge stars twice**
+  <br>The reverse sweep of the energy's $\tfrac12\langle D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$. In
+  generated kernels periodic Maxwell's `rhs` takes 1.2 times as long as a graph with one star each ($16^3$ and
+  $32^3$ cells, one core, 2026-12-31), node by node 2.4 times. A rule for symmetric operators in DecLib++'s
+  pairing node would remove it.
+- <a id="p7"></a>**P7. The velocity beyond slip walls is set by a loop on the host**
+  <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
+  and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
+  (`cmake/host-loop-allowlist.txt`): a DecLib++ `StencilOperator` reads exterior values but does not write them.
 - <a id="p8"></a>**P8. The equation of state's functions run on the host only**
   <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
   remove that.

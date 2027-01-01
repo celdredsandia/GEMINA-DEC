@@ -1,7 +1,7 @@
 # Plan: a detailed study of the Hodge Laplacian model
 
 2026-12-24. A plan, not documentation. Status on 2026-12-27: steps 1 to 5 are done
-([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), on 2026-12-30 study F (half of step 9), see below them; study G and step 10 are open.
+([hodge-laplacian-prerequisites.md](hodge-laplacian-prerequisites.md)), studies B and C (steps 6 and 7) too, and on 2026-12-29 studies D and E (step 8), on 2026-12-30 studies F and G (step 9), see below them; step 10 is open.
 The probe of section 2 has become the first edition of a report. Read against GEMINA-DEC `da75903` and DecLib++ `ee7c734`.
 
 **What Chris asked for.** A detailed study of the `hodge-laplacian` model that
@@ -441,6 +441,12 @@ with coefficients that jump. Stars whose rows stop at an interface, as at a wall
 the factored matrix of the star itself always needs about 40 iterations. So it is an option of the model (`preconditioner_star`), not the default. Multigrid on the high-order matrix does not scale.
 The errors, times and memory come from new runs, not from those of B to D, which had no times. Matrix-free MGD was
 timed in the separate program only: the matrix pays off after 20 to 90 products. No runs on several processes.
+
+**Step 9, study G (2026-12-30).** Answer to Q7: yes, dual-hosted forms reach the same orders with the high-order stars. The expected result
+of section 4 was wrong in one point: not only the cross-paired route brings the orders. The metric on the dual side (`sparse_from`), with the values of
+$u$, $du$, $\delta u$, $d\delta u$ and $f$ at the walls in the right-hand side, brings them too, is mostly more accurate, above all in $du$, and needs no conversion. So it is the
+model's route for essential and periodic faces, with every star but `pam`, `full` and `sbp`; a natural face still leads to the solve for $\star u$ on the
+primal complex. MGD is 1.1 to 20 times more accurate on the dual complex than on the primal one; second-order stars lose half an order. Not run: jumps and large tensors on dual-hosted forms, and 3D.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.

@@ -738,6 +738,67 @@ make up for the longer build.}\label{tab:solvers-free}
 \input{tables/solvers-free}
 \end{table}
 
+\subsection{Forms on the dual grid}\label{sec:dual}
+
+So far all forms lived on the primal grid. For this section GEMINA-DEC's model learned to put the metric on the dual side
+(Section~\ref{sec:dual-scheme}). 735 runs of the model repeat the source and eigenvalue problems of
+Sections~\ref{sec:model} and~\ref{sec:mapped} for forms on the dual grid, in 2D with constant weights, and 240 runs of the separate program compare the
+two ways to treat them. \texttt{Pam} and \texttt{Full} have no dual side.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/dual-source}
+\caption{The same 1-form problem on the primal and on the dual grid: essential walls, nonzero data, error of $u$ in the common
+norm. On the wavy grid the blue line is the metric-averaged star.}\label{fig:dual-source}
+\end{figure}
+
+\paragraph{Without walls nothing changes.} On periodic grids, uniform and wavy, the errors on the dual grid equal those on the primal grid within
+half a percent, for every degree and star.
+
+\paragraph{Essential walls: high-order stars keep their orders.} Figures~\ref{fig:dual-source} and~\ref{fig:dual-orders} show the
+same solutions on both grids. On the dual grid the orders of $u$ with the high-order stars differ from those on the primal grid by at most 0.8, and mostly by
+less than 0.3, for all three degrees. MGD is even more accurate there. At $64^2$ cells its errors of $u$, $\dd u$ and
+$\delta u$ are 0.05 to 0.9 times those on the primal grid. We have not
+looked for the reason. Collocation 6 has 0.4 to 1 times the error of the primal grid, and collocation 4 0.7 to 6 times.
+
+\paragraph{Second-order stars lose half an order.} The diagonal, discrete geometric and Whitney stars converge at about 1.6 for
+1-forms on the dual grid, falling to 1.5, and at first order in the largest cell error: 1-forms at $64^2$ cells are 2 times less accurate than on the primal grid, their
+largest errors 3 to 6 times, and $\dd u$ 4 to 8 times. 0-forms keep order 2 for $u$ and have 1.5 for
+$\dd u$. 2-forms keep order 2 on rectilinear grids and fall to 1.5 on the wavy one. The likely cause is the half cells at the wall.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\linewidth]{figures/dual-orders}
+\caption{Orders of $u$ on the primal and on the dual grid, essential walls, nonzero data; marked as in Figure~\ref{fig:model-orders}.}\label{fig:dual-orders}
+\end{figure}
+
+\paragraph{Two ways to treat the dual grid.} The plan of this study expected that only the way over $\star u$ and the cross-paired star would bring the high
+orders. Tables~\ref{tab:routes0} and~\ref{tab:routes1} show that the direct way brings them too. It is mostly the more accurate one. For $u$ the two have the same orders with
+MGD and second-order stars, and the way over $\star u$ has 0.6 to 9 times the error. With collocation it loses up to a whole order for 0-forms. For $\dd u$ it is worse, because the derivative of the
+converted form amplifies the error of the conversion: with collocation it loses a whole order and has 17 to 530 times the error, and with
+MGD on the uniform grid 13 to 34 times. The way over $\star u$ is needed for natural walls only. There the solved form $\star u$ is a primal form, with the
+errors of the previous sections, and $\dd u$ and $\delta u$ are better taken from it than from the converted $u$.
+
+\begin{table}[htbp]
+\centering\small
+\caption{0-forms on the dual grid with essential walls, $64^2$ cells: the metric on the dual side (direct), and $\star u$ solved on the primal grid
+and converted. Errors of $u$.}\label{tab:routes0}
+\input{tables/dual-routes-0}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The same for 1-forms.}\label{tab:routes1}
+\input{tables/dual-routes-1}
+\end{table}
+
+\paragraph{Eigenvalues.} With essential walls the eigenvalues on the dual grid have errors like those on the primal grid, at the same orders
+(Table~\ref{tab:dual-eigen}). Those of the diagonal star are the same on both, on uniform and stretched grids.
+
+\paragraph{What the model does now.} It hosts a form where the mesh says. Essential walls on the dual grid use the metric on the dual side, with every star but
+\texttt{Pam} and \texttt{Full}. If any wall is natural, it solves for $\star u$. The user has nothing to choose. Smooth weights
+work as on the primal grid: with MGD 4 the tests ask for order 2.9 at least, for 0- and 1-forms.
+
 \section{Conclusions so far}\label{sec:conclusions}
 
 \begin{itemize}
@@ -770,6 +831,8 @@ make up for the longer build.}\label{tab:solvers-free}
 \item \textbf{High order is also the cheapest way to a given error}, in time and in memory, below about 1\,\% for the source problem and 0.1\,\% for eigenvalues.
 \item \textbf{Precondition a high-order star with the matrix of a low-order one} when the grid and the weights are smooth: 8 times faster and more on $128^2$ cells. With contrasts of 100, tensors at an angle, or grids
   close to folding it breaks down, and only the factored matrix of the star itself is reliable.
+\item \textbf{Forms on the dual grid need no other star.} With essential walls MGD is as good there or better, and second-order stars lose
+  half an order. If the choice is free, host the form on the primal grid with a second-order star, and on either grid with MGD.
 \item Where the solution is singular, the star does not matter. Smaller cells at the singular point do.
 \end{itemize}
 These statements rest mostly on 2D runs. The next section says
@@ -780,7 +843,7 @@ what could change them.
 The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not covered
 yet:
 \begin{itemize}
-\item forms hosted on the dual grid, with cross-paired stars;
+\item forms on the dual grid with weights that jump or are large tensors, and in 3D;
 \item high-order stars that treat an interface as they treat a wall;
 \item variable tensors, and contrast on mapped grids;
 \item a preconditioner for high contrast and strong anisotropy that does not need a factorization, larger 3D grids and several
@@ -935,15 +998,28 @@ matrix.}\label{tab:solvers-cube}
 \end{table}
 
 \clearpage
+\begin{table}[htbp]
+\centering\small
+\caption{Twelve lowest eigenvalues of 1-forms with essential walls on the primal and on the dual grid, $32^2$ cells: largest relative error,
+and order.}\label{tab:dual-eigen}
+\input{tables/dual-eigen}
+\end{table}
+
+\begin{table}[htbp]
+\centering\small
+\caption{1-forms with essential walls and nonzero data on the primal and on the dual grid, $64^2$ cells: error of $u$ in the common norm.}\label{tab:dual-source}
+\input{tables/dual-source}
+\end{table}
+
 \section{How to reproduce}
 
 \begin{verbatim}
 cmake -S code -B build -G Ninja -DCMAKE_PREFIX_PATH=<DecLib++ install>
 cmake --build build
-code/run.sh build/hodge_study      # data/{results,timing,apply}.csv
+code/run.sh build/hodge_study      # data/{results,timing,apply,dual}.csv
 python code/analyze.py             # figures/ and tables/
 for s in b1 b2 b3 b4 c1 c2 c3 c4 c5 c6 d1 d2 d3 d4 d5 d6 \
-         e1 e2 e3 e4; do  # 4 hours on 4 cores
+         e1 e2 e3 e4 g1 g2; do  # 4 hours on 4 cores
   python code/model_runs.py $s --gemina-run <GEMINA-DEC build>/gemina-run
 done
 for s in f1 f2 f4 f5 f3; do        # an hour and a half; times need one job
@@ -954,5 +1030,6 @@ python code/analyze_model.py       # figures/model-* and tables/model-*
 python code/analyze_weights.py     # figures/weights-* and tables/weights-*
 python code/analyze_jumps.py       # figures/jumps-* and tables/jumps-*
 python code/analyze_cost.py        # figures/solvers-* and tables/solvers-*
+python code/analyze_dual.py        # figures/dual-* and tables/dual-*
 latexmk -pdf report.tex slides.tex
 \end{verbatim}
