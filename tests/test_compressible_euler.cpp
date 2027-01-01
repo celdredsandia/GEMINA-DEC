@@ -3316,6 +3316,10 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
         Gradient dS = vars.make_gradient();
         for (std::size_t i = 0; i < dS.size(); ++i)
             VecCopy(test::generic_form(dS[i].space(), 11 + 7 * static_cast<unsigned>(i)).global_vec(), dS[i].global_vec());
+        // The convex limiter and the entropy viscosity amplify round-off: changes of 1e-15 in the state move their numbers
+        // by up to 4e-8, all others by less than 2e-11.
+        const bool sensitive = key.find("convex_limiter: true") != std::string::npos || key.find("entropy-viscosity") != std::string::npos;
+        const Real rel = sensitive ? 1e-7 : 1e-10;
         const auto tendency = [&](const State& x, const std::string& name) {
             Gradient dH = vars.make_gradient();
             sys.energy_gradient(x, dH);
@@ -3324,10 +3328,10 @@ TEST_F(CompressibleEuler, ViscousRegularizationKeepsItsFingerprints)
             y.fill(0);
             for (const auto& p : sys.poisson_brackets()) test::apply_poisson(*p, vars, x, dH, dH, poisson);
             test::apply_metric(br, vars, x, dH, dS, poisson, y);
-            fp.state(name, y, vars, nullptr, 1e-10);
+            fp.state(name, y, vars, nullptr, rel);
             StatsRow row;
             br.statistics(x, row);
-            for (const auto& [k, v] : row.entries()) fp.numbers(name + "/" + k, {v}, {1e-10 * (std::abs(v) + 1e-3)});
+            for (const auto& [k, v] : row.entries()) fp.numbers(name + "/" + k, {v}, {rel * (std::abs(v) + 1e-3)});
         };
         State x = sim.state().copy();
         test::perturb_generic(x, 7, 0.05);

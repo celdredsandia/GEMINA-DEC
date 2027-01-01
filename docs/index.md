@@ -29,6 +29,7 @@ getting-started/quickstart
 
 user-guide/configuration
 user-guide/models
+user-guide/hodge-stars
 user-guide/time-integration
 user-guide/run-kinds
 user-guide/output
