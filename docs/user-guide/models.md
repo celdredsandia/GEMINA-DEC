@@ -1052,6 +1052,7 @@ model:
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
       heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      temperature: edges              # or vertices: the fields don't feel a T that varies, with any star
       # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
     type: maxwell
@@ -1105,10 +1106,22 @@ any coefficients and any state (see
   energy.
   - With the diagonal star the fields do not depend on $T$ when the `hat` coefficients are constant. With
     any other star they feel a temperature that varies in space, by $O(h^2)$, so orders above two hold
-    only where $T$ is nearly uniform. `hodge_star: {scheme: diagonal}` in the bracket keeps the
-    independence on orthogonal meshes, at second order.
+    only where $T$ is nearly uniform, unless `temperature: vertices` is set.
   - Polarization relaxation needs the inverse of the star's mass matrix, one more solve per evaluation
     where E is a solve.
+- **Where the temperature sits.** `temperature: edges` (the default) takes one mean temperature per edge and face.
+  `temperature: vertices` splits the star's mass matrix by vertices and gives each part the temperature of its vertex, which cancels
+  exactly: with `hat` coefficients and without the thermoelectric effect the fields don't depend on $T$, with any star. Use it with
+  a star of order 4 or 6.
+  - A step costs about the same with collocation stars on orthogonal meshes and about twice as much on others. With the Galerkin
+    stars it costs 10 to 20 times as much, because they integrate over the cells anew in every application. Second-order stars gain
+    little from it.
+  - Heat conduction stays of second order. By Fourier's law and where $T$ varies tenfold, it is up to 1.8 times less accurate
+    than with `edges`.
+  - It takes every star but `high-order` (use `collocation`), and `discrete-geometric` only where DecLib++ can split it, which
+    fails in 3D. On meshes that are not orthogonal the energy's collocation star enters with `metric_stencil: split`,
+    whatever stencil the energy has: another star of the same order, which DecLib++ can split on every mesh. The Galerkin stars need `mesh.stencil_width` of the order plus one.
+  - Polarization relaxation keeps the temperatures of the edges, so with it the fields still feel $T$ by $O(h^2)$.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$

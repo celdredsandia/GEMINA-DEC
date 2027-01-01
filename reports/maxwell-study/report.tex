@@ -243,8 +243,17 @@ W4 & at quadrature points, $(R_0a_s)(R\sE)-(R_0T)(Ra_D)$ & $Q/(R_0T)$\\
 \end{tabular}
 \end{center}
 where $R_0$ averages vertex values to the quadrature points. All four are symmetric and conserve energy. W1, W3 and W4 are positive for every temperature; W2 is not guaranteed to be: a $2\times2$ block of the Whitney mass matrix becomes indefinite
-at a temperature ratio between 60 and 70. Only W4 keeps the fields independent of $T$ exactly, because $R_0T$ is one number per quadrature point and cancels there. GEMINA-DEC has W1, with any of its stars, and the diagonal star in the bracket alone (called W0 below), which keeps the fields independent of $T$ at second order.
-W4 needs the factors $R$ and $Q$ from DecLib++, which does not give them out.
+at a temperature ratio between 60 and 70. Only W4 keeps the fields independent of $T$ exactly, because $R_0T$ is one number per quadrature point and cancels there. GEMINA-DEC has W1, its default, with any of its stars, and the diagonal star in the bracket alone (called W0 below), which keeps the fields independent of $T$ at second order.
+
+
+\paragraph{W4 as built: the temperature at the vertices.} GEMINA-DEC has W4 in a form that needs neither $R$ nor $Q$ outside DecLib++ (\code{temperature: vertices}). The vertices $v$ around a quadrature point share it with weights $\theta_{qv}\ge0$ that add up to one. This splits the mass matrix by vertices,
+$M=\sum_vM_v$ with every $M_v=\sum_q\theta_{qv}Q_{qq}R_q\T R_q$ symmetric and positive semidefinite, and each part gets the temperature of its own vertex instead of a mean:
+\begin{equation}
+(A,G)=\sum_k\hat C_k\sum_v\frac1{T_v}\bigl(a_{s,v}F_k-T_vG_k(a)\bigr)\T M_v\bigl(g_{s,v}F_k-T_vG_k(g)\bigr),
+\label{eq:vertices}
+\end{equation}
+with $F=(dT,\sE,d\sE)$ and $G(a)=(da_s,a_D,da_D)$. It is symmetric, positive and conserves energy for every $T$. On the field equations $T_v$ cancels, the current is $\hat C_{jj}M\sE$, and vertex $v$ receives the heat $\hat C_{jj}\sE\T M_v\sE\ge0$. DecLib++ provides the operator $(w,a)\mapsto\sum_vw_vM_va$ and its transposes.
+The matrices $M_v$ come from the quadrature points for the Galerkin stars, from the staggered points for collocation, and from pairs of cells for the metric-averaged star, whose mass matrix is diagonally dominant. Polarization relaxation, whose star is an inverse, keeps W1.
 
 \subsection{Heat conduction}
 With $a=\nabla S$ the energy that crosses edge $e$ is $T_1T_2\,W_e\,(dT)_e$. The default weight $\hat C_{qq}|\star|/\overline T$ gives a conductivity close to $\hat C_{qq}T$. The weight $\kappa|\star|/(T_1T_2)$ (\code{heat\_law: fourier}) gives
@@ -559,6 +568,23 @@ Right: a decaying sine of $T$, Fourier's law.}\label{fig:bracket}\end{figure}
 \item \textbf{Use one star for both.} A Whitney energy with a diagonal bracket is no more accurate than Whitney in both, and with both relaxation processes it needs a smaller explicit step: with a step that every star allows for itself, the runs of $20^2$ and $40^2$ cells blew up.
 \end{itemize}
 
+\subsection{The temperature at the vertices, in GEMINA-DEC}
+\label{sec:res-vertices}
+\begin{figure}[ht]\centering\includegraphics[width=.95\linewidth]{bracket_vertices}
+\caption{(G) Periodic box, damped plane wave with Ohmic conduction and magnetization relaxation, and an initial hot spot. Solid: the temperature at the vertices, \eqref{eq:vertices}. Dotted: on the edges (W1).}\label{fig:vertices}\end{figure}
+\input{tables/bracket_vertices}
+
+The runs of stage 6 were repeated with \eqref{eq:vertices}, without the polarization relaxation, which has no such form.
+\begin{itemize}[nosep]
+\item \textbf{The fields no longer feel the temperature.} On the periodic box the error is the same to three digits for contrasts from 1 to 100, with every star. The high-order stars have their order back: for $T$ from 1 to 6 collocation 4 and 6 and MGD 4 converge at 3.99, 6.0 and 5.96, against 1.8, 1.9 and 1.4 with W1.
+\item \textbf{The gain is largest where it was lost.} In the same hot spot the error is 69 times smaller for collocation 4 and 19\,000 times for collocation 6 ($N=40$), and 2600 times for MGD 4 ($N=30$). Even from a uniform temperature, where only the heat of the damping makes $T$ vary, the factors are 5, 1400 and 190.
+\item \textbf{On the wavy grid and with walls} the gain is smaller, because other errors dominate there. On the wavy periodic grid the orders are 3.85 and 5.4 and the errors 6 times (collocation 4, $N=30$) and 20 times (collocation 6, $N=20$) smaller. On the box with walls the factor is 3 to 4, on the wavy grid with walls 1.1 to 1.2. On wavy grids the bracket takes the \code{split} metric stencil of the collocation star: the \code{averaged} one, which the energy uses, is no sum of squares there.
+\item \textbf{Second-order stars gain little.} The diagonal and the metric-averaged star show no difference, on the wavy grid either. The Whitney star gains up to 20\,\% on the periodic box and 40\,\% on the box with walls.
+\item \textbf{Heat conduction stays of second order.} With Fourier's law the weight $\kappa/T_v$ remains inside $M[\cdot]$. For $T$ from 0.8 to 1.2 the error is about a tenth smaller than with W1. For $T$ from 0.1 to 1.9 it is 1.3 to 1.8 times larger with the high-order stars, and a tenth larger with the diagonal one. So for conduction at strong contrasts the edges remain the better place.
+\item \textbf{A rough temperature is safe here too:} the entropy grew in every step of the hot spots of stage 6. The high-order stars fell below the initial minimum of $T$ by up to 0.4\,\%, against 0.2\,\% with W1.
+\item \textbf{Cost.} On one core and the periodic box a step takes 0.8 times (collocation 4) and 1.2 times (collocation 6) as long as with W1, and on the wavy grid about twice as long. The Galerkin stars integrate over the cells anew in every application: 10 times as long for the Whitney star on the box, 19 times on the wavy grid, 21 times for MGD 4 on the box. For the Whitney star, which gains little, W1 stays the better choice.
+\end{itemize}
+
 \subsection{Stage 7: time stepping with dissipation, in GEMINA-DEC}
 \label{sec:res-damping}
 The methods of Section~\ref{sec:time} for the dissipative system were compared unsplit and split on three problems. The first is a damped wave with $\sigma=2$, with conduction alone and with every process, on a periodic box and on the wavy grid with walls. The second is the same wave on the box with one step, $\dt=0.02$, in ever better conductors. The third is a closed box on its way to equilibrium.
@@ -595,7 +621,7 @@ The unsplit methods improve instead, because the fast transient is gone at $t=1$
 \item Stars must be symmetric. The explicit cross-paired pairs drift when there are walls. Mixing a second-order and a high-order star gives second order.
 \item Media: high-order stars keep their order in a smooth medium and pay most over long times. With a jump every star is of about second order, provided that the coefficient is averaged on edges and faces that lie in the interface.
 \item Integrators without dissipation: St\"ormer--Verlet for the second-order stars, the modified-equation leapfrog for the high-order ones, and Blanes--Moan 4 when the error in time must be below about $10^{-5}$ or the energy may not oscillate. All of them keep a shadow energy exactly.
-\item The metric bracket: the energy's star in the bracket too (W1). High order survives only while the temperature is nearly uniform, and the damping itself heats the medium; the error stays far below that of the second-order stars unless $T$ varies by a factor of about 100. Heat conduction is of second order with every star.
+\item The metric bracket: the energy's star in the bracket too (W1). With a high-order star put the temperature at the vertices (Section~\ref{sec:res-vertices}): the fields then keep the order of the star whatever $T$ does. With one temperature per edge, the default, high order survives only while $T$ is nearly uniform, and the damping itself heats the medium. Heat conduction is of second order with every star.
 \item With dissipation the step follows from $z=\sigma\dt/\varepsilon$. For $z\lesssim0.1$ take RK4, or St\"ormer--Verlet split with the exact conduction step if a second-order star is used and conduction is the only loss. If $H$ must be exact, take the two-stage energy-conserving method, up to $z$ of about 4.
 Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0.1$.
 \end{enumerate}
@@ -607,7 +633,7 @@ Beyond that take SDIRK2, which is not exact in the energy. Do not split for $z>0
 \item A better preconditioner in DecLib++ for the mass matrices on wavy grids, which decides whether MGD pays there, and an application of the metric-averaged star without an assembled matrix.
 \item Why walls cut the order to about 3 for fields with normal $\sE$, and whether better closures can avoid it.
 \item Larger grids and parallel runs; a stencil at material interfaces that keeps the order of the high-order stars.
-\item W4, forces at the quadrature points, which needs an addition to DecLib++ and is the only known way to more than second order when the temperature varies.
+\item More than second order for heat conduction, and for polarization relaxation when the temperature varies.
 \item A conductivity that varies in space, which the bracket does not take yet; damped modes of the annulus as exact solutions.
 \item An explicit step for good conductors that solves the conduction together with the drift of $D$, with $\sH$ frozen, and so keeps the diffusion of $B$.
 \item The exact step together with the relaxation processes and heat conduction. Today these need an implicit group.
@@ -625,7 +651,7 @@ With stage 7 the plan is complete. The items above are the follow-up work.
 \item (G), stage 4: in \code{programs/}, \code{run\_hard\_cases.py}, also with \code{--late}, and then
 \code{make\_hard\_results.py}.
 \item (G), stage 5: in \code{programs/}, \code{run\_work.py}, with nothing else running, and then \code{make\_work\_results.py}.
-\item (G), stage 6: in \code{programs/}, \code{run\_bracket.py} and then \code{make\_bracket\_results.py}.
+\item (G), stage 6: in \code{programs/}, \code{run\_bracket.py} and then \code{make\_bracket\_results.py}. The part \code{vertices} has the temperature at the vertices.
 \item (G), stage 7: in \code{programs/}, \code{run\_damping.py}, in three parts, and then \code{make\_damping\_results.py}.
 \item (P): \code{programs/maxwell\_time\_domain.cpp} and \code{programs/metric\_weights*.py}. The usage is at the top of each file. The raw output is in \code{data/}.
 \item \code{python3 programs/make\_figures.py} and \code{python3 programs/make\_stage\_results.py} rebuild all figures and the generated tables; \code{latexmk -pdf report.tex slides.tex} builds the documents.
