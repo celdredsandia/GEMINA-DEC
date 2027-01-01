@@ -343,7 +343,7 @@ What was done differently: the runs were local, not on CI; blocks took part in s
 their constant velocity; the comparison of bounds has one more row, `smooth-extrema` for densities. $L^\infty$ rates of 1-forms in the vortex are not yet asymptotic at 128².
 
 `velocity_order` defaults to 4 since then (Chris, 2026-12-25). In a vortex, whose fluxes by quadrature are not exactly divergence-free, the density bounds are exceeded by up to
-3e-7 with either order (TODO A15).
+3e-7 with either order (A15; since 2026-12-30 the fluxes are `d` of the stream function and have no divergence).
 
 ## N. What stages 1 to 3 found with walls, inflow and outflow
 

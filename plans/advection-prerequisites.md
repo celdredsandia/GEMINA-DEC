@@ -24,7 +24,7 @@ missing and the needed ones. The study's plan says what to compare; this one rep
 | A2 | Time-dependent inflow data drop WENO5 to second order | written, off the list | 5 |
 | [A5](../TODO.md#a5) | `transmissive` faces let nothing in; ranges ignore inflow data | was there | 6 |
 | [P3](../TODO.md#p3) | Moving inflow re-discretizes the whole grid at every stage | was there | 6 |
-| [A15](../TODO.md#a15) | Open boundaries on mapped meshes; divergence-free fluxes there | added | 7 and 8 |
+| [A15](../TODO.md#a15) | Open boundaries on mapped meshes; divergence-free fluxes there | done; left: slip walls that cut dual cells | 7 and 8 |
 | [W5](../TODO.md#w5) | Figures of k-forms | was there | 9 |
 | [G5](https://github.com/celdredsandia/GEMINA-DEC/pull/90) | Grids `stretched`, `wavy`, `sheared`, `rough` (jittered) | written in PR 90 | that plan's 5 |
 
@@ -151,6 +151,13 @@ all instructions of a profiled run. An experiment with room for 5 samples ran 2.
 - Remove the refusal in the model's constructor; inflow segments, normal velocities and the boundary flux of the mass balance on mapped faces.
 - Tests: a smooth form through an open wavy box and a quarter annulus; mass balance to round-off.
 - Needs 1, 5 and 7. Number 2 makes its runs affordable but does not block it.
+
+**7 and 8 are done (2026-12-30).** Findings:
+
+- The flux of `uniform`, `solid-body`, `vortex` and `deformation` is `d` of the potential's cochain. A constant density in the vortex moved by 7e-6 to 1.4e-3 before, now by at most 1e-10.
+- The data beyond a face need the inverse of the map (`DecContext::preimage()`), since the flow map takes physical points.
+- On `rough` grids runs with inflow blew up by a factor of 1000 per step. DecLib++ read the grid's Jacobian from one-sided differences over seven points at walls, and its determinant had the wrong sign at some wall vertices. DecLib++ takes fewer points there now.
+- Slip walls that cut dual cells keep two defects (the new text of A15 in `TODO.md`).
 
 ### 9. GEMINA-DEC: figures of forms (W5)
 

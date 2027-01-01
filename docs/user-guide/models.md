@@ -168,7 +168,7 @@ that kind; other combinations are refused.
 |---|---|
 | `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
-| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built); the only type on mapped meshes |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
 
 ```yaml
 mesh:
@@ -203,10 +203,20 @@ The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:
 {shape: constant, value: 0}}}`) lets nothing in. With inflow data the
 tendency is affine, not linear, so the implicit methods run Newton's method
-(one iteration with an exact linearization). Open boundaries need a
-rectilinear mesh, and `moving` data a velocity whose flow map is known at all
-times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
+(one iteration with an exact linearization). `moving` data need a velocity
+whose flow map is known at all times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
 the model says so when the halo is too thin.
+
+Open boundaries work on [mapped meshes](#lp-mapped-meshes) too: the data beyond a face are the
+state at the images of the points there. Smooth forms keep the orders of the box
+on `wavy` grids and on a quarter annulus (WENO5, 32 to 64 cells: 0-forms 4 to 4.9, 1-forms and
+densities on the primal complex 3.2 to 4.8, in the $L^1$ norm). On `rough` grids the runs are
+stable, but only 0-forms converge, as without walls.
+
+The flux of `uniform`, `solid-body`, `vortex` and `deformation` is the exterior derivative of the
+velocity's stream function (in 3D, vector potential), so on every mesh its divergence is
+round-off, and a constant density stays constant (on mapped meshes with
+`geometric_carrier: true`): to $10^{-10}$ or better in `vortex` at $32^2$ cells. The bounds of densities rely on that.
 
 For a density ($n$-form) $\mathcal{L}_X q = d\, i_X q$ is a flux divergence,
 so on periodic grids the total $\sum q$ is conserved to round-off for every
@@ -2532,7 +2542,7 @@ position along axis $a$ relative to its length:
   and a `sheared` grid with a whole number for `shear`. With other shears the
   periodic copies are shifted along axis 0, and initial conditions must
   have that period.
-- Only `stretched` takes `inflow` faces, with the exterior state one width of the cells beside the face away. The
+- `prescribed-advection` takes `inflow` faces on all four; other models take them on `stretched` only, with the exterior state one width of the cells beside the face away. The
   `viscous-regularization` does not take `sheared`.
 
 `mesh.layout` places the cells along each axis with walls (one name, or one per
