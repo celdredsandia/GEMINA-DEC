@@ -106,8 +106,8 @@ conditions need nothing. Eliminating $\sigma$ gives the primal form
       + \Dk{k}^T \Mass{k+1} \Dk{k}, \qquad K u = \Mass{k} R_k f .
 \end{equation}
 
-\paragraph{Why the mixed form.} GEMINA-DEC solves \eqref{eq:primal} or
-\eqref{eq:scheme} with diagonal mass matrices only. For most other stars
+\paragraph{Why the mixed form.} With diagonal mass matrices GEMINA-DEC can solve either \eqref{eq:primal} or
+\eqref{eq:scheme}. For most other stars
 $\Mass{k-1}$ is sparse but its inverse is dense, so \eqref{eq:primal} cannot be
 assembled. The mixed form \eqref{eq:scheme} needs only the sparse matrices, for
 every star. It therefore compares stars on equal terms: three matrices change
@@ -181,7 +181,7 @@ differ in how they turn cell integrals into a value of this integral.
 
 \paragraph{Diagonal.} $M_{ii} = w_i\, |{\star\sigma_i}| / |\sigma_i|$, the
 ratio of the measures of the dual and the primal cell, with an averaged weight.
-It is what GEMINA-DEC uses. It is consistent on orthogonal grids only.
+It is GEMINA-DEC's default. It is consistent on orthogonal grids only.
 
 \paragraph{Metric-averaged.} The diagonal star, scaled for the angle between the
 grid lines, plus cross terms $\kappa_{AB}$ averaged from the four nearest cells
@@ -282,7 +282,7 @@ values there:
 \end{equation}
 The brackets hold the unknowns and the wall values, and $D$ reads the wall values of its argument. The matrix is that of
 \eqref{eq:scheme} without any constraint, and the known values move to the right-hand side. With the diagonal star
-this is the scheme that GEMINA-DEC had before.
+this is the scheme that GEMINA-DEC had before this study.
 
 \paragraph{The problem of $\star u$.} The form $v = \star u$ lives on the primal grid, and the star swaps the two kinds of wall. So solve \eqref{eq:scheme} for $v$,
 where any star and any wall is possible. If $u$ itself is needed, it is $S v$ up to a sign, with the cross-paired star $S$. GEMINA-DEC takes this
@@ -293,10 +293,28 @@ way when a wall is natural, and returns $v$.
 On a uniform periodic grid every mass matrix is a tensor product of circulant
 matrices. For a wave along one axis with $\xi = kh$ let $a(\xi)$ and $b(\xi)$ be
 the symbols of the one-dimensional mass matrices of 1-forms and 0-forms, divided
-by $1/h$ and $h$. Then both families of eigenvalues in 2D satisfy
+by $1/h$ and $h$. Then the eigenvalue of this wave, in every family, satisfies
 \begin{equation}\label{eq:symbol}
   \lambda_h h^2 = 4 \sin^2(\xi/2)\, \frac{a(\xi)}{b(\xi)} .
 \end{equation}
+For a wave in any direction, in 2D or 3D, the discrete eigenvalue is the sum of the values \eqref{eq:symbol} of its components $\xi_a = k_a h$.
+This holds for both families $C^h_{k-1}$ and $C^h_k$: with $r_a = a(\xi_a)/b(\xi_a)$ the mass matrices of all degrees are those of a box whose axes are rescaled, one factor
+per axis, and scaling an axis does not mix the axes. So a star whose error in \eqref{eq:symbol} is $c\,\xi^q$ has the error
+\begin{equation}\label{eq:direction}
+  \frac{\lambda_h}{\lambda} - 1 = c\,\frac{\sum_a \xi_a^{q+2}}{\sum_a \xi_a^2} + \dots
+\end{equation}
+It is largest for waves along an axis. Along the diagonal of an $n$-dimensional grid it is $n^{q/2}$ times smaller: in 2D 2 times for the second-order stars and
+32 times for MGD 6.
+
+The discrete geometric star is the exception. Its mass matrix of 1-forms averages with $\frac18[1, 6, 1]$ across the edges, so it is no tensor product.
+With $s_a = 4\sin^2(\xi_a/2)$ its families in 2D are
+\begin{equation}\label{eq:geometric}
+  C_0^h:\ \lambda_h h^2 = s_1 + s_2 - \tfrac14 s_1 s_2, \qquad
+  C_1^h:\ \lambda_h h^2 = \frac{s_1}{1 - s_1/8} + \frac{s_2}{1 - s_2/8} .
+\end{equation}
+Along an axis its error is that of the diagonal star, $-\xi^2/12$, for gradients and $+\xi^2/24$ for the coexact modes. Its largest eigenvalue is $16/h^2$, twice that of the diagonal
+star.
+
 Table~\ref{tab:symbols} lists the symbols and the leading errors, and
 Figure~\ref{fig:dispersion} shows the full range. Three facts stand out.
 \begin{itemize}
