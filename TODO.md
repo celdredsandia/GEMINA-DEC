@@ -313,8 +313,9 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 
 - <a id="s25"></a>**S25. Curl form with the vorticity in an interior product: the velocity along walls has order 1.6**
   <br>Solid rotation in a ring with `vorticity: {scheme: interior-product, reconstruction: weno3}` and `transport.scheme: lie`: the error of the velocity along the walls falls at
-  order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; with a smooth
-  `upwind_switch` the result does not depend on round-off, and the order is 1.1 and 1.6. Find the term at the walls that is not of second order.
+  order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
+  of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
+  less, and the order is 1.1 to 1.3 and then 1.6. Find the term at the walls that is not of second order.
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
