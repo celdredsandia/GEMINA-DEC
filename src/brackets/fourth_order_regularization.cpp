@@ -1,5 +1,6 @@
 #include "gemina/brackets/fourth_order_regularization.hpp"
 
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -8,8 +9,10 @@
 #include "declib/declib.hpp"
 #include "declib/operators/flux_limiter.hpp"
 #include "../discrete/entry_formulas.hpp"
+#include "shallow_water_metric.hpp"
 #include "velocity_jumps.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/system/functional.hpp"
 #include "gemina/system/graph.hpp"
 #include "gemina/system/point_nodes.hpp"
@@ -43,19 +46,31 @@ struct FourthOrderRegularization::Ops {
     declib::Expr volume, sign, sign_m; // cell volumes, and the signs of the pairing of densities and vectors
     std::vector<declib::Expr> inverse_width; // per axis: 1 / (the width of the cell)
     declib::Expr width;                      // the smallest width of the cell
+    declib::Expr topography;                 // shallow water: the height of the bottom (null: 0)
+    std::vector<declib::Expr> bottom;        // per axis: its second difference
 };
 
-/// Point values per cell at a state: the densities (rho, m by component, s), u and sigma = s / rho, rho c_v, the
-/// coefficients of the energy's second derivative and its round-off, and the speed.
+/// Point values per cell at a state: the densities (rho, m by component, s, and the water densities of a moist
+/// fluid), u and sigma = s / rho, rho c_v, the coefficients of the energy's second derivative and its round-off, and
+/// the speed. In shallow water rho is the depth and s the density that the bracket acts on.
 struct FourthOrderRegularization::Fields {
     std::vector<declib::Expr> q, u;
     declib::Expr rho, sigma, heat_capacity, compression, mixed, thermal, floor, speed;
+    // Shallow water only.
+    std::vector<declib::Expr> ratios;  // water / rho
+    declib::Expr slope;                // d(sigma) / d(buoyancy), null: 1
+    std::vector<declib::Expr> entropy; // the gradient (by h, m, S, water) of the model's entropy, null where S itself is the entropy
 };
 
 /// What a cell can give up or take: the density down to and up to the extremes of its neighbourhood, and
 /// s - (the lowest sigma of its neighbourhood) rho.
 struct FourthOrderRegularization::Rooms {
     declib::Expr below, above, entropy, lowest_sigma;
+    /// (A ratio's) value times rho above its lowest and below its highest one around the cell, and these two.
+    struct Ratio {
+        declib::Expr down, up, lowest, highest;
+    };
+    std::vector<Ratio> ratios; // shallow water: of sigma (its lower bound is `entropy`), then of the water
 };
 
 namespace {
@@ -107,13 +122,18 @@ declib::StencilValue part(const declib::StencilValue& room, const declib::Stenci
 FourthOrderRegularization::FourthOrderRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "strength", "limiter", "point_jacobians"});
+    block.expect_keys({"type", "strength", "limiter", "point_jacobians", "variable"});
     point_jacobians_ = point_jacobians_of(block);
     strength_ = block.get<Real>("strength", strength_);
     if (!(strength_ >= 0)) throw ConfigError(path_ + ".strength", "must be nonnegative");
     const auto limiter = block.get<std::string>("limiter", "relaxed");
     if (limiter != "relaxed" && limiter != "local" && limiter != "none")
         throw ConfigError(path_ + ".limiter", "unknown limiter '" + limiter + "' (known: relaxed, local, none)");
+    if (block.has("variable")) {
+        variable_ = block.get<std::string>("variable");
+        if (variable_ != "entropy" && variable_ != "buoyancy")
+            throw ConfigError(path_ + ".variable", "unknown variable '" + variable_ + "' (known: entropy, buoyancy)");
+    }
     limited_ = limiter != "none";
     relaxed_ = limiter == "relaxed";
     if (ctx_->mapped() && ctx_->geometry().type != MeshGeometry::Type::Stretched)
@@ -126,16 +146,23 @@ FourthOrderRegularization::~FourthOrderRegularization() = default;
 void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
 {
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
-    if (!fluid_) throw ConfigError(path_, "needs a fluid Hamiltonian with a mass and an entropy density (compressible-euler)");
+    water_ = dynamic_cast<const ThermalShallowWaterHamiltonian*>(&H);
+    if (!fluid_ && !water_)
+        throw ConfigError(path_, "needs the energy of a fluid with a mass and an entropy density (compressible-euler, "
+                                 "thermal-shallow-water or moist-thermal-shallow-water)");
     if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
+    if (fluid_ && !variable_.empty()) throw ConfigError(path_ + ".variable", "is for the shallow water energies only");
     H_ = &H;
     vars_ = &vars;
     im_ = vars.index("m");
-    irho_ = vars.index(fluid_->mass_variable());
-    is_ = vars.index(fluid_->entropy_variable());
+    irho_ = vars.index(water_ ? "h" : fluid_->mass_variable());
+    is_ = vars.index(water_ ? "S" : fluid_->entropy_variable());
+    iwater_.clear();
+    if (water_ && water_->moist())
+        for (const char* q : {"Qv", "Qc", "Qr"}) iwater_.push_back(vars.index(q));
     ops_ = std::make_unique<Ops>();
     auto& o = *ops_;
-    o.C = vars.space(fluid_->mass_variable());
+    o.C = vars.space(vars[irho_].name);
     o.M = vars.dual_space("m");
     const auto n = static_cast<std::size_t>(ctx_->dim());
     if (vars.space("m")->local_size() != o.C->local_size() * n)
@@ -220,6 +247,37 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
     o.volume = declib::Expr::constant(std::move(volume), "cell volumes");
     o.sign = declib::Expr::constant(std::move(sign), "pairing signs");
     o.sign_m = declib::Expr::constant(std::move(sign_m), "pairing signs of m");
+    if (!water_) return;
+    cells_ = std::make_unique<ShallowWaterCells>();
+    cells_->bind(vars, H, path_, name());
+    declib::Form bottom = o.C->zeros();
+    VecCopy(water_->topography().global_vec(), bottom.global_vec());
+    if (bottom.norm2() == 0) return;
+    for (const auto& second : o.second) {
+        declib::Form curved = o.C->zeros();
+        second->apply({&bottom}, curved);
+        o.bottom.push_back(declib::Expr::constant(std::move(curved), "second difference of the topography"));
+    }
+    o.topography = declib::Expr::constant(std::move(bottom), "topography");
+}
+
+void FourthOrderRegularization::bind_entropy(const Entropy& S)
+{
+    S_ = &S;
+    if (!water_) return;
+    // S itself is the entropy, or a nonlinear one of the densities, of which the bracket takes the gradient.
+    const auto v = S.required_variables();
+    if (std::find(v.begin(), v.end(), "S") == v.end())
+        throw ConfigError(path_, "fourth-order-regularization needs an entropy that depends on S: shallow-water, "
+                                 "moist-shallow-water, or total-entropy with variable: S");
+    nonlinear_ = dynamic_cast<const TotalEntropy*>(&S) == nullptr;
+}
+
+void FourthOrderRegularization::adjust_initial_state(State& x) const
+{
+    if (!water_) return;
+    cells_->check_temperature(*ctx_, x, path_, name());
+    cells_->check_buoyancy(*ctx_, x, path_, name());
 }
 
 void FourthOrderRegularization::weigh_differences(std::size_t axis, const declib::Form& volume)
@@ -287,11 +345,74 @@ std::vector<declib::Expr> FourthOrderRegularization::gradient_values(const Gradi
     const declib::Expr m = vw::multiply(entry(im_), o.sign_m);
     for (const auto& p : o.pick) out.push_back((*p)(m));
     out.push_back(vw::multiply(on_cells(entry(is_)), o.sign));
+    for (const std::size_t i : iwater_) out.push_back(vw::multiply(on_cells(entry(i)), o.sign));
     return out;
+}
+
+void FourthOrderRegularization::to_entropy_variable(const Fields& f, std::vector<declib::Expr>& a) const
+{
+    // By the chain rule: the entropy density e(h, S, Q) takes the place of S, a_e = a_S / e_S, a_h -> a_h - a_e e_h.
+    const std::size_t is = ops_->pick.size() + 1;
+    a[is] = vw::divide(a[is], f.entropy[is]);
+    for (std::size_t i = 0; i < a.size(); ++i)
+        if (i == 0 || i > is) a[i] = a[i] - vw::multiply(a[is], f.entropy[i]);
+}
+
+FourthOrderRegularization::Fields FourthOrderRegularization::water_fields(const StateExprs& x) const
+{
+    const auto& o = *ops_;
+    Fields f;
+    const auto density = [&o](const declib::Expr& e) { return vw::divide(e, o.volume); };
+    const declib::Expr h = density(on_cells(x.at(irho_)));
+    const declib::Expr m = (*declib::layout_identity(x.at(im_).space(), o.M))(x.at(im_));
+    const declib::Expr S = density(on_cells(x.at(is_))), s = vw::divide(S, h);
+    f.rho = h;
+    f.q.push_back(h);
+    for (const auto& p : o.pick) {
+        f.q.push_back(density((*p)(m)));
+        f.u.push_back(vw::divide(f.q.back(), h));
+    }
+    f.q.push_back(S);
+    for (const std::size_t i : iwater_) {
+        f.q.push_back(density(on_cells(x.at(i))));
+        f.ratios.push_back(vw::divide(f.q.back(), h));
+    }
+    f.sigma = s;
+    f.heat_capacity = S; // the size of s - (its lowest value), for the round-off
+    if (nonlinear_) {
+        const auto F = declib::ComposedFunctional::create(*S_->expression(x), x, "entropy");
+        GradientExprs g;
+        for (std::size_t j = 0; j < x.size(); ++j) g.push_back(F->gradient_expression(static_cast<int>(j)));
+        f.entropy = gradient_values(g);
+        if (variable_ != "buoyancy") {
+            // The entropy per mass: the entropy density is homogeneous of degree 1 in (h, S, Q), so it is the sum of these
+            // times its derivatives.
+            const std::size_t is = o.pick.size() + 1;
+            f.slope = f.entropy[is];
+            declib::Expr eta = f.entropy[0] + vw::multiply(s, f.slope);
+            for (std::size_t i = 0; i < f.ratios.size(); ++i) eta = eta + vw::multiply(f.ratios[i], f.entropy[is + 1 + i]);
+            f.sigma = eta;
+            f.q[is] = vw::multiply(h, eta);
+            f.heat_capacity = vw::multiply(S, f.slope);
+        }
+    }
+    // The energy h |du|^2 + P dh dS of a change has no sign. Its size is measured by h |du|^2 + P (s dh^2 + h^2 ds^2 / (2 s)),
+    // the second derivative of h |u|^2 / 2 + P h S / 2 in the variables (h, m, h ln s) without its mixed term.
+    const Real P = water_->potential_factor();
+    f.compression = P * s;
+    f.thermal = detail::formula("thermal coefficient", {h, s}, o.C, [P](const Values& v) { return 0.5 * P * v[0] * v[0] / v[1]; });
+    const declib::Expr c2 = P * S;
+    f.floor = 1e-24 * vw::multiply(h, c2);
+    declib::Expr speed2 = c2;
+    for (const auto& u : f.u)
+        for (const auto& J : o.squared_jumps) speed2 = speed2 + value_of(J, u);
+    f.speed = vw::sqrt(speed2);
+    return f;
 }
 
 FourthOrderRegularization::Fields FourthOrderRegularization::fields(const StateExprs& x) const
 {
+    if (water_) return water_fields(x);
     const auto& o = *ops_;
     Fields f;
     const auto density = [&o](const declib::Expr& e) { return vw::divide(e, o.volume); };
@@ -329,10 +450,34 @@ FourthOrderRegularization::Rooms FourthOrderRegularization::rooms(const Fields& 
     r.lowest_sigma = value_of(o.lowest, f.sigma);
     // Round-off counts as room, or it would switch the bracket off where rho or sigma is uniform.
     constexpr Real tolerance = 1e-10;
-    const declib::Expr low = value_of(o.lowest, f.rho), high = value_of(o.highest, f.rho);
-    r.below = (1 + tolerance) * f.rho - low;
-    r.above = high - (1 - tolerance) * f.rho;
+    // (Over a topography the surface is what the bracket smooths, so the bounds are those of its height; the depth keeps at
+    // least half of the lowest one around it.)
+    const declib::Expr level = o.topography ? f.rho + o.topography : f.rho;
+    const declib::Expr low = value_of(o.lowest, level), high = value_of(o.highest, level);
+    const declib::Expr shallowest = o.topography ? value_of(o.lowest, f.rho) : low;
+    if (o.topography) {
+        r.below = level - low + tolerance * f.rho;
+        r.above = high - level + tolerance * f.rho;
+    } else {
+        r.below = (1 + tolerance) * f.rho - low;
+        r.above = high - (1 - tolerance) * f.rho;
+    }
     r.entropy = vw::multiply(f.rho, f.sigma - r.lowest_sigma) + tolerance * f.heat_capacity;
+    // The same for a ratio with the size @p scale of rho times it.
+    const auto ratio = [&](const declib::Expr& v, const declib::Expr& scale) {
+        Rooms::Ratio b;
+        b.lowest = value_of(o.lowest, v);
+        b.highest = value_of(o.highest, v);
+        b.down = vw::multiply(f.rho, v - b.lowest) + tolerance * scale;
+        b.up = vw::multiply(f.rho, b.highest - v) + tolerance * scale;
+        return b;
+    };
+    // (A ratio of water that is 0 everywhere needs some room too.)
+    const auto water_size = [&](std::size_t i) { return vw::multiply(f.rho, vw::plus(value_of(o.highest, vw::abs(f.ratios[i])), 1e-12)); };
+    if (water_) {
+        r.ratios.push_back(ratio(f.sigma, f.heat_capacity));
+        for (std::size_t i = 0; i < f.ratios.size(); ++i) r.ratios.push_back(ratio(f.ratios[i], water_size(i)));
+    }
     if (relaxed_) {
         // The curvature that a cell shares with its neighbours: the whole of it at a smooth extremum, more than the
         // bracket changes there in a step, and nothing beside a jump or in noise. And a small part of the range of the
@@ -349,25 +494,36 @@ FourthOrderRegularization::Rooms FourthOrderRegularization::rooms(const Fields& 
             }
             return scale * sum + share * (high - low);
         };
-        const declib::Expr extra = allowance(f.rho, low, high);
+        const declib::Expr extra = allowance(level, low, high);
         // (The density keeps at least half of the lowest one around it.)
-        r.below = r.below + vw::min(extra, 0.5 * low);
+        r.below = r.below + (o.topography ? extra : vw::min(extra, 0.5 * low));
         r.above = r.above + extra;
         // (Where sigma is nearly uniform its own part is noise: rho c_v times the relative one of rho is the scale.)
         r.entropy = r.entropy + vw::multiply(f.rho, allowance(f.sigma, r.lowest_sigma, value_of(o.highest, f.sigma))) +
                     vw::multiply(vw::divide(f.heat_capacity, f.rho), extra);
+        for (std::size_t i = 0; i < r.ratios.size(); ++i) {
+            auto& b = r.ratios[i];
+            const declib::Expr& v = i == 0 ? f.sigma : f.ratios[i - 1];
+            const declib::Expr more = vw::multiply(f.rho, allowance(v, b.lowest, b.highest)) +
+                                      vw::multiply(vw::divide(i == 0 ? f.heat_capacity : water_size(i - 1), f.rho), extra);
+            b.up = b.up + more;
+            // (Water stays nonnegative: its ratio gets half of its lowest value at most.)
+            b.down = b.down + (i == 0 ? more : vw::min(more, 0.5 * vw::multiply(f.rho, b.lowest)));
+        }
     }
+    if (o.topography) r.below = vw::min(r.below, f.rho - 0.5 * shallowest);
     return r;
 }
 
-declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& room, std::size_t axis, const declib::Expr& mass,
-                                               const declib::Expr& entropy) const
+declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& room, std::size_t axis,
+                                               const std::vector<declib::Expr>& parts) const
 {
     // A cell sends -L (its value) to itself and to its two neighbours along the axis: 2, -1 and -1 times (mass, entropy).
     // Every cell receives three such parts per axis and gives each of them the share 1 / (3 dim) of its room, over the
     // step h / speed (h its smallest width): twice the step h / (2 speed) that the bounds are for, since x + t (R + R') is the mean of
     // x + 2 t R and x + 2 t R' and the rates R' of the rest of the system are given the other half.
     const auto& o = *ops_;
+    const declib::Expr &mass = parts.at(0), &entropy = parts.at(1);
     const Offset up = along(static_cast<int>(axis), 1), down = along(static_cast<int>(axis), -1);
     const auto& inner = o.inner[axis]; // (the cells beside a boundary send nothing)
     const bool stretched = !o.from_below.empty();
@@ -410,7 +566,21 @@ declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& roo
                                              return part(s.read(1, cell, to),
                                                          -w * (s.read(3, cell) - s.read(4, cell, to) * s.read(2, cell)));
                                          });
-    return vw::min(below, vw::min(above, lowest));
+    declib::Expr least = vw::min(below, vw::min(above, lowest));
+    // Shallow water: the highest sigma too (only the heating passes it), and both bounds of the ratios of water.
+    for (std::size_t i = 0; i < room.ratios.size(); ++i) {
+        const auto& b = room.ratios[i];
+        const auto bound = [&](const char* name, const declib::Expr& available, const declib::Expr& limit, Real sign) {
+            return smallest(name, {rate, available, mass, parts.at(1 + i), limit},
+                            [sign](declib::Stencil& s, unsigned cell, const Offset& to, const declib::StencilValue& w) {
+                                return part(s.read(1, cell, to),
+                                            sign * w * (s.read(3, cell) - s.read(4, cell, to) * s.read(2, cell)));
+                            });
+        };
+        least = vw::min(least, bound("limiter: highest ratio", b.up, b.highest, 1));
+        if (i > 0) least = vw::min(least, bound("limiter: lowest ratio", b.down, b.lowest, -1));
+    }
+    return least;
 }
 
 std::vector<declib::Expr> FourthOrderRegularization::expression(const StateExprs& x, const GradientExprs& dH,
@@ -423,10 +593,16 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
                                                               std::vector<declib::Expr>* factors) const
 {
     const auto& o = *ops_;
-    const std::size_t n = o.pick.size(), k = n + 2;
+    const std::size_t n = o.pick.size(), is = n + 1, k = n + 2 + iwater_.size();
     const Fields f = fields(x);
-    const auto g = gradient_values(dH), a = gradient_values(dS);
-    const declib::Expr &T = g.back(), &as = a.back();
+    auto g = gradient_values(dH), a = gradient_values(dS);
+    const bool entropy_variable = water_ && f.slope;     // the entropy density takes the place of S
+    const bool other_entropy = nonlinear_ && !f.slope;   // the bracket acts on S, but S is not the entropy
+    if (entropy_variable) {
+        to_entropy_variable(f, g);
+        to_entropy_variable(f, a);
+    }
+    const declib::Expr &T = g[is], &as = a[is];
     const Rooms room = limited_ ? rooms(f) : Rooms{};
 
     std::vector<declib::Expr> rate(k); // of the densities
@@ -436,7 +612,17 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
             for (const auto& e : v) out.push_back(value_of(o.second[axis], e));
             return out;
         };
-        const auto Lq = difference(f.q), Lg = difference(g), La = difference(a);
+        auto Lq = difference(f.q);
+        const auto Lg = difference(g), La = difference(a);
+        if (!o.bottom.empty()) {
+            // The surface takes the place of the depth, and the other densities move with the water: a lake at rest has no
+            // difference, and uniform velocities, buoyancies and ratios stay uniform.
+            const auto& b = o.bottom[axis];
+            Lq[0] = Lq[0] + b;
+            for (std::size_t i = 0; i < n; ++i) Lq[1 + i] = Lq[1 + i] + vw::multiply(b, f.u[i]);
+            Lq[is] = Lq[is] + vw::multiply(b, f.sigma);
+            for (std::size_t i = 0; i < f.ratios.size(); ++i) Lq[is + 1 + i] = Lq[is + 1 + i] + vw::multiply(b, f.ratios[i]);
+        }
         // The changes of u and sigma that belong to the change Lq of the densities.
         const auto change = [&](const declib::Expr& value, const declib::Expr& dq) {
             return detail::formula("change of a specific value", {f.rho, value, Lq[0], dq}, o.C,
@@ -444,12 +630,26 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
         };
         std::vector<declib::Expr> du;
         for (std::size_t i = 0; i < n; ++i) du.push_back(change(f.u[i], Lq[1 + i]));
-        const declib::Expr internal = detail::formula(
-            "second derivative of the internal energy", {f.compression, f.mixed, f.thermal, Lq[0], change(f.sigma, Lq.back())}, o.C,
-            [](const Values& v) { return v[0] * v[3] * v[3] + 2.0 * v[1] * v[3] * v[4] + v[2] * v[4] * v[4]; });
-        const declib::Expr b = internal + vw::multiply(f.rho, dot(du, du)) + f.floor;
-        const declib::Expr work = dot(Lq, Lg); // Lx . L dH
-        const declib::Expr psi = detail::formula("switch", {work, b, f.floor}, o.C, [](const Values& v) {
+        declib::Expr internal;
+        if (water_) {
+            declib::Expr ds = change(f.sigma, Lq[is]);
+            if (f.slope) ds = vw::divide(ds, f.slope);
+            internal = detail::formula("size of the internal energy", {f.compression, f.thermal, Lq[0], ds}, o.C,
+                                       [](const Values& v) { return v[0] * v[2] * v[2] + v[1] * v[3] * v[3]; });
+        } else {
+            internal = detail::formula(
+                "second derivative of the internal energy", {f.compression, f.mixed, f.thermal, Lq[0], change(f.sigma, Lq.back())}, o.C,
+                [](const Values& v) { return v[0] * v[3] * v[3] + 2.0 * v[1] * v[3] * v[4] + v[2] * v[4] * v[4]; });
+        }
+        declib::Expr b = internal + vw::multiply(f.rho, dot(du, du)) + f.floor, floor = f.floor;
+        const declib::Expr heat = dot(Lq, Lg); // Lx . L dH
+        declib::Expr work = heat;              // Lx . Phi of the entropy, which is L dH where that is the variable
+        if (other_entropy) {
+            work = vw::multiply(f.entropy[is], heat) - vw::multiply(T, dot(Lq, difference(f.entropy)));
+            b = vw::multiply(f.entropy[is], b);
+            floor = vw::multiply(f.entropy[is], floor);
+        }
+        const declib::Expr psi = detail::formula("switch", {work, b, floor}, o.C, [](const Values& v) {
             const auto zero = v[0].stencil()->constant(0), one = v[0].stencil()->constant(1);
             const auto z = (v[0] + v[2]) / v[1];
             const auto t = sm::min(sm::max(10.0 * z, zero), one);
@@ -463,12 +663,14 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
             // the bracket stays linear in dS and symmetric.
             const declib::Expr flux = detail::formula("limited rate", {weight, T, work}, o.C,
                                                       [](const Values& v) { return v[0] * v[1] * v[2]; });
-            const declib::Expr theta = factor(f, room, axis, vw::multiply(flux, Lq[0]), vw::multiply(flux, Lq.back()));
+            std::vector<declib::Expr> parts{vw::multiply(flux, Lq[0])};
+            for (std::size_t i = is; i < k; ++i) parts.push_back(vw::multiply(flux, Lq[i]));
+            const declib::Expr theta = factor(f, room, axis, parts);
             if (factors) factors->push_back(theta);
             weight = vw::multiply(weight, theta);
         }
         // w (Lx . Phi(a)) = w (a_s Lx . L dH - T Lx . L a).
-        const declib::Expr p = detail::formula("projected force", {weight, T, as, work, dot(Lq, La)}, o.C, [](const Values& v) {
+        const declib::Expr p = detail::formula("projected force", {weight, T, as, heat, dot(Lq, La)}, o.C, [](const Values& v) {
             return v[0] * (v[2] * v[3] - v[1] * v[4]);
         });
         const declib::Expr Tp = vw::multiply(T, p);
@@ -477,7 +679,13 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
             const declib::Expr r = -1.0 * value_of(o.back[axis], vw::multiply(Tp, Lq[i]));
             rate[i] = rate[i] ? rate[i] + r : r;
         }
-        rate.back() = rate.back() + vw::multiply(p, work);
+        rate[is] = rate[is] + vw::multiply(p, heat);
+    }
+    if (entropy_variable) {
+        // Back to S: e_S S_t = e_t - e_h h_t - e_Q Q_t.
+        declib::Expr r = rate[is] - vw::multiply(f.entropy[0], rate[0]);
+        for (std::size_t i = is + 1; i < k; ++i) r = r - vw::multiply(f.entropy[i], rate[i]);
+        rate[is] = vw::divide(r, f.slope);
     }
 
     std::vector<declib::Expr> out(vars_->size());
@@ -493,7 +701,8 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
     }
     into(irho_, rate.front());
     into(im_, m);
-    into(is_, rate.back());
+    into(is_, rate[is]);
+    for (std::size_t i = 0; i < iwater_.size(); ++i) into(iwater_[i], rate[is + 1 + i]);
     return out;
 }
 
@@ -511,7 +720,9 @@ void FourthOrderRegularization::statistics(const State& x, StatsRow& row) const
             const auto rate = expression(v, gradient(*H_->expression(v), v, "energy"), dS, StateExprs(v.size()));
             // The entropy depends on densities only.
             declib::ScalarExpr sum;
-            for (const std::size_t j : {irho_, is_})
+            std::vector<std::size_t> densities{irho_, is_};
+            densities.insert(densities.end(), iwater_.begin(), iwater_.end());
+            for (const std::size_t j : densities)
                 if (dS[j]) sum = sum + declib::sum_of(vw::multiply(vw::multiply(on_cells(dS[j]), ops_->sign), on_cells(rate[j])));
             return sum;
         });

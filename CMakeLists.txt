@@ -120,6 +120,7 @@ add_library(gemina
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/shallow_water.cpp
+  src/functionals/shallow_water_entropy.cpp
   src/functionals/moist_shallow_water.cpp
   src/functionals/compressible_euler.cpp
   src/functionals/equation_of_state.cpp

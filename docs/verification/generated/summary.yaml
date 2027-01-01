@@ -26,6 +26,7 @@ tswe-cross-equilibration: {runs: 4, failed_runs: 0, checks: 28, failures: 0}
 tswe-cross-reactions: {runs: 6, failed_runs: 0, checks: 18, failures: 0}
 tswe-models: {runs: 27, failed_runs: 0, checks: 18, failures: 0}
 tswe-models-vortex: {runs: 9, failed_runs: 0, checks: 18, failures: 0}
+tswe-fourth-order: {runs: 6, failed_runs: 0, checks: 14, failures: 0}
 tswe-kinetic-energy: {runs: 36, failed_runs: 0, checks: 24, failures: 0}
 tswe-lake-at-rest-curl-form: {runs: 24, failed_runs: 0, checks: 16, failures: 0}
 tswe-bounded-patch: {runs: 9, failed_runs: 0, checks: 29, failures: 0}

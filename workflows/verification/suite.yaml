@@ -595,6 +595,35 @@ sections:
             drift:mass_h: 1.0e-12
             drift:mass_S: 1.0e-12
 
+      - name: tswe-fourth-order
+        title: the fourth-order bracket on the thermal instability of a vortex
+        sweep: tswe-fourth-order.yaml
+        text: |
+          The [fourth-order bracket](../../user-guide/models.md) of thermal shallow water (`variable: entropy` or
+          `buoyancy`) on the thermal instability of a vortex, 96 x 96 cells to t = 100, in the Lie–Poisson form with centered
+          transport. `noise_*` is the share of the variance at the grid scale.
+
+          Without a metric bracket the buoyancy breaks up at the grid scale. With the bracket at `strength` 1/256 and a concave
+          entropy (`shallow-water`) the instability grows into clean spiral arms, as with WENO5 transport, with as little noise and the same
+          kinetic energy. The two variables give nearly the same flow. The energy keeps the time error of the integrator, and the total of S
+          (`drift:mass_S`) grows by the heating.
+
+          The strength has to fit the flow. The rate scales with the speed of the gravity waves, which are 10 times faster than this
+          vortex. At the default of 1/16 (`default-strength`) the bracket damps the perturbation, which is a few cells wide, before it
+          grows, and the vortex stays round.
+
+          With the total of S as the entropy (`total-of-S`) the buoyancy breaks up in spite of the bracket: smoothing
+          it at uniform depth changes neither the energy nor that entropy, so it has no force.
+        solutions:
+          - {type: maps, fields: [S/h]}
+        analysis:
+          type: table
+          values: [noise_buoyancy, noise_h, min_buoyancy, max_buoyancy, kinetic_energy, drift:energy, drift:mass_h, drift:mass_S]
+          max:
+            noise_buoyancy: {entropy: 1.0e-4, buoyancy: 1.0e-4}
+            drift:energy: 1.0e-6
+            drift:mass_h: 1.0e-12
+
       - name: tswe-kinetic-energy
         title: kinetic energies of the curl form
         sweep: tswe-kinetic-energy.yaml
