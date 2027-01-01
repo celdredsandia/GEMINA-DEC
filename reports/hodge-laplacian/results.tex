@@ -1,12 +1,13 @@
 \section{How the results were computed}\label{sec:setup}
 
 The runs come from two programs, both in \texttt{code/} next to this report, with
-the data. The first edition used a separate program that builds
+the data. The study began with a separate program that builds
 \eqref{eq:scheme} from DecLib++ for every star, because GEMINA-DEC's
-\texttt{hodge-laplacian} model had the diagonal star only. The model has all of
-them now, and Sections~\ref{sec:model} and \ref{sec:mapped} are computed with it. The other
-sections still show the runs of the separate program, whose grids, walls and
-solutions are described here.
+\texttt{hodge-laplacian} model had the diagonal star only. The model now has all of
+them. Sections~\ref{sec:glance} to~\ref{sec:cost} show the runs of the separate program, an overview of
+about 2100 cases whose grids, walls and
+solutions are described here. Sections~\ref{sec:model} to~\ref{sec:dual} show about 14\,000 runs of the model, which go into each question in
+turn, and describe their own setup.
 
 \paragraph{Grids.} The unit square with $N^2$ cells, on four grids:
 \emph{uniform}; \emph{stretched}, $x = \xi + 0.1\sin 2\pi\xi$ on each axis
@@ -39,20 +40,28 @@ round-off. If the pair of grids before gives an order that differs by more than
 
 \section{Results}\label{sec:results}
 
-Sections~\ref{sec:glance} to \ref{sec:cost} are from the first edition.
-Sections~\ref{sec:model} and \ref{sec:mapped} are new.
-
 \subsection{Checks}
 
 \begin{itemize}
 \item On the uniform periodic grid the smallest nonzero eigenvalue agrees with
   formula \eqref{eq:symbol} to a relative $3\cdot10^{-13}$ on every grid size, for all stars
-  but the split ones, for which we have no formula.
+  but the split ones, for which we have no formula. The model's runs in 2D and 3D agree with the formulas too, see below.
 \item Periodic runs in 2D have exactly two zero eigenvalues for every star and grid,
   below $3\cdot10^{-11}$, and the next one is above $38$ (exact: $4\pi^2 = 39.5$).
 \item The \texttt{Sbp} star and the collocation star, two separate
   implementations, agree to $2\cdot10^{-12}$ on orthogonal grids.
 \end{itemize}
+
+\begin{table}[htbp]
+\centering\small
+\caption{Periodic runs of the model against the formulas of Section~\ref{sec:fourier}: the largest eigenvalue of 1-forms on $24^2$ cells, and the largest relative
+difference between run and formula over the twelve lowest eigenvalues, in 2D for $k = 0, 1, 2$ and up to $64^2$ cells, in 3D for 1-forms on $8^3$ and $12^3$ cells (MGD 6: $8^3$).}\label{tab:formulas}
+\input{tables/formulas}
+\end{table}
+
+Table~\ref{tab:formulas} compares the model with the formulas in 2D and 3D. They agree to $3\cdot10^{-10}$, the tolerance of the eigensolver.
+So do the largest eigenvalue, the median error and the share of well resolved modes of the whole spectra in 2D, to $4\cdot10^{-10}$. In 3D
+we have no formula for the discrete geometric star, and \texttt{Pam} and \texttt{Full} were not run.
 
 \subsection{Orders at a glance}\label{sec:glance}
 
@@ -181,7 +190,7 @@ singular point would.
 
 \subsection{Three dimensions}
 
-First runs for 1-forms on the wavy cube with 6 to 12 cells per axis
+Runs for 1-forms on the wavy cube with 6 to 12 cells per axis
 (Table~\ref{tab:three-d}) keep the ranking: at $10^3$ cells, periodic,
 $4\cdot10^{-4}$ for MGD 4, $2\cdot10^{-3}$ for collocation 4 and
 $4\cdot10^{-2}$ for the second-order stars. The direct factorization is the
@@ -208,7 +217,7 @@ problems, where an iterative solver and its preconditioner decide; Section~\ref{
 
 \subsection{Constant coefficients on rectilinear grids, with GEMINA-DEC's model}\label{sec:model}
 
-These runs add what the first edition left out: nonzero data on the walls, sets of
+These runs add what the overview leaves out: nonzero data on the walls, sets of
 mixed walls, all degrees $k$, errors by distance to the wall, and whole spectra.
 There are about 4500 source problems and 1200 eigenvalue problems, in 1D and 2D
 with up to 64 cells per axis (128 in 1D), for eleven stars, and some on small 3D grids.
@@ -254,7 +263,7 @@ meaning (the uniform-dual grid differs at walls only).}\label{fig:model-orders}
 nonzero data.}\label{fig:model-source}
 \end{figure}
 
-\paragraph{Walls, not data, set the order.} The first edition asked whether nonzero data
+\paragraph{Walls, not data, set the order.} The overview leaves open whether nonzero data
 would cost more than homogeneous ones (Figures~\ref{fig:model-orders} to
 \ref{fig:model-source}). With natural walls they do not: MGD 4 and 6 have orders of about
 3.6 and 5.6 for $u$ either way. With essential walls the order of the MGD stars does drop when the
@@ -267,8 +276,8 @@ function. The lower-order rows of a star next to the wall then act on a function
 with half of its derivatives missing, and look better than they are. We
 repeated the runs with homogeneous data and polynomials that satisfy the essential
 conditions without this symmetry. Table~\ref{tab:symmetry} shows that the high order is lost there too.
-The orders of the first edition with essential walls are therefore those of a
-favourable solution; its orders with natural walls are typical.
+The orders of Sections~\ref{sec:glance} to~\ref{sec:cost} with essential walls are therefore those of a
+favourable solution; their orders with natural walls are typical.
 
 \begin{table}[htbp]
 \centering\small
@@ -368,7 +377,7 @@ cells. Data on the walls are nonzero.}\label{tab:cube}
 \resizebox{\linewidth}{!}{\input{tables/model-cube}}
 \end{table}
 
-\paragraph{Three dimensions.} Table~\ref{tab:cube} shows first runs on $8^3$ and $12^3$ cells. Collocation 4 and 6
+\paragraph{Three dimensions.} Table~\ref{tab:cube} shows runs on $8^3$ and $12^3$ cells. Collocation 4 and 6
 need at least 10 and 14 cells along an axis with walls, and MGD 6 was run on $8^3$ cells only,
 to stay within 16\,GB of memory with the direct solver. For eigenvalues MGD 4 is 350 times more accurate than the diagonal
 star on $12^3$ cells. For the source problem with walls it is 4 to 11 times, and on the stretched cube with walls
@@ -465,7 +474,7 @@ its split form has errors of $20\,\%$.
 \resizebox{\linewidth}{!}{\input{tables/model-mapped-cube}}
 \end{table}
 
-\paragraph{Three dimensions.} The first runs in 3D (Table~\ref{tab:mapped-cube}) leave out MGD 6, for the reason given above, and
+\paragraph{Three dimensions.} The runs in 3D (Table~\ref{tab:mapped-cube}) leave out MGD 6, for the reason given above, and
 the cylindrical shell, and MGD 4 for the periodic source problem, whose kernels take too long to compile. As on the uniform cube, the high order helps the eigenvalues much more than the solution at these sizes: for $u$
 with walls MGD 4 is 3 to 4 times more accurate than the best second-order star.
 
@@ -740,7 +749,7 @@ make up for the longer build.}\label{tab:solvers-free}
 
 \subsection{Forms on the dual grid}\label{sec:dual}
 
-So far all forms lived on the primal grid. For this section GEMINA-DEC's model learned to put the metric on the dual side
+So far all forms lived on the primal grid. For this section GEMINA-DEC's model was extended to put the metric on the dual side
 (Section~\ref{sec:dual-scheme}). 735 runs of the model repeat the source and eigenvalue problems of
 Sections~\ref{sec:model} and~\ref{sec:mapped} for forms on the dual grid, in 2D with constant weights, and 240 runs of the separate program compare the
 two ways to treat them. \texttt{Pam} and \texttt{Full} have no dual side.
@@ -799,7 +808,50 @@ and converted. Errors of $u$.}\label{tab:routes0}
 \texttt{Pam} and \texttt{Full}. If any wall is natural, it solves for $\star u$. The user has nothing to choose. Smooth weights
 work as on the primal grid: with MGD 4 the tests ask for order 2.9 at least, for 0- and 1-forms.
 
-\section{Conclusions so far}\label{sec:conclusions}
+\section{Conclusions}\label{sec:conclusions}
+
+\subsection{Which star to use}
+
+\begin{table}[htbp]
+\centering\small
+\caption{The star to use for each kind of problem, for any walls unless stated otherwise. MGD 4 is \texttt{\{scheme: galerkin, order: 4\}} in GEMINA-DEC.}\label{tab:choice}
+\begin{tabular}{>{\raggedright\arraybackslash}p{0.19\linewidth}>{\raggedright\arraybackslash}p{0.23\linewidth}>{\raggedright\arraybackslash}p{0.34\linewidth}l}
+\toprule
+Grid & Weights & Star & Section \\
+\midrule
+smooth & constant or smooth & MGD 4; MGD 6 below errors of $10^{-5}$ & \ref{sec:model}, \ref{sec:mapped}, \ref{sec:weights} \\
+uniform or sheared, no walls & constant & MGD, or collocation for sparser matrices & \ref{sec:glance}, \ref{sec:mapped} \\
+smooth & tensor at an angle, ratio above 10 & MGD 6, or MGD 4 & \ref{sec:weights} \\
+smooth & smooth, contrast above 100 & MGD 4, on a grid that resolves the weight & \ref{sec:weights} \\
+orthogonal & jumps on grid planes & diagonal; collocation 4 on uniform grids & \ref{sec:jumps} \\
+not orthogonal & jumps on grid planes & metric-averaged & \ref{sec:jumps} \\
+rectilinear & jumps between grid planes & diagonal, layered average of the profile at every point & \ref{sec:jumps} \\
+rough & constant & discrete geometric for 1- and 2-forms, Whitney for 0-forms & \ref{sec:mapped} \\
+any & singular solution & any, with small cells at the singular point & \ref{sec:jumps} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+For an error of a few percent the diagonal star, or the metric-averaged one on grids that are not orthogonal, is enough, except with strong tensors at an angle.
+The diagonal star is also the only one for time-dependent runs of the model.
+GEMINA-DEC's documentation has this table with the keys of the model (``Choosing a Hodge star'').
+
+\subsection{The questions of the study}
+
+\begin{description}
+\item[What order does each star reach without walls?] Its nominal one, except that \texttt{Pam} has order 2. For constant weights on uniform grids MGD 4 and 6 have orders 6 and 10, for the
+  solution and for eigenvalues; maps and variable weights leave 4 and 6 for the solution.
+\item[What do walls cost?] The solution an order or more with the high-order stars, eigenvalues little. The operator next to the wall is the cause, not the data.
+\item[Do the orders survive curved and skewed grids?] Yes, for every star, up to the folding of the map. Not on rough grids.
+\item[Are harmonic forms right?] Their number always is, for every star. Their error has the order of the source problem.
+\item[What do variable weights change?] Smooth ones nothing at walls and on mapped grids. Jumps bring MGD to first order. Singularities bring all stars to the same low order. Anisotropy at an angle to the grid is where
+  high order pays most.
+\item[Which star is cheapest for a given error?] MGD, below errors of about 1\,\% for the source problem and 0.1\,\% for eigenvalues. This confirms the guess of the plan that MGD 4 beats collocation 6 in spite of its denser matrices.
+\item[Do forms on the dual grid reach the same orders?] Yes with the high-order stars. Second-order stars lose half an order at essential walls.
+\item[What does the whole spectrum look like?] There are no spurious modes: every star has the right number of zeros, and the next eigenvalue approximates the first exact one. The finite difference stars put the short waves too low, the Galerkin stars too high.
+\end{description}
+
+\subsection{In more detail}
 
 \begin{itemize}
 \item For smooth problems, weights included, \textbf{MGD is the star to use}, on every smooth grid and with
@@ -835,16 +887,15 @@ work as on the primal grid: with MGD 4 the tests ask for order 2.9 at least, for
   half an order. If the choice is free, host the form on the primal grid with a second-order star, and on either grid with MGD.
 \item Where the solution is singular, the star does not matter. Smaller cells at the singular point do.
 \end{itemize}
-These statements rest mostly on 2D runs. The next section says
+These statements rest mostly on 2D runs with up to $64^2$ cells. The next section says
 what could change them.
 
-\section{Open parts of the study}\label{sec:open}
+\section{What is left open}\label{sec:open}
 
-The plan is \texttt{plans/hodge-laplacian-study.md} in the repository. Not covered
-yet:
+The plan, with what was done and what was not, is \texttt{plans/hodge-laplacian-study.md} in the repository. The study does not cover:
 \begin{itemize}
 \item forms on the dual grid with weights that jump or are large tensors, and in 3D;
-\item high-order stars that treat an interface as they treat a wall;
+\item high-order stars that treat an interface as they treat a wall, which would bring the high order back for weights that jump;
 \item variable tensors, and contrast on mapped grids;
 \item a preconditioner for high contrast and strong anisotropy that does not need a factorization, larger 3D grids and several
   processes.
@@ -1031,5 +1082,6 @@ python code/analyze_weights.py     # figures/weights-* and tables/weights-*
 python code/analyze_jumps.py       # figures/jumps-* and tables/jumps-*
 python code/analyze_cost.py        # figures/solvers-* and tables/solvers-*
 python code/analyze_dual.py        # figures/dual-* and tables/dual-*
+python code/analyze_formulas.py    # tables/formulas.tex
 latexmk -pdf report.tex slides.tex
 \end{verbatim}
