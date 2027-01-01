@@ -1,14 +1,15 @@
 #include "gemina/discrete/form_measures.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <limits>
+#include <memory>
 
-#include <petscdmstag.h>
+#include <petscdm.h>
 #include <petscvec.h>
 
 #include "gemina/core/errors.hpp"
+
+#include "entry_formulas.hpp"
 
 #define GEMINA_PETSC(call) PetscCallAbort(PETSC_COMM_WORLD, (call))
 
@@ -34,22 +35,56 @@ declib::Form unit_cochain(const declib::FormSpace& space)
         kind);
 }
 
-/// Per fiber component c (entries i with i mod r = c): the sum (max = false) or maximum of the owned entries.
-std::vector<Real> by_component(const declib::Form& f, int r, bool max)
+declib::Form times(const declib::Form& a, const declib::Form& b) { return entrywise_product(a, b); }
+
+/// 1 on the values of fiber component c and 0 on the others, for every c; none for a scalar form.
+std::vector<declib::Form> fiber_indicators(const declib::SpacePtr& space)
 {
-    std::vector<Real> out(r, max ? -std::numeric_limits<Real>::infinity() : Real(0));
-    const PetscScalar* a = nullptr;
-    PetscInt n = 0;
-    GEMINA_PETSC(VecGetLocalSize(f.global_vec(), &n));
-    GEMINA_PETSC(VecGetArrayRead(f.global_vec(), &a));
-    for (PetscInt i = 0; i < n; ++i) {
-        const Real v = PetscRealPart(a[i]);
-        Real& o = out[i % r];
-        o = max ? std::max(o, v) : o + v;
+    std::vector<declib::Form> on;
+    const int r = space->type().bundle.rank();
+    if (r == 1) return on;
+    for (int c = 0; c < r; ++c) {
+        on.push_back(space->zeros());
+        declib::StencilOperator::create(
+            {}, space,
+            [c](declib::Stencil& s) {
+                for (const unsigned at : s.range_strata()) s.assign(at, s.constant(1), c);
+            },
+            "values of a fiber component", {}, detail::at_setup())
+            ->apply({}, on.back());
     }
-    GEMINA_PETSC(VecRestoreArrayRead(f.global_vec(), &a));
-    MPI_Comm comm = PetscObjectComm(reinterpret_cast<PetscObject>(f.global_vec()));
-    MPI_Allreduce(MPI_IN_PLACE, out.data(), r, MPIU_REAL, max ? MPI_MAX : MPI_SUM, comm);
+    return on;
+}
+
+/// The sum of the values of each fiber component.
+std::vector<Real> fiber_sum(const declib::Form& f, const std::vector<declib::Form>& on)
+{
+    std::vector<PetscScalar> sum(std::max<std::size_t>(on.size(), 1));
+    if (on.empty()) {
+        GEMINA_PETSC(VecSum(f.global_vec(), sum.data()));
+    } else {
+        std::vector<Vec> v;
+        for (const auto& c : on) v.push_back(c.global_vec());
+        GEMINA_PETSC(VecMDot(f.global_vec(), static_cast<PetscInt>(v.size()), v.data(), sum.data()));
+    }
+    std::vector<Real> out;
+    for (const auto s : sum) out.push_back(PetscRealPart(s));
+    return out;
+}
+
+/// The largest value of each fiber component.
+std::vector<Real> fiber_max(const declib::Form& f, const std::vector<declib::Form>& on)
+{
+    std::vector<Real> out(std::max<std::size_t>(on.size(), 1));
+    if (on.empty()) GEMINA_PETSC(VecMax(f.global_vec(), nullptr, &out[0]));
+    for (std::size_t c = 0; c < on.size(); ++c) {
+        // f on the component, the smallest number on the others.
+        declib::Form g = times(f, on[c]), least = on[c].copy();
+        least.scale(PETSC_MAX_REAL);
+        GEMINA_PETSC(VecShift(least.global_vec(), -PETSC_MAX_REAL));
+        g.axpy(1, least);
+        GEMINA_PETSC(VecMax(g.global_vec(), nullptr, &out[c]));
+    }
     return out;
 }
 
@@ -60,31 +95,32 @@ Real dot(const declib::Form& a, const declib::Form& b)
     return PetscRealPart(d);
 }
 
-declib::Form times(const declib::Form& a, const declib::Form& b) { return entrywise_product(a, b); }
-
 /// The measures of the cells of @p space in its geometry, one per fiber component.
-declib::Form cell_measure(const declib::FormSpace& space)
+declib::Form cell_measure(const declib::SpacePtr& space)
 {
-    declib::Form out = space.zeros();
-    const Vec local = space.manifold().geometry().measure(space.cells()).local_vec();
+    const auto one = space->manifold_ptr()->space({space->type().degree, space->type().orientation, declib::Bundle::scalar()});
+    auto measure = std::make_shared<declib::Form>(one->zeros());
+    const Vec local = space->manifold().geometry().measure(space->cells()).local_vec();
     DM dm = nullptr;
     GEMINA_PETSC(VecGetDM(local, &dm));
-    Vec global = nullptr;
-    GEMINA_PETSC(DMCreateGlobalVector(dm, &global));
-    GEMINA_PETSC(DMLocalToGlobal(dm, local, INSERT_VALUES, global));
-    PetscInt cells = 0, size = 0;
-    GEMINA_PETSC(VecGetLocalSize(global, &cells));
-    GEMINA_PETSC(VecGetLocalSize(out.global_vec(), &size));
-    const PetscInt r = space.type().bundle.rank();
-    if (size != cells * r) throw Error("FormMeasures: the measures of the cells are laid out differently from the forms");
-    const PetscScalar* m = nullptr;
-    PetscScalar* v = nullptr;
-    GEMINA_PETSC(VecGetArrayRead(global, &m));
-    GEMINA_PETSC(VecGetArrayWrite(out.global_vec(), &v));
-    for (PetscInt i = 0; i < size; ++i) v[i] = m[i / r];
-    GEMINA_PETSC(VecRestoreArrayWrite(out.global_vec(), &v));
-    GEMINA_PETSC(VecRestoreArrayRead(global, &m));
-    GEMINA_PETSC(VecDestroy(&global));
+    PetscInt cells = 0, values = 0;
+    Vec layout = nullptr;
+    GEMINA_PETSC(DMGetGlobalVector(dm, &layout));
+    GEMINA_PETSC(VecGetLocalSize(layout, &cells));
+    GEMINA_PETSC(DMRestoreGlobalVector(dm, &layout));
+    GEMINA_PETSC(VecGetLocalSize(measure->global_vec(), &values));
+    if (cells != values) throw Error("FormMeasures: the measures of the cells are laid out differently from the forms");
+    GEMINA_PETSC(DMLocalToGlobal(dm, local, INSERT_VALUES, measure->global_vec()));
+    if (space->type().bundle.rank() == 1) return std::move(*measure);
+    declib::Form out = space->zeros();
+    declib::StencilOperator::create(
+        {}, space,
+        [](declib::Stencil& s) {
+            for (const unsigned at : s.range_strata())
+                for (int c = 0; c < s.range_components(); ++c) s.assign(at, s.coefficient(0, at), c);
+        },
+        "measures of the cells", {measure}, detail::at_setup())
+        ->apply({}, out);
     return out;
 }
 
@@ -97,12 +133,13 @@ bool rectilinear(const declib::FormSpace& space)
 
 FormMeasures::FormMeasures(declib::SpacePtr space)
     : space_(std::move(space)), rank_(space_->type().bundle.rank()), measure_(unit_cochain(*space_)),
-      abs_measure_(measure_.copy()), dual_measure_(space_->zeros()), weight_(space_->zeros())
+      abs_measure_(measure_.copy()), dual_measure_(space_->zeros()), weight_(space_->zeros()),
+      on_component_(fiber_indicators(space_))
 {
     const bool box = rectilinear(*space_);
     const int k = space_->type().degree, n = space_->manifold().dimension();
     if (!box) {
-        abs_measure_ = cell_measure(*space_);
+        abs_measure_ = cell_measure(space_);
         if (k == 0 || k == n) {
             // The orientation signs of the de Rham map, on the measures of the geometry.
             GEMINA_PETSC(VecAbs(measure_.global_vec()));
@@ -119,7 +156,7 @@ FormMeasures::FormMeasures(declib::SpacePtr space)
     const auto dual = space_->dual_space();
     if (dual->global_size() != space_->global_size() || dual->local_size() != space_->local_size())
         throw Error("FormMeasures: the dual space's layout differs from the space's");
-    const declib::Form w = box ? unit_cochain(*dual) : cell_measure(*dual);
+    const declib::Form w = box ? unit_cochain(*dual) : cell_measure(dual);
     GEMINA_PETSC(VecCopy(w.global_vec(), dual_measure_.global_vec()));
     GEMINA_PETSC(VecAbs(dual_measure_.global_vec()));
     GEMINA_PETSC(VecPointwiseDivide(weight_.global_vec(), dual_measure_.global_vec(), abs_measure_.global_vec()));
@@ -136,33 +173,24 @@ declib::Form interior_mask(const declib::SpacePtr& space, const DecContext& ctx,
 {
     const int n = ctx.dim();
     declib::Form mask = space->zeros();
-    const DM dm = space->dm();
-    std::array<PetscInt, 3> start{}, count{1, 1, 1}, extra{};
-    PetscInt entries = 0;
-    GEMINA_PETSC(DMStagGetCorners(dm, &start[0], &start[1], &start[2], &count[0], &count[1], &count[2], &extra[0], &extra[1], &extra[2]));
-    GEMINA_PETSC(DMStagGetEntriesPerElement(dm, &entries));
-    const auto inside = [&](int a, PetscInt i) {
-        if (a >= n || ctx.periodic()[a]) return true;
-        const Real cells = static_cast<Real>(ctx.cells()[a]);
-        return std::min(static_cast<Real>(i), cells - 1 - static_cast<Real>(i)) >= layer * cells;
-    };
-    Vec local = nullptr;
-    GEMINA_PETSC(DMCreateLocalVector(dm, &local));
-    GEMINA_PETSC(VecZeroEntries(local));
-    void* array = nullptr;
-    GEMINA_PETSC(DMStagVecGetArray(dm, local, &array));
-    for (PetscInt k = start[2]; k < start[2] + (n > 2 ? count[2] : 1); ++k)
-        for (PetscInt j = start[1]; j < start[1] + (n > 1 ? count[1] : 1); ++j)
-            for (PetscInt i = start[0]; i < start[0] + count[0]; ++i) {
-                if (!inside(0, i) || !inside(1, j) || !inside(2, k)) continue;
-                PetscScalar* v = n == 1 ? static_cast<PetscScalar**>(array)[i]
-                                 : n == 2 ? static_cast<PetscScalar***>(array)[j][i]
-                                          : static_cast<PetscScalar****>(array)[k][j][i];
-                std::fill(v, v + entries, PetscScalar(1));
-            }
-    GEMINA_PETSC(DMStagVecRestoreArray(dm, local, &array));
-    GEMINA_PETSC(DMLocalToGlobal(dm, local, INSERT_VALUES, mask.global_vec()));
-    GEMINA_PETSC(VecDestroy(&local));
+    // Per axis with walls, 1 at the grid cells away from them.
+    std::vector<std::vector<Scalar>> inside(static_cast<std::size_t>(n));
+    for (int a = 0; a < n; ++a) {
+        if (ctx.periodic()[a]) continue;
+        const int cells = ctx.cells()[a];
+        for (int i = 0; i < cells; ++i) inside[a].push_back(std::min(i, cells - 1 - i) >= layer * cells ? 1 : 0);
+    }
+    declib::StencilOperator::create(
+        {}, space,
+        [inside](declib::Stencil& s) {
+            declib::StencilValue v = s.constant(1);
+            for (int a = 0; a < s.dimension(); ++a)
+                if (!inside[a].empty()) v = v * s.table(a, inside[a]);
+            for (const unsigned at : s.range_strata())
+                for (int c = 0; c < s.range_components(); ++c) s.assign(at, v, c);
+        },
+        "cells away from the walls", {}, detail::at_setup())
+        ->apply({}, mask);
     return mask;
 }
 
@@ -191,13 +219,13 @@ std::vector<Real> FormMeasures::fiber_l1(const declib::Form& e) const
 {
     declib::Form w = times(e, dual_measure_);
     GEMINA_PETSC(VecAbs(w.global_vec()));
-    return by_component(w, rank_, false);
+    return fiber_sum(w, on_component_);
 }
 
 std::vector<Real> FormMeasures::fiber_l2(const declib::Form& e) const
 {
     const declib::Form w = times(e, times(e, weight_));
-    auto out = by_component(w, rank_, false);
+    auto out = fiber_sum(w, on_component_);
     for (auto& v : out) v = std::sqrt(std::max<Real>(0, v));
     return out;
 }
@@ -207,7 +235,7 @@ std::vector<Real> FormMeasures::fiber_linf(const declib::Form& e) const
     declib::Form d = e.copy();
     GEMINA_PETSC(VecPointwiseDivide(d.global_vec(), e.global_vec(), abs_measure_.global_vec()));
     GEMINA_PETSC(VecAbs(d.global_vec()));
-    return by_component(d, rank_, true);
+    return fiber_max(d, on_component_);
 }
 
 declib::Form FormMeasures::density(const declib::Form& u) const
@@ -217,13 +245,13 @@ declib::Form FormMeasures::density(const declib::Form& u) const
     return d;
 }
 
-std::vector<Real> FormMeasures::component_max(const declib::Form& f) const { return by_component(f, rank_, true); }
+std::vector<Real> FormMeasures::component_max(const declib::Form& f) const { return fiber_max(f, on_component_); }
 
 std::vector<Real> FormMeasures::component_min(const declib::Form& f) const
 {
     declib::Form g = f.copy();
     g.scale(-1);
-    auto m = by_component(g, rank_, true);
+    auto m = fiber_max(g, on_component_);
     for (auto& v : m) v = -v;
     return m;
 }

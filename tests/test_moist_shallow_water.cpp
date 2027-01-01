@@ -541,7 +541,9 @@ TEST_F(MoistShallowWater, SaturatedStartStaysAsItIs)
     const auto& vars = sys.variables();
     State x = sim.state().copy();
     phase_change(sys).advance(x, 400.0, 4);
-    EXPECT_LT(vmax(x[vars.index("Qc")]), 1e-15 * vmax(x[vars.index("Qv")]));
+    // Not exactly zero: the initial vapour and the bracket compute the saturation in kernels of their own, which round the
+    // argument of its exponential, 20 times a buoyancy, differently (generated kernels multiply by a shared reciprocal).
+    EXPECT_LT(vmax(x[vars.index("Qc")]), 1e-14 * vmax(x[vars.index("Qv")]));
 }
 
 // ---------------------------------------------------------------- runs

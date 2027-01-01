@@ -61,8 +61,8 @@ target_compile_definitions(gemina-tests PRIVATE GEMINA_SOURCE_DIR="${PROJECT_SOU
 
 set(_gemina_test_env "OMP_NUM_THREADS=1;OMP_PROC_BIND=false")
 
-# Model sources read and write vectors through DecLib++ operators and graphs only: no VecGetArray outside
-# src/discrete/ and the allowlisted per-face and per-cell loops (cmake/host-loop-allowlist.txt).
+# The sources read and write vectors through DecLib++ operators and graphs only: no VecGetArray outside
+# the allowlisted loops (cmake/host-loop-allowlist.txt), of which there are none.
 add_test(NAME no-host-loops COMMAND ${CMAKE_COMMAND} -DSOURCE_DIR=${PROJECT_SOURCE_DIR} -P
                                     ${PROJECT_SOURCE_DIR}/cmake/check_host_loops.cmake)
 set_tests_properties(no-host-loops PROPERTIES LABELS "lint")
