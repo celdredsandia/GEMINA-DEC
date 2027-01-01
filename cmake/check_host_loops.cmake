@@ -1,4 +1,4 @@
-# Fails if a model source reads or writes vector entries by hand (VecGetArray and its variants)
+# Fails if a source reads or writes vector entries by hand (VecGetArray and its variants)
 # outside the allowlist cmake/host-loop-allowlist.txt, or names it on more lines than allowed there.
 # Run as: cmake -DSOURCE_DIR=<GEMINA-DEC source tree> -P cmake/check_host_loops.cmake
 if(NOT SOURCE_DIR)
@@ -20,9 +20,6 @@ file(GLOB_RECURSE _sources RELATIVE "${SOURCE_DIR}"
      "${SOURCE_DIR}/src/*.cpp" "${SOURCE_DIR}/src/*.hpp" "${SOURCE_DIR}/include/*.hpp")
 set(_failures "")
 foreach(_src IN LISTS _sources)
-  if(_src MATCHES "^src/discrete/")
-    continue() # the DecLib++ backend layer
-  endif()
   file(STRINGS "${SOURCE_DIR}/${_src}" _hits REGEX "VecGetArray")
   list(LENGTH _hits _n)
   if(_n EQUAL 0)
@@ -37,6 +34,6 @@ foreach(_src IN LISTS _sources)
 endforeach()
 
 if(_failures)
-  message(FATAL_ERROR "Hand-written vector loops in model sources (see cmake/host-loop-allowlist.txt):${_failures}")
+  message(FATAL_ERROR "Hand-written vector loops (see cmake/host-loop-allowlist.txt):${_failures}")
 endif()
 message(STATUS "check_host_loops: no hand-written vector loops outside the allowlist")

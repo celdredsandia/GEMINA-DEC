@@ -473,14 +473,14 @@ sound = {k: r for k, r in opened.items() if r["status"] == "ok" and max(num(r, "
 lines = []
 for i, s in enumerate(openings.SCHEMES):
     lines += [r"\midrule"] if i and s.startswith("LP") and list(openings.SCHEMES)[i - 1].startswith("CF") else []
-    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
+    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4, 2 if q.startswith("uniform") else 1) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
     lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(sound.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
 table("openings.tex", "l" + "r" * 12, r"& \multicolumn{2}{c}{jet, inflow} & \multicolumn{2}{c}{jet, transm.} & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Scheme & "
       + " & ".join(["32 & 64"] * 6), lines)
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factOpeningRuns}}{{{len(opened)}}}" + "\n")
     for name, key in (("Mass", "mass_budget"), ("Energy", "energy_budget")):
-        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in sound.values() if "gradient" not in r["scheme"] and "order 4" not in r["scheme"]))}}}" + "\n")
+        f.write(rf"\newcommand{{\factOpening{name}}}{{{tex(max(abs(num(r, key)) for r in sound.values() if (num(r, "left") < 2 if r["left"] else r["problem"] == "hump" or num(r, "error_S") < 0.05)))}}}" + "\n")
 print(len(opened), "runs with open sides, failed:", [r["name"] for k, r in opened.items() if k not in sound], "without bound included")
 
 

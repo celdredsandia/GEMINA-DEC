@@ -1373,12 +1373,13 @@ ratio of their difference from $16^2$ to $32^2$ cells is 4.25).
 Bounded meshes work too, with the forms on the primal cells
 (`twisted-on-primal`); see {ref}`lp-boundaries` for the boundary types. Next to
 walls `velocity_order` is 2 or 4, the same for the momentum and every
-advected quantity. Order 4 needs `wall_cells: corrected` and, for
-`adjoint-fiber`, no open faces.
+advected quantity. Order 4 needs `wall_cells: corrected`, in shallow water, and does not
+combine with `mixing_ratios: entropy-conserving` at open faces.
 
-With open faces take the default, `adjoint-fiber`, with `velocity_order: 2`. `velocity-gradient` is not consistent in the cells
-beside them: a uniform flow that crosses a channel with `inflow` at both ends has an error of 0.5 to 0.7 % on $32^2$ and on $64^2$ cells, against 0.01 % with
-`adjoint-fiber` on $64^2$ cells, and behind a `transmissive` face the error can grow without bound.
+Both options and both orders work with open faces: a uniform flow stays uniform to round-off, and steady flows through `inflow` faces converge at
+second order also on stretched and curved grids. With `inflow` faces take WENO5
+with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Behind `transmissive` faces take order 2: with order 4
+what they reflect can grow. `weno7-z` is not stable where the flow enters through a corner of the box.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -2389,13 +2390,29 @@ values $\hat{\cdot}$,
 $$
 \begin{aligned}
 a_c &\mathrel{-}= |f|\,\hat a\,u_f,\\
-m_c &\mathrel{-}= |f|\,\hat m\,u_f + \tfrac{|f|}{2} n \sum_a \hat a\,(B_{a,c} - B_{a,g})
-      + w\,\tfrac{|f|}{2} n \sum_k \hat m_k\,(u_{c,k} - u_{g,k}),
+m_c &\mathrel{-}= |f|\,\hat m\,u_f - \tfrac{|f|}{2} n \sum_a \hat a\,(B_{a,c} - B_{a,g})
+      - \tfrac{|f|}{2} n \sum_k \hat m_k\,(u_{c,k} - u_{g,k}).
 \end{aligned}
 $$
 
-with $w = 1$ for `adjoint-fiber` and $\tfrac12$ for `velocity-gradient`. For a
-copied ghost only the advective fluxes remain. The energy and mass budgets
+For a copied ghost only the advective fluxes remain. For `velocity-gradient`
+the velocity gradient of the bracket has half the difference to the cell
+inside in the cells beside an open face, and the last term adds the half to
+the exterior state; at the other boundaries it is one-sided.
+
+With `velocity_order: 4` the difference of $w$ across an open side, for the
+transport and for the force alike, is
+
+$$
+\tfrac{1}{16}(-8 w_g - w_0 + 10 w_1 - w_2) \quad\text{and}\quad
+\tfrac{1}{16}(w_g - 10 w_0 + 10 w_2 - w_3)
+$$
+
+in the first and the second cell counted inward: the weights of the other
+cells with $2 w_g - w_0$ for a second exterior value. It is exact for a linear
+$w$. The bracket has its skew part, with the weights $(8, 9, -1)/16$ for the
+velocity through the first face inside, and the rest,
+$(w_1 - w_0)/16$ and $(w_g - w_0)/16$, joins $\beta$. The energy and mass budgets
 close exactly: $dH/dt = \langle \nabla H, \beta\rangle$, reported as the
 statistics `boundary_energy_rate` and `boundary_mass_rate_<a>` (one per
 advected density). Open faces need every advected quantity to be a density.

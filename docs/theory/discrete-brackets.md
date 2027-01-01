@@ -579,7 +579,14 @@ the initial condition one cell beyond), and the flux through the face is a
 boundary term $\beta(x)$ outside the bracket: first-order upwind fluxes of
 every density and of the momentum with the face velocity
 $u_f = \tfrac12(u_c + u_g)\cdot n$, plus the diamond-term and fiber
-corrections that make the face consistent with the closed bracket. The
+corrections that make the face consistent with the closed bracket. For
+`velocity-gradient` the bracket's $\nabla w$ has, beside an open face, half the
+difference to the cell inside, so that its adjoint takes the flux through the
+face out of the last cell alone, as the closed transport does. With
+`velocity_order: 4` the first two cells have the
+[differences of order 4 with an extrapolated second exterior value](../user-guide/models.md#lp-boundaries),
+for the transport and for the force; $E$ then acts only on the velocity along
+the side. The
 energy and mass budgets $dH/dt = \langle\nabla H, \beta\rangle$ and
 $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 

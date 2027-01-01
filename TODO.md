@@ -53,7 +53,6 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
-| [S15](#s15) | Implicit steps of the curl form are slow | Fix | Next | DecLib++ |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
 | [S10](#s10) | Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet | Fix | Later |  |
@@ -95,7 +94,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [E13](#e13) | Slow convergence on Lax's tube and the modified Sod problem | Fix | Later |  |
 | [E14](#e14) | Low-dissipation limiters make the slow shock worse, and Jameson's switch oscillates | Fix | Later |  |
 | [E15](#e15) | `entropy-viscosity` coefficient is amplified round-off where the initial field is uniform | Fix | Later |  |
-| [E16](#e16) | `velocity-gradient` momentum advection: not consistent at open boundaries | Fix | Next |  |
+| [E26](#e26) | `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box | Fix | Next |  |
 | [E17](#e17) | `viscous-regularization` leaves the normal viscous stress out at walls | Fix | Later |  |
 | [E24](#e24) | `convex_limiter` with `low_order_substeps`: round-off decides the factor of a cell in a strong shock | Fix | Later |  |
 | [E25](#e25) | `viscous-regularization`: second derivatives are noise between cells of almost equal states | Fix | Later |  |
@@ -183,9 +182,8 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [P2](#p2) | Lie–Poisson stages assemble the frozen Jacobians every time | Fix | Next | DecLib++ |
 | [P3](#p3) | Moving inflow re-discretizes the whole grid at every stage | Fix | Next |  |
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
-| [P5](#p5) | `dissipative-em` right-hand side is 1.4 times the hand-written one | Fix | Later | a new measurement |
-| [P6](#p6) | `maxwell` right-hand side is 1.25 times the hand-written one | Fix | Later | a new measurement |
-| [P7](#p7) | Per-fiber statistics still read vectors on the host | Fix | Later |  |
+| [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
+| [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
 | [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
@@ -294,10 +292,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 - <a id="s12"></a>**S12. Thermal lake at rest is not exactly balanced with WENO transport**
   <br>Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a (s constant, h + b
   constant) would need scale-consistent face values S_f = s0 h_f.
-- <a id="s15"></a>**S15. Implicit steps of the curl form are slow**
-  <br>`assemble()` of DecLib++'s `TriskPhi` and `TriskQ` with one argument fixed falls back to one product per
-  column, so an implicit step of the curl form takes 2 s at 32^2 cells (2 Newton and 15 linear iterations; the
-  Lie–Poisson form takes 0.3 s) and grows with the square of the cells.
 - <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls**
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
@@ -428,19 +422,13 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>`entropy-viscosity` coefficient: the residual is normalized by max |q - mean q| of the cells, which is
   round-off where q is uniform (Noh's initial energy), so the coefficient there is round-off amplified (up to
   c_max h lambda) and not invariant under rotations of the grid; a floor relative to |mean q|.
-- <a id="e16"></a>**E16. `velocity-gradient` momentum advection: not consistent at open boundaries**
-  <br>Open boundaries with `velocity-gradient` momentum advection: the boundary term's weight 1/2 on the momentum
-  fiber term is a heuristic, not derived from the closed bracket. A uniform flow through a channel with `inflow` at both ends has
-  errors of 0.5 to 0.7 % on 32² and 64² cells alike, and behind a `transmissive` side the runs blow up (the section on open sides of
-  `reports/thermal-shallow-water`; `adjoint-fiber` is second order there). The transpose of the one-sided gradient takes 3/2 and -1/2 of the
-  flux at the side out of the last two cells, and the boundary term adds the whole flux to the last one only. A term of a quarter of the
-  flux times the momentum with opposite signs in the two cells may close the gap. `velocity_order: 4` with open sides needs this option.
 - <a id="e17"></a>**E17. `viscous-regularization` leaves the normal viscous stress out at walls**
   <br>The stress divergence in the wall cells is then consistent only because the viscosity vanishes with the grid
   size; a constant physical viscosity needs the slip-wall mode of `FaceStrain`, as `shallow-water-viscosity`
   has it.
 - <a id="e18"></a>**E18. Characteristic (non-reflecting) open boundaries**
-  <br>Also the likely cure for E10.
+  <br>Also the likely cure for E10, and needed for `lie-poisson` with `velocity_order: 4`: a `transmissive` side copies the last cell, amplifies the
+  short waves that come back from the other side, and a hump of 10 m that should leave a box of 64² cells grows to hundreds of metres (1.5 m are left with order 2).
 - <a id="e19"></a>**E19. Equations of state beyond the Grüneisen family (Peng–Robinson, tabulated), and phase
   transitions**
   <br>General equations of state: Peng–Robinson and other cubic equations whose specific heat depends on the
@@ -478,6 +466,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   round-off, its second derivatives are round-off over round-off (`detail::secant_update` only leaves out faces whose
   jumps are zero or almost orthogonal). Seen with a wave that is uniform along a diagonal; values and first derivatives are
   fine. A smooth switch to the mean mobility for small jumps would cure it.
+- <a id="e26"></a>**E26. `lie-poisson` with `weno7-z`: errors grow in the corners where a flow enters the box**
+  <br>A uniform flow along the diagonal through four `inflow` sides carries a disc of buoyancy out of a box of 64² cells (`disc leaves` in
+  `reports/thermal-shallow-water/code/openings.py`). After 1.2e5 s the error of S is 2.8 % with `weno7-z` and `velocity_order: 2`, 1 % with order 4 and
+  `velocity-gradient`, and still grows, from the corner where the flow enters; with `weno5` and `weno5-z` it is 3e-6. The one-sided seven-point stencils beside the sides are the
+  likely cause. Behind `transmissive` sides `velocity_order: 4` can grow with every reconstruction, which E18 would cure.
 
 ### Maxwell and dissipative electrodynamics: details
 
@@ -635,19 +628,15 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   tendency graph): the integrators stay whole-state vector programs for now (plan section M.8); graphs may
   open optimizations (fused stages). DecLib++'s stencil language, which this waited for, is in; its plan
   leaves time steppers out, to explore later.
-- <a id="p5"></a>**P5. `dissipative-em` right-hand side is 1.4 times the hand-written one**
-  <br>The `dissipative-em` graph recomputes the wedges of its weights as separate nodes: its `rhs` is about 1.4
-  times the hand-written one at $8^3$ (measured under load); fusing the weight chain into one kernel (the
-  stencil DSL) would remove it. Measured node by node; generated kernels are DecLib++'s default since
-  2026-12-20, so measure again first.
-- <a id="p6"></a>**P6. `maxwell` right-hand side is 1.25 times the hand-written one**
-  <br>The `maxwell` energy's graph gradient applies both Hodge stars twice (the reverse sweep of $\tfrac12\langle
-  D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$): periodic Maxwell's `rhs` is about 1.25 times the
-  hand-written one at $16^3$; a symmetric-operator rule in DecLib++'s pairing node would remove it. Measured
-  node by node; generated kernels are DecLib++'s default since 2026-12-20, so measure again first.
-- <a id="p7"></a>**P7. Per-fiber statistics still read vectors on the host**
-  <br>The statistics' per-fiber reductions (`FormMeasures`) still read the vectors on the host (what is left of
-  section M of `plans/advection-and-hodge-laplacian-models.md`, steps G1 to G7, done).
+- <a id="p6"></a>**P6. `maxwell` right-hand side applies both Hodge stars twice**
+  <br>The reverse sweep of the energy's $\tfrac12\langle D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$. In
+  generated kernels periodic Maxwell's `rhs` takes 1.2 times as long as a graph with one star each ($16^3$ and
+  $32^3$ cells, one core, 2026-12-31), node by node 2.4 times. A rule for symmetric operators in DecLib++'s
+  pairing node would remove it.
+- <a id="p7"></a>**P7. The velocity beyond slip walls is set by a loop on the host**
+  <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
+  and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
+  (`cmake/host-loop-allowlist.txt`): a DecLib++ `StencilOperator` reads exterior values but does not write them.
 - <a id="p8"></a>**P8. The equation of state's functions run on the host only**
   <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
   remove that.

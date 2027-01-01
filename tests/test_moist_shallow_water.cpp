@@ -5,7 +5,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <petscvec.h>
 
 #include "declib/declib.hpp"
@@ -542,10 +541,9 @@ TEST_F(MoistShallowWater, SaturatedStartStaysAsItIs)
     const auto& vars = sys.variables();
     State x = sim.state().copy();
     phase_change(sys).advance(x, 400.0, 4);
-    // The start and the adjustment round s = S / h differently, by an ulp or two, and q_sat ~ exp(alpha (1 - s / g))
-    // makes alpha = 20 times that of it.
-    const Real rounding = 2 * 20 * std::numeric_limits<Real>::epsilon();
-    EXPECT_LT(vmax(x[vars.index("Qc")]), rounding * vmax(x[vars.index("Qv")]));
+    // Not exactly zero: the initial vapour and the bracket compute the saturation in kernels of their own, which round the
+    // argument of its exponential, 20 times a buoyancy, differently (generated kernels multiply by a shared reciprocal).
+    EXPECT_LT(vmax(x[vars.index("Qc")]), 1e-14 * vmax(x[vars.index("Qv")]));
 }
 
 // ---------------------------------------------------------------- runs
