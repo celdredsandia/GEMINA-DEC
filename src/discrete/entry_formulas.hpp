@@ -15,6 +15,14 @@
 
 namespace gemina::detail {
 
+/// The options of an operator that is applied once: it runs without compiling a kernel.
+inline declib::ComposedOptions at_setup()
+{
+    declib::ComposedOptions o;
+    o.evaluation = declib::Evaluation::PerNode;
+    return o;
+}
+
 /// @p f of the forms @p x, evaluated once (geometry, when a bracket is bound).
 inline std::vector<declib::Form> evaluated(const std::vector<const declib::Form*>& x,
                                            const std::function<std::vector<declib::Expr>(const std::vector<declib::Expr>&)>& f)
@@ -26,7 +34,7 @@ inline std::vector<declib::Form> evaluated(const std::vector<const declib::Form*
     std::vector<declib::Form*> out;
     for (const auto& v : e) y.push_back(v.space()->zeros());
     for (auto& v : y) out.push_back(&v);
-    declib::ComposedOperator::create(e, leaves, "bracket geometry", declib::ComposedOptions{declib::Evaluation::PerNode})
+    declib::ComposedOperator::create(e, leaves, "bracket geometry", at_setup())
         ->apply(x, out);
     return y;
 }

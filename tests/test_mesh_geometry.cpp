@@ -3,18 +3,21 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <string>
 #include <vector>
 
 #include <declib/operators/exterior_derivative.hpp>
+#include <petscdmstag.h>
 #include <petscvec.h>
 
 #include "advection_case.hpp"
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/dec_context.hpp"
+#include "gemina/discrete/form_values.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/simulation.hpp"
 #include "gemina/system/steady_run.hpp"
@@ -205,6 +208,85 @@ TEST_F(MeshMaps, WidthsOfShearedCellsAreTheirHeights)
     const Real h = 1.0 / 16;
     EXPECT_NEAR(ctx->min_spacing(), h / std::sqrt(5.0), 1e-14);
     EXPECT_NEAR(largest(ctx->cell_widths()), h / std::sqrt(5.0), 1e-14);
+}
+
+TEST_F(MeshMaps, WidthsAreVolumesOverTheLargestFaces)
+{
+    for (int n = 2; n <= 3; ++n)
+        for (const std::string periodic : {"true", "false"})
+            for (const std::string g : {"wavy, amplitude: 0.05", "rough, amplitude: 0.15", "stretched, amplitude: 0.1"}) {
+                const auto ctx = context(box(n, periodic, "geometry: {type: " + g + "}"));
+                const declib::Form& w = ctx->cell_widths();
+                PetscInt lo[3] = {0, 0, 0}, count[3] = {1, 1, 1}, extra[3];
+                DMStagGetCorners(w.space().dm(), &lo[0], &lo[1], &lo[2], &count[0], &count[1], &count[2], &extra[0], &extra[1],
+                                 &extra[2]);
+                for (int a = n; a < 3; ++a) lo[a] = 0, count[a] = 1;
+                using Point = std::array<Real, 3>;
+                auto vertex = [&](std::array<PetscInt, 3> i) {
+                    Point xi{}, x{};
+                    for (int a = 0; a < n; ++a) xi[a] = ctx->origin()[a] + static_cast<Real>(i[a]) * ctx->spacing(a);
+                    ctx->image(std::span<const Real>(xi.data(), n), std::span<Real>(x.data(), n));
+                    return x;
+                };
+                // The face normal to `axis` with the lowest vertex i, between its vertices.
+                auto area = [&](std::array<PetscInt, 3> i, int axis) {
+                    std::array<Point, 4> p;
+                    for (int c = 0; c < 4; ++c) {
+                        auto j = i;
+                        j[(axis + 1) % n] += c & 1;
+                        if (n == 3) j[(axis + 2) % n] += c >> 1;
+                        p[c] = vertex(j);
+                    }
+                    if (n == 2) return std::hypot(p[1][0] - p[0][0], p[1][1] - p[0][1]);
+                    Point d, e;
+                    for (int k = 0; k < 3; ++k) d[k] = p[3][k] - p[0][k], e[k] = p[2][k] - p[1][k];
+                    return std::hypot(d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]) / 2;
+                };
+                const auto V = local_values(ctx->cell_volumes()), width = local_values(w);
+                ASSERT_EQ(static_cast<PetscInt>(width.size()), count[0] * count[1] * count[2]);
+                std::size_t at = 0;
+                for (PetscInt k = lo[2]; k < lo[2] + count[2]; ++k)
+                    for (PetscInt j = lo[1]; j < lo[1] + count[1]; ++j)
+                        for (PetscInt i = lo[0]; i < lo[0] + count[0]; ++i, ++at) {
+                            Real largest = 0;
+                            for (int a = 0; a < n; ++a)
+                                for (int side = 0; side < 2; ++side) {
+                                    std::array<PetscInt, 3> v{i, j, k};
+                                    v[a] += side;
+                                    largest = std::max(largest, area(v, a));
+                                }
+                            ASSERT_NEAR(width[at], std::abs(V[at]) / largest, 1e-13) << g << " " << i << " " << j << " " << k;
+                        }
+            }
+}
+
+TEST_F(MeshMaps, WidthsOfDualCellsAreThoseOfTheCellsAround)
+{
+    for (int n = 1; n <= 3; ++n)
+        for (const std::string periodic : {"true", "false"}) {
+            const std::string mesh = box(n, periodic, "geometry: {type: rough, amplitude: 0.15}");
+            const auto primal = context(mesh), dual = context(mesh + ", grid_mapping: straight-on-primal");
+            EXPECT_EQ(dual->cell_volumes().space().cells().complex, declib::Complex::Dual);
+            EXPECT_DOUBLE_EQ(smallest(dual->cell_widths()), smallest(primal->cell_widths())) << n << " " << periodic;
+            EXPECT_LE(largest(dual->cell_widths()), largest(primal->cell_widths())) << n << " " << periodic;
+            EXPECT_DOUBLE_EQ(dual->min_spacing(), primal->min_spacing()) << n << " " << periodic;
+        }
+}
+
+TEST_F(MeshMaps, WidthsAlongAnAxis)
+{
+    for (int n = 1; n <= 3; ++n) {
+        const auto ctx = context(box(n, "false", "geometry: {type: stretched, amplitude: 0.1}"));
+        declib::Form product = declib::valuewise::constant(ctx->cell_volumes().space_ptr(), 1);
+        for (int a = 0; a < n; ++a) {
+            const declib::Form w = ctx->axis_widths(a);
+            EXPECT_LT(smallest(w), 0.99 * ctx->spacing(a)) << n << " " << a;
+            product = declib::valuewise::multiply(product, w);
+        }
+        // The cells are boxes, their volumes integrals by quadrature.
+        product.axpy(-1, ctx->cell_volumes());
+        EXPECT_LT(product.norm_max(), 1e-6 * largest(ctx->cell_volumes())) << n;
+    }
 }
 
 TEST_F(MeshMaps, Layouts)
