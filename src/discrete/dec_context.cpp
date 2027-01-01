@@ -1,6 +1,7 @@
 #include "gemina/discrete/dec_context.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 
@@ -8,6 +9,7 @@
 #include <declib/stag/polynomial_geometry.hpp>
 
 #include "box_maps.hpp"
+#include "entry_formulas.hpp"
 
 namespace gemina {
 
@@ -559,76 +561,124 @@ void DecContext::build_grid(const Config& mesh)
             widths.scale(dth);
             widths = vw::min(widths, across);
         } else if (mg.type != MeshGeometry::Type::PerturbedLine && (mapped() || !uniform_cells())) {
-            switch (n) {
-            case 1: measure_widths<1>(widths); break;
-            case 2: measure_widths<2>(widths); break;
-            default: measure_widths<3>(widths); break;
-            }
+            widths = measured_widths();
+            VecMin(widths.global_vec(), nullptr, &min_spacing_);
         }
         centroids_ = std::make_shared<const std::vector<declib::Form>>(std::move(centroids));
         widths_ = std::make_shared<const declib::Form>(std::move(widths));
     }
 }
 
-template <int Dim>
-void DecContext::measure_widths(declib::Form& widths)
+declib::Form DecContext::measured_widths() const
 {
-    const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
-    std::array<declib::stag::AxisGrid, 3> axes{};
-    for (int a = 0; a < Dim; ++a) axes[a] = box.axis(a);
-    const auto* map = dynamic_cast<const declib::stag::GridMappedGeometry<Dim>*>(&manifold_->geometry());
-    using Point = std::array<Real, Dim>;
-    auto vertex = [&](const std::array<PetscInt, 3>& i) {
-        Point xi{}, x{};
-        for (int a = 0; a < Dim; ++a) xi[a] = axes[a].vertex(static_cast<int>(i[a]));
-        if (!map) return xi;
-        map->map(xi, x);
-        return x;
-    };
-    // The area between the vertices of the face of cell i normal to `axis`: an edge in 2D, half the cross product of
-    // the diagonals in 3D.
-    auto area = [&](std::array<PetscInt, 3> i, int axis, int side) -> Real {
-        if constexpr (Dim == 1) return 1;
-        i[axis] += side;
-        auto corner = [&](int s, int t) {
-            auto j = i;
-            j[(axis + 1) % Dim] += s;
-            if (Dim == 3) j[(axis + 2) % Dim] += t;
-            return vertex(j);
-        };
-        if constexpr (Dim == 2) {
-            const Point p = corner(0, 0), q = corner(1, 0);
-            return std::hypot(q[0] - p[0], q[1] - p[1]);
-        } else if constexpr (Dim == 3) {
-            const Point p = corner(0, 0), q = corner(1, 1), r = corner(1, 0), s = corner(0, 1);
-            Point d, e;
-            for (int k = 0; k < 3; ++k) d[k] = q[k] - p[k], e[k] = s[k] - r[k];
-            return std::hypot(d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]) / 2;
+    using declib::StencilValue;
+    const int n = dim_;
+    // The primal cells: those of the densities, or with the densities on the dual complex those they overlap.
+    const declib::FormSpace& densities = volumes_->space();
+    const bool primal = densities.cells().complex == declib::Complex::Primal;
+    const auto host = primal == (densities.type().orientation == declib::Orientation::Twisted) ? declib::Orientation::Twisted
+                                                                                              : declib::Orientation::Straight;
+    auto volumes = volumes_;
+    if (!primal)
+        volumes = std::make_shared<const declib::Form>(
+            manifold_->space({n, host, declib::Bundle::scalar()})->from_function([](std::span<const Real>, std::span<Scalar> v) {
+                v[0] = 1;
+            }));
+    // The coordinates of the vertices as 0-forms, and what each of them grows by across a periodic axis.
+    const auto vertices = manifold_->space({0, host, declib::Bundle::scalar()});
+    std::vector<std::shared_ptr<const declib::Form>> x;
+    for (int k = 0; k < n; ++k)
+        x.push_back(std::make_shared<const declib::Form>(
+            vertices->from_function([k](std::span<const Real> at, std::span<Scalar> v) { v[0] = at[k]; })));
+    x.push_back(volumes);
+    std::array<std::array<std::vector<Scalar>, 3>, 3> wrap; // [axis][coordinate], by element
+    const std::vector<Real> first(origin_.begin(), origin_.begin() + n);
+    std::vector<Real> from(first.size()), to(first.size());
+    image(first, from);
+    for (int a = 0; a < n; ++a) {
+        if (!periodic_[a]) continue;
+        auto last = first;
+        last[a] += lengths_[a];
+        image(last, to);
+        for (int k = 0; k < n; ++k) {
+            wrap[a][k].assign(static_cast<std::size_t>(cells_[a]), 0);
+            wrap[a][k][0] = to[k] - from[k];
         }
-        return 0;
-    };
-    const auto own = static_cast<const declib::stag::Topology<Dim>&>(manifold_->topology()).owned_box();
-    std::array<PetscInt, 3> lo{0, 0, 0}, count{1, 1, 1};
-    for (int a = 0; a < Dim; ++a) lo[a] = own.start[a], count[a] = own.extent[a];
-    Real smallest = std::numeric_limits<Real>::infinity();
-    const PetscScalar* V = nullptr;
-    PetscScalar* w = nullptr;
-    VecGetArrayRead(volumes_->global_vec(), &V);
-    VecGetArray(widths.global_vec(), &w);
-    std::size_t c = 0;
-    for (PetscInt k = 0; k < count[2]; ++k)
-        for (PetscInt j = 0; j < count[1]; ++j)
-            for (PetscInt i = 0; i < count[0]; ++i, ++c) {
-                Real largest = 0;
-                for (int a = 0; a < Dim; ++a)
-                    for (int side = 0; side < 2; ++side)
-                        largest = std::max(largest, area({lo[0] + i, lo[1] + j, lo[2] + k}, a, side));
-                w[c] = std::abs(V[c]) / largest;
-                smallest = std::min(smallest, std::abs(w[c]));
+    }
+    declib::Form widths = volumes->space().zeros();
+    declib::StencilOperator::create(
+        {}, widths.space_ptr(),
+        [n, wrap](declib::Stencil& s) {
+            using Point = std::array<StencilValue, 3>;
+            // The vertex at the cell's first corner plus `at`: the first vertex past the end of a periodic axis is
+            // stored as that of element 0.
+            auto vertex = [&](const std::array<int, 3>& at) {
+                Point p;
+                for (int k = 0; k < n; ++k) {
+                    p[k] = s.coefficient(k, 0u, at);
+                    for (int a = 0; a < n; ++a)
+                        if (at[a] == 1 && !wrap[a][k].empty()) p[k] += s.table(a, wrap[a][k], 1);
+                }
+                return p;
+            };
+            // The area between the vertices of the face normal to `axis`: an edge in 2D, half the cross product of
+            // the diagonals in 3D.
+            auto area = [&](int axis, int side) {
+                auto corner = [&](int first, int second) {
+                    std::array<int, 3> at{0, 0, 0};
+                    at[axis] = side;
+                    at[(axis + 1) % n] = first;
+                    if (n == 3) at[(axis + 2) % n] = second;
+                    return vertex(at);
+                };
+                auto between = [&](const Point& p, const Point& q) {
+                    Point d;
+                    for (int k = 0; k < n; ++k) d[k] = q[k] - p[k];
+                    return d;
+                };
+                StencilValue square = s.constant(0);
+                if (n == 2) {
+                    const Point d = between(corner(0, 0), corner(1, 0));
+                    for (int k = 0; k < 2; ++k) square += d[k] * d[k];
+                    return declib::stencil_math::sqrt(square);
+                }
+                const Point d = between(corner(0, 0), corner(1, 1)), e = between(corner(1, 0), corner(0, 1));
+                for (int k = 0; k < 3; ++k) {
+                    const int i = (k + 1) % 3, j = (k + 2) % 3;
+                    const StencilValue c = d[i] * e[j] - d[j] * e[i];
+                    square += c * c;
+                }
+                return 0.5 * declib::stencil_math::sqrt(square);
+            };
+            const unsigned cell = s.range_strata().at(0);
+            StencilValue largest = s.constant(n == 1 ? 1 : 0);
+            if (n > 1)
+                for (int a = 0; a < n; ++a)
+                    for (int side = 0; side < 2; ++side) largest = declib::stencil_math::max(largest, area(a, side));
+            s.assign(cell, declib::stencil_math::abs(s.coefficient(n, cell)) / largest);
+        },
+        "widths of the cells", x, detail::at_setup())
+        ->apply({}, widths);
+    if (primal) return widths;
+    declib::Form smallest = densities.zeros();
+    declib::StencilOperator::create(
+        {}, smallest.space_ptr(),
+        [n](declib::Stencil& s) {
+            const unsigned cell = s.coefficient_strata(0).at(0);
+            StencilValue least = s.constant(PETSC_MAX_REAL);
+            for (int c = 0; c < (1 << n); ++c) {
+                std::array<int, 3> at{0, 0, 0};
+                for (int a = 0; a < n; ++a) at[a] = -((c >> a) & 1);
+                // Beyond a wall there is no cell, and the value is 0.
+                const StencilValue w = s.coefficient(0, cell, at);
+                least = declib::stencil_math::select(-w, least, declib::stencil_math::min(least, w));
             }
-    VecRestoreArray(widths.global_vec(), &w);
-    VecRestoreArrayRead(volumes_->global_vec(), &V);
-    MPI_Allreduce(&smallest, &min_spacing_, 1, MPIU_REAL, MPIU_MIN, comm_);
+            s.assign(s.range_strata().at(0), least);
+        },
+        "smallest widths of the cells around a vertex", {std::make_shared<const declib::Form>(std::move(widths))},
+        detail::at_setup())
+        ->apply({}, smallest);
+    return smallest;
 }
 
 bool DecContext::uniform_cells() const noexcept
@@ -729,37 +779,21 @@ std::vector<Real> DecContext::vertex_planes(int axis) const
     return x;
 }
 
-template <int Dim>
-void DecContext::fill_along(int axis, const std::vector<Real>& of, declib::Form& out) const
-{
-    const auto own = static_cast<const declib::stag::Topology<Dim>&>(manifold_->topology()).owned_box();
-    std::array<PetscInt, 3> lo{0, 0, 0}, count{1, 1, 1};
-    for (int a = 0; a < Dim; ++a) lo[a] = own.start[a], count[a] = own.extent[a];
-    PetscScalar* v = nullptr;
-    VecGetArray(out.global_vec(), &v);
-    std::size_t c = 0;
-    for (PetscInt k = 0; k < count[2]; ++k)
-        for (PetscInt j = 0; j < count[1]; ++j)
-            for (PetscInt i = 0; i < count[0]; ++i, ++c) {
-                const std::array<PetscInt, 3> at{lo[0] + i, lo[1] + j, lo[2] + k};
-                v[c] = of.at(static_cast<std::size_t>(at[static_cast<std::size_t>(axis)]));
-            }
-    VecRestoreArray(out.global_vec(), &v);
-}
-
 declib::Form DecContext::axis_widths(int axis) const
 {
     if (mapped() && geometry_.type != MeshGeometry::Type::Stretched)
         throw Error("axis_widths: the cells of a '" + geometry_.name + "' grid are not boxes");
     const auto x = vertex_planes(axis);
-    std::vector<Real> widths;
+    std::vector<Scalar> widths;
     for (std::size_t i = 0; i + 1 < x.size(); ++i) widths.push_back(x[i + 1] - x[i]);
     declib::Form out = volumes_->space().zeros();
-    switch (dim_) {
-    case 1: fill_along<1>(axis, widths, out); break;
-    case 2: fill_along<2>(axis, widths, out); break;
-    default: fill_along<3>(axis, widths, out); break;
-    }
+    if (out.space().cells().complex != declib::Complex::Primal)
+        throw Error("axis_widths: the densities are not on the primal cells of the mesh");
+    declib::StencilOperator::create(
+        {}, out.space_ptr(),
+        [axis, widths](declib::Stencil& s) { s.assign(s.range_strata().at(0), s.table(axis, widths)); },
+        "widths along an axis", {}, detail::at_setup())
+        ->apply({}, out);
     return out;
 }
 

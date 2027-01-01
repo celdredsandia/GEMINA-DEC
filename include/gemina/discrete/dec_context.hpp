@@ -284,12 +284,14 @@ public:
      *        rectilinear grid; on an annulus min(dr, r_c dtheta[, dz]) with r_c the
      *        centroid radius; on a perturbed-line grid the smallest reference width;
      *        otherwise the volume over the area of the largest face, with edges
-     *        and faces measured between the vertices.
+     *        and faces measured between the vertices. With `grid_mapping: straight-on-primal`, which puts the
+     *        densities on the dual cells, the smallest width of the primal cells around the vertex of each.
      */
     [[nodiscard]] const declib::Form& cell_widths() const { return *widths_; }
     /**
      * @brief The widths of the primal n-cells along @p axis, as point values on the space of cell_volumes(), on
-     *        grids whose cells are boxes (rectilinear and `stretched`). @throws Error on the other grids.
+     *        grids whose cells are boxes (rectilinear and `stretched`). @throws Error on the other grids, and
+     *        with the densities on the dual cells.
      */
     [[nodiscard]] declib::Form axis_widths(int axis) const;
     /**
@@ -327,12 +329,8 @@ private:
     DecContext() = default;
     /// Everything that follows from the parsed mesh: the manifolds, the cell measures and the widths.
     void build_grid(const Config& mesh);
-    /// The widths of the cells from their volumes and vertices, and the smallest of them.
-    template <int Dim>
-    void measure_widths(declib::Form& widths);
-    /// Set every entry of @p out, a scalar per primal n-cell, to @p of of the cell's index along @p axis.
-    template <int Dim>
-    void fill_along(int axis, const std::vector<Real>& of, declib::Form& out) const;
+    /// The widths of the cells from their volumes and vertices: |V| over the area of the largest face.
+    [[nodiscard]] declib::Form measured_widths() const;
 
     MPI_Comm comm_ = MPI_COMM_NULL;
     int dim_ = 0;
