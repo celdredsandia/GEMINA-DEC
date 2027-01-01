@@ -577,7 +577,8 @@ TEST_F(ShallowWater, FaceVelocitiesOfOrderFourKeepTheBracketSkewNextToWalls)
 {
     const std::vector<std::string> meshes{
         "lengths: [1.0, 1.0], periodic: false", "lengths: [1.0, 1.0], periodic: [true, false], geometry: {type: stretched, amplitude: 0.05}",
-        "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}"};
+        "periodic: [false, true], geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 360]}",
+        "periodic: false, geometry: {type: annulus, radii: [1.0, 2.0], angles: [0, 90]}"};
     for (const auto& mesh : meshes)
         for (const std::string more : {"coriolis: 5.0", "coriolis: 5.0, coriolis_force: pointwise, mixing_ratios: {S: {carrier: h}}",
                                        "momentum_advection: velocity-gradient"}) {
@@ -634,8 +635,7 @@ TEST_F(ShallowWater, FaceVelocitiesOfOrderFourSayWhatTheyNeedNextToWalls)
     EXPECT_NE(message(four + ", per_variable: {S: {reconstruction: weno3}}").find("same order"), std::string::npos);
     // Long enough to be split along x only: PETSc refuses parts narrower than the stencil before the check is reached.
     EXPECT_NE(message(four, "cells: [40, 5], periodic: false").find("six cells"), std::string::npos);
-    EXPECT_NE(message(four, "cells: [12, 12], periodic: false, boundaries: {default: slip-wall, x-low: transmissive}").find("open boundaries"),
-              std::string::npos);
+    EXPECT_EQ(message(four, "cells: [12, 12], periodic: false, boundaries: {default: slip-wall, x-low: transmissive}"), "");
 }
 
 TEST_F(ShallowWater, WallCellsFeelTheWholePressureForce)

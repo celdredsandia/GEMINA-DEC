@@ -9,15 +9,15 @@ ROOT = Path(__file__).resolve().parent.parent
 FLOOR = {"eigen": 3e-11, "eigen_finest": 1e-9}
 
 
-def read(stage, coefficient=None):
+def read(stage, coefficient=None, solver=None):
     """{(problem, dim, grid, boundary, data, degree, star): {cells: {quantity: value}}}; refusals are left out.
 
-    coefficient: the runs with that one, for the stages with coefficients.
+    coefficient, solver: the runs with that one, for the stages that have several.
     """
     d = defaultdict(dict)
     with (ROOT / "data" / f"model-{stage}.csv").open() as f:
         for r in csv.DictReader(f):
-            if r["quantity"] == "refused" or r.get("coefficient") != coefficient:
+            if r["quantity"] == "refused" or r.get("coefficient") != coefficient or r.get("solver") != solver:
                 continue
             key = (r["problem"], int(r["dim"]), r["grid"], r["boundary"], r["data"], int(r["degree"]), r["star"])
             d[key].setdefault(int(r["cells"]), {})[r["quantity"]] = float(r["value"])

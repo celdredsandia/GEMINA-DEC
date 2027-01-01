@@ -241,6 +241,10 @@ public:
     [[nodiscard]] declib::FormFunction star() const;
     /// @brief \f$\star(w_{k+1} du)\f$, the natural data \f$\mathrm{tr}\star_w du\f$.
     [[nodiscard]] declib::FormFunction star_d() const;
+    /// @brief \f$du\f$.
+    [[nodiscard]] declib::FormFunction derivative() const;
+    /// @brief \f$d\delta_w u\f$ (needs \f$k \ge 1\f$).
+    [[nodiscard]] declib::FormFunction d_codifferential() const;
     /// @brief \f$L_w u\f$.
     [[nodiscard]] declib::FormFunction laplacian() const;
 
