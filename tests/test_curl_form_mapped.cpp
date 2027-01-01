@@ -133,9 +133,11 @@ TEST_F(CurlFormMapped, VortexInARingIsSteadyToSecondOrder)
                 const auto& sys = metriplectic(sim);
                 const auto& vars = sys.variables();
                 State x = vars.make_state();
+                // (A radial velocity of 1e-10 chooses the upwind sides across the flow. Without one round-off does, and the
+                // error along the walls with the vorticity in an interior product changes with the last bit of the state.)
                 const auto velocity = [w](std::span<const Real> p, std::span<Scalar> u) {
-                    u[0] = -w * p[1];
-                    u[1] = w * p[0];
+                    u[0] = -w * p[1] + 1e-10 * p[0];
+                    u[1] = w * p[0] + 1e-10 * p[1];
                 };
                 const auto r = [](std::span<const Real> p) { return std::hypot(p[0], p[1]); };
                 x[vars.index("v")] = vars.space("v")->from_function(velocity, declib::FieldKind::OneForm);
@@ -170,12 +172,9 @@ TEST_F(CurlFormMapped, VortexInARingIsSteadyToSecondOrder)
             // straight-on-primal hold the largest errors.
             for (const auto& [name, e] : error) {
                 if (name.find("max") != std::string::npos || e[1] < 1e-6) continue;
-                // With the vorticity in an interior product the velocity along the walls converges at order 1.6 (S25 in
-                // TODO.md). The flow has no radial velocity, so the upwind sides there follow the signs of round-off.
-                const bool wall = name == "v_wall" && options.find("interior-product") != std::string::npos;
                 const bool twisted = mapping == "twisted-on-primal";
-                EXPECT_GT(std::log2(e[0] / e[1]), wall ? 1.5 : twisted ? 1.8 : 1.6) << what << " " << name;
-                EXPECT_LT(e[1], wall ? 1e-5 : twisted ? 1e-4 : 1e-3) << what << " " << name;
+                EXPECT_GT(std::log2(e[0] / e[1]), twisted ? 1.8 : 1.6) << what << " " << name;
+                EXPECT_LT(e[1], twisted ? 1e-4 : 1e-3) << what << " " << name;
             }
         }
 }
