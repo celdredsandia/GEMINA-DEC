@@ -116,6 +116,8 @@ public:
      *        |u|^2 = 2 K_c / |c|.
      */
     [[nodiscard]] Real max_wavespeed(const State& x) const override;
+    /// @brief sqrt(P S / |c|), the speed of the gravity waves, 0 where S < 0.
+    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const override;
     bool discretize(std::size_t var, const InitialCondition& ic, Real t, declib::Form& out) const override;
     [[nodiscard]] bool can_close_energy() const override { return true; }
     /// @brief The factor alpha on m, or on v and its values along the walls, with (alpha^2 - 1) K = @p change; 1

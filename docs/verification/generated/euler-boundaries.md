@@ -5,9 +5,9 @@ decreases (Sod reflecting off both walls to t = 0.6, and a 2D quadrant problem a
 Sod with transmissive ends conserves mass until a wave reaches an end (not before t = 0.2); the
 wall-reflection run takes in mass through its inflow face, which `boundary_mass_rate_rho`
 reports. Its profiles show odd-even oscillations behind the reflected shock, which moves slowly
-(the noise of the slow-shock Riemann problem), and disturbances of about 1-2% in density that
-the inflow face emits and the flow carries downstream: the one that starts at t = 0 has reached
-x = 0.5 (see TODO.md).
+(the noise of the slow-shock Riemann problem), and ahead of it waves of two cells' length of about 2% in
+density, which the start at the wall emits and the centred transport carries against the flow:
+they reach the inflow face at the end of the run. The face itself keeps the state to round-off.
 
 ## Solver options
 

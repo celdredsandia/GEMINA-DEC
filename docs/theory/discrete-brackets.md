@@ -586,7 +586,10 @@ face out of the last cell alone, as the closed transport does. With
 `velocity_order: 4` the first two cells have the
 [differences of order 4 with an extrapolated second exterior value](../user-guide/models.md#lp-boundaries),
 for the transport and for the force; $E$ then acts only on the velocity along
-the side. The
+the side. With [`open_condition: characteristic`](../user-guide/models.md#lp-open-condition)
+the exterior velocity and $\delta H/\delta\rho$ are changed such that the face takes the outgoing wave
+from inside and the incoming one from outside. For small waves $(\delta u, \delta p)$ on a state at rest the energy then falls,
+at the rate $\tfrac12|f|\,(\delta p^2/Z + Z\,\delta u^2)$. The
 energy and mass budgets $dH/dt = \langle\nabla H, \beta\rangle$ and
 $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 

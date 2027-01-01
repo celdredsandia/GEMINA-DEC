@@ -196,6 +196,8 @@ public:
      *        set_inflow_states() instead of set_inflow_state().
      */
     [[nodiscard]] virtual bool reads_state_inside() const { return false; }
+    /// @brief True for such a bracket whose velocity has the components along the axes of the mesh: the state beyond the face is turned.
+    [[nodiscard]] virtual bool velocity_along_mesh() const { return false; }
     /**
      * @brief As set_inflow_state(), with the exterior state discretized in the domain itself (@p inner, @p d_inner)
      *        and one cell beyond the face (@p outer, @p d_outer), so that their mean belongs to the face.

@@ -140,7 +140,10 @@ class BalancedCoriolis;
  * cell inside for the outward derivative of w; the fiber term adds the half
  * to the exterior state. With `velocity_order: 4` the differences of w across
  * a side in its first two cells take the exterior value too, see
- * build_first_faces(). The energy then changes by <dH, term>, which the
+ * build_first_faces(). With `open_condition: characteristic` the velocity and
+ * the energy derivative of the exterior state are those with which the face
+ * takes from outside only the waves that travel inward, see
+ * detail::OpenWaves. The energy then changes by <dH, term>, which the
  * statistics record. Open boundaries need a Hamiltonian whose gradient is
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
@@ -268,6 +271,9 @@ public:
                                                                 const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
+    [[nodiscard]] bool reads_state_inside() const override { return characteristic_ && !open_.empty(); }
+    void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                           const Gradient& d_outer) const override;
     void initialized(const State& x) override;
     void statistics(const State& x, StatsRow& row) const override;
     [[nodiscard]] std::vector<DiagnosticField> diagnostic_fields(const State& x) const override;
@@ -392,6 +398,11 @@ private:
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
+    bool characteristic_ = false;     // `open_condition`: only the waves that travel inward come from outside
+    const Hamiltonian* H_ = nullptr;  // with it, for the speed of the waves
+    /// The outward unit normals in the cells beside @p face, 0 elsewhere.
+    [[nodiscard]] std::shared_ptr<const declib::Form> normals_beside(const OpenFace& face) const;
+    void build_open_waves();
     // Slip walls (`wall_cells`): in the cells beside a wall the velocity across it counts twice in the fluxes.
     Config config_;
     std::string wall_cells_; // corrected or compatible
