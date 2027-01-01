@@ -183,7 +183,7 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
 | [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
 | [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
-| [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
+| [P8](#p8) | The Gibbs–Duhem face values and tabulated equations of state run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
 
@@ -632,9 +632,11 @@ order of `plans/hodge-laplacian-prerequisites.md`. The details of A6 are in the 
   <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
   and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
   (`cmake/host-loop-allowlist.txt`): a DecLib++ `StencilOperator` reads exterior values but does not write them.
-- <a id="p8"></a>**P8. The equation of state's functions run on the host only**
-  <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
-  remove that.
+- <a id="p8"></a>**P8. The Gibbs–Duhem face values and tabulated equations of state run on the host only**
+  <br>The generated loops contain the closed-form equations of state and the kernels of the metric brackets
+  (`include/gemina/kernels`). Still called on the host: the face values and fluxes of `lie-poisson`, which invert
+  the equation of state and bisect their quadrature, and every kernel of a `mie-gruneisen` fluid, whose cold curve is
+  a table. DecLib++'s `plans/TODO-remaining-stencil-pieces.md`, section B, says how.
 
 ### Workflows, verification and output: details
 

@@ -63,23 +63,7 @@ Real ratio_of_specific_heats(const Config& b)
     return g;
 }
 
-/// L' to L'''' of L = k log(rho / (1 - b rho)) + L0: with q = rho (1 - b rho), L' = k / q; the fourth
-/// as k (-6 / rho^4 + 6 b^4 / (1 - b rho)^4), the fourth derivatives of the two logarithms.
-void covolume_derivatives(Scalar rho, Real k, Real b, GruneisenEquationOfState::Curves& c)
-{
-    const Scalar q = rho * (1.0 - b * rho), q1 = 1.0 - 2.0 * b * rho;
-    c.L1 = k / q;
-    c.L2 = -k * q1 / (q * q);
-    c.L3 = 2.0 * k * (b * q + q1 * q1) / (q * q * q);
-    const Scalar r2 = rho * rho, w = 1.0 - b * rho, bw = b / w, bw2 = bw * bw;
-    c.L4 = 6.0 * k * (bw2 * bw2 - 1.0 / (r2 * r2));
-}
-
-/**
- * Noble-Abel stiffened gas (Le Metayer and Saurel, Phys. Fluids 28, 2016):
- * p = (gamma - 1) rho c_v T / (1 - b rho) - p_inf, e = c_v T + p_inf (1 / rho - b) + q.
- * b = 0 is the stiffened gas, p_inf = 0 the Noble-Abel gas.
- */
+/// kernels::Nasg: the stiffened, the Noble-Abel and the Noble-Abel stiffened gas.
 class NasgEos : public GruneisenEquationOfState {
 public:
     /// @p L1 is added to L (zero in the units of the configuration), here and in the other classes.
@@ -87,6 +71,12 @@ public:
         : GruneisenEquationOfState(cv), type_(std::move(type)), g_(gamma), pinf_(pinf), b_(b), q_(q), L1_(L1),
           L0_(-std::log((gamma - 1) * cv) + L1)
     {
+        k_.cv = cv;
+        k_.gamma = gamma;
+        k_.pinf = pinf;
+        k_.b = b;
+        k_.q = q;
+        k_.L0 = L0_;
     }
     [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
     {
@@ -94,17 +84,8 @@ public:
                                          q_ / z.energy, scaled_shift(z));
     }
     [[nodiscard]] std::string type() const override { return type_; }
-    void curves(Scalar rho, Curves& c) const override
-    {
-        const Scalar w = 1.0 - b_ * rho;
-        c.ec = pinf_ * (1.0 / rho - b_) + q_;
-        c.ec1 = -pinf_ / (rho * rho);
-        c.ec2 = 2.0 * pinf_ / (rho * rho * rho);
-        c.ec3 = -6.0 * pinf_ / (rho * rho * rho * rho);
-        c.ec4 = 24.0 * pinf_ / (rho * rho * rho * rho * rho);
-        c.L = (g_ - 1) * std::log(rho / w) + L0_;
-        covolume_derivatives(rho, g_ - 1, b_, c);
-    }
+    void curves(Scalar rho, Curves& c) const override { k_.curves(rho, c); }
+    [[nodiscard]] KernelEos kernel() const override { return k_; }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
         if (pinf_ == 0) return q_ == 0 ? declib::Expr{} : constant_like(rho, q_, "q");
@@ -135,27 +116,28 @@ protected:
 private:
     std::string type_;
     Real g_, pinf_, b_, q_, L1_, L0_;
+    kernels::Nasg k_;
 };
 
-/**
- * The ideal gas with the formulas of the original compressible-euler Hamiltonian:
- * p = rho^gamma exp(eta / c_v), T = p / (rho R), e = c_v T; with a factor exp(L1) in p in scaled variables.
- */
+/// kernels::IdealGas: the formulas of the ideal gas, in place of those of NasgEos.
 class IdealGasEos final : public NasgEos {
 public:
     IdealGasEos(Real gamma, Real R, Real L1 = 0)
-        : NasgEos("ideal-gas", gamma, R / (gamma - 1), 0, 0, 0, L1), gamma_(gamma), R_(R), k_(L1)
+        : NasgEos("ideal-gas", gamma, R / (gamma - 1), 0, 0, 0, L1), gamma_(gamma), R_(R), k_(L1), gas_{gamma, R, cv_, L1}
     {
     }
     [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
     {
         return std::make_unique<IdealGasEos>(gamma_, R_ / z.entropy, scaled_shift(z));
     }
+    [[nodiscard]] KernelEos kernel() const override { return gas_; }
     void evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const override
     {
-        p = std::pow(rho, gamma_) * std::exp(eta / cv_ + k_);
-        T = p / (rho * R_);
-        e = cv_ * T;
+        EosPointValues<Real> v;
+        gas_.point_values(rho, eta, v);
+        e = v.e;
+        T = v.T;
+        p = v.p;
     }
     [[nodiscard]] Scalar chemical_potential(Scalar, Scalar eta, Scalar, Scalar T, Scalar) const override
     {
@@ -163,17 +145,13 @@ public:
     }
     void response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const override
     {
-        const Real p = std::pow(rho, gamma_) * std::exp(eta / cv_ + k_);
-        c2 = gamma_ * p / rho;
-        cv = cv_;
-        pT = rho * R_;
+        EosPointValues<Real> v;
+        gas_.point_values(rho, eta, v);
+        c2 = v.c2;
+        cv = v.cv;
+        pT = v.pT;
     }
-    [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const override
-    {
-        if (!(rho > 0 && p > 0)) return false;
-        eta = cv_ * (std::log(p / std::pow(rho, gamma_)) - k_);
-        return std::isfinite(eta);
-    }
+    [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const override { return gas_.entropy(rho, p, eta); }
     bool ideal_gas(Real& gamma, Real& R) const override
     {
         gamma = gamma_;
@@ -183,17 +161,17 @@ public:
     [[nodiscard]] bool has_point_values() const noexcept override { return true; }
     bool point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const override
     {
-        values_of(rho, eta, v);
+        gas_.point_values(rho, eta, v);
         return true;
     }
     bool point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const override
     {
-        values_of(rho, eta, v);
+        gas_.point_values(rho, eta, v);
         return true;
     }
     bool point_values(const HyperDual& rho, const HyperDual& eta, EosPointValues<HyperDual>& v) const override
     {
-        values_of(rho, eta, v);
+        gas_.point_values(rho, eta, v);
         return true;
     }
     bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const override
@@ -205,36 +183,22 @@ public:
     }
 
 private:
-    /// point_values() with the formulas of evaluate() and response(), in any number type.
-    template <class S>
-    void values_of(const S& rho, const S& eta, EosPointValues<S>& v) const
-    {
-        using std::exp;
-        using gemina::exp;
-        const Real r = value(rho);
-        const S rg = compose(rho, std::pow(r, gamma_), gamma_ * std::pow(r, gamma_ - 1),
-                             gamma_ * (gamma_ - 1) * std::pow(r, gamma_ - 2));
-        const S p = rg * exp(eta / cv_ + k_);
-        v.p = p;
-        v.T = p / (rho * R_);
-        v.e = cv_ * v.T;
-        v.c2 = gamma_ * p / rho;
-        v.pT = rho * R_;
-        v.cv = cv_;
-    }
-
     Real gamma_, R_, k_;
+    kernels::IdealGas gas_;
 };
 
-/**
- * Van der Waals: p = rho R T / (1 - b rho) - a rho^2, e = c_v T - a rho, c_v = R / (gamma - 1).
- */
+/// kernels::VanDerWaals.
 class VanDerWaalsEos final : public GruneisenEquationOfState {
 public:
     VanDerWaalsEos(Real a, Real b, Real gamma, Real R, Real L1 = 0)
         : GruneisenEquationOfState(R / (gamma - 1)), a_(a), b_(b), gamma_(gamma), R_(R), d_(gamma - 1), L1_(L1),
           L0_(-std::log(R) + L1)
     {
+        k_.cv = cv_;
+        k_.a = a;
+        k_.b = b;
+        k_.d = d_;
+        k_.L0 = L0_;
     }
     [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
     {
@@ -242,17 +206,8 @@ public:
                                                 L1_ + d_ * std::log(z.density) - std::log(z.energy));
     }
     [[nodiscard]] std::string type() const override { return "van-der-waals"; }
-    void curves(Scalar rho, Curves& c) const override
-    {
-        const Scalar w = 1.0 - b_ * rho;
-        c.ec = -a_ * rho;
-        c.ec1 = -a_;
-        c.ec2 = 0;
-        c.ec3 = 0;
-        c.ec4 = 0;
-        c.L = d_ * std::log(rho / w) + L0_;
-        covolume_derivatives(rho, d_, b_, c);
-    }
+    void curves(Scalar rho, Curves& c) const override { k_.curves(rho, c); }
+    [[nodiscard]] KernelEos kernel() const override { return k_; }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
         return a_ == 0 ? declib::Expr{} : -a_ * rho;
@@ -265,20 +220,25 @@ public:
 
 private:
     Real a_, b_, gamma_, R_, d_, L1_, L0_;
+    kernels::VanDerWaals k_;
 };
 
-/**
- * Jones-Wilkins-Lee detonation products: with V = rho0 / rho,
- * p = A (1 - omega / (R1 V)) exp(-R1 V) + B (1 - omega / (R2 V)) exp(-R2 V) + omega rho e,
- * completed with a constant c_v: e = e_c(rho) + c_v T, e_c = A / (R1 rho0) exp(-R1 V) +
- * B / (R2 rho0) exp(-R2 V) + q, Gamma = omega.
- */
+/// kernels::Jwl.
 class JwlEos final : public GruneisenEquationOfState {
 public:
     JwlEos(Real A, Real B, Real R1, Real R2, Real omega, Real rho0, Real cv, Real q, Real L1 = 0)
         : GruneisenEquationOfState(cv), A_(A), B_(B), R1_(R1), R2_(R2), w_(omega), r0_(rho0), q_(q), L1_(L1),
           L0_(-std::log(omega * cv) + L1)
     {
+        k_.cv = cv;
+        k_.A = A;
+        k_.B = B;
+        k_.R1 = R1;
+        k_.R2 = R2;
+        k_.omega = omega;
+        k_.rho0 = rho0;
+        k_.q = q;
+        k_.L0 = L0_;
     }
     [[nodiscard]] std::unique_ptr<EquationOfState> scaled(const Sizes& z) const override
     {
@@ -287,24 +247,8 @@ public:
                                         L1_ + w_ * std::log(z.density) - std::log(z.energy));
     }
     [[nodiscard]] std::string type() const override { return "jwl"; }
-    void curves(Scalar rho, Curves& c) const override
-    {
-        const Scalar V = r0_ / rho, x1 = std::exp(-R1_ * V), x2 = std::exp(-R2_ * V);
-        c.ec = A_ / (R1_ * r0_) * x1 + B_ / (R2_ * r0_) * x2 + q_;
-        c.ec1 = (A_ * x1 + B_ * x2) / (rho * rho);
-        c.ec2 = (A_ * x1 * (R1_ * V - 2.0) + B_ * x2 * (R2_ * V - 2.0)) / (rho * rho * rho);
-        c.ec3 = (A_ * x1 * (R1_ * V * (R1_ * V - 6.0) + 6.0) + B_ * x2 * (R2_ * V * (R2_ * V - 6.0) + 6.0)) /
-                (rho * rho * rho * rho);
-        // e_c^(n) = (A x1 P_n(R1 V) + B x2 P_n(R2 V)) / rho^(n + 1), P_(n+1)(y) = y P_n - y P_n' - (n + 1) P_n.
-        const Scalar y1 = R1_ * V, y2 = R2_ * V;
-        c.ec4 = (A_ * x1 * (((y1 - 12.0) * y1 + 36.0) * y1 - 24.0) + B_ * x2 * (((y2 - 12.0) * y2 + 36.0) * y2 - 24.0)) /
-                (rho * rho * rho * rho * rho);
-        c.L = w_ * std::log(rho) + L0_;
-        c.L1 = w_ / rho;
-        c.L2 = -w_ / (rho * rho);
-        c.L3 = 2.0 * w_ / (rho * rho * rho);
-        c.L4 = -6.0 * w_ / (rho * rho * rho * rho);
-    }
+    void curves(Scalar rho, Curves& c) const override { k_.curves(rho, c); }
+    [[nodiscard]] KernelEos kernel() const override { return k_; }
     [[nodiscard]] declib::Expr cold_energy(const declib::Expr& rho) const override
     {
         const declib::Expr x1 = vw::exp(vw::divide(-R1_ * r0_, rho)), x2 = vw::exp(vw::divide(-R2_ * r0_, rho));
@@ -317,6 +261,7 @@ public:
 
 private:
     Real A_, B_, R1_, R2_, w_, r0_, q_, L1_, L0_;
+    kernels::Jwl k_;
 };
 
 /// The quintic Hermite interpolant on a cell of width @p h at t in [0, 1] from the node values e0 and
@@ -657,13 +602,26 @@ std::unique_ptr<EquationOfState> EquationOfState::create(const Config& b)
 
 // ------------------------------------------------------------------------------- Gruneisen family
 
+namespace {
+
+/// The formulas of kernels::Gruneisen with the curves of @p eos.
+struct CalledCurves : kernels::Gruneisen<CalledCurves> {
+    explicit CalledCurves(const GruneisenEquationOfState& e) : cv(e.cv()), eos(e) {}
+    void curves(Real rho, kernels::Curves& c) const { eos.curves(rho, c); }
+    [[nodiscard]] bool in_domain(Real rho) const { return rho > eos.min_density() && rho < eos.max_density(); }
+    Real cv;
+    const GruneisenEquationOfState& eos;
+};
+
+} // namespace
+
 void GruneisenEquationOfState::evaluate(Scalar rho, Scalar eta, Scalar& e, Scalar& T, Scalar& p) const
 {
-    Curves c;
-    curves(rho, c);
-    T = std::exp(c.L + eta / cv_);
-    e = c.ec + cv_ * T;
-    p = rho * rho * (c.ec1 + cv_ * T * c.L1);
+    EosPointValues<Real> v;
+    CalledCurves(*this).point_values(rho, eta, v);
+    e = v.e;
+    T = v.T;
+    p = v.p;
 }
 
 declib::Expr GruneisenEquationOfState::specific_energy(const declib::Expr& rho, const declib::Expr& eta) const
@@ -675,24 +633,14 @@ declib::Expr GruneisenEquationOfState::specific_energy(const declib::Expr& rho, 
 
 void GruneisenEquationOfState::response(Real rho, Real eta, Real& c2, Real& cv, Real& pT) const
 {
-    Curves c;
-    curves(rho, c);
-    const Real T = std::exp(re(c.L) + eta / cv_), L1 = re(c.L1), r2 = rho * rho;
-    c2 = 2 * rho * re(c.ec1) + r2 * re(c.ec2) + cv_ * T * (2 * rho * L1 + r2 * re(c.L2) + r2 * L1 * L1);
-    cv = cv_;
-    pT = r2 * cv_ * L1;
+    EosPointValues<Real> v;
+    CalledCurves(*this).point_values(rho, eta, v);
+    c2 = v.c2;
+    cv = v.cv;
+    pT = v.pT;
 }
 
-bool GruneisenEquationOfState::entropy(Real rho, Real p, Real& eta) const
-{
-    if (!(rho > min_density() && rho < max_density())) return false;
-    Curves c;
-    curves(rho, c);
-    const Real T = (p - rho * rho * re(c.ec1)) / (rho * rho * cv_ * re(c.L1));
-    if (!(T > 0) || !std::isfinite(T)) return false;
-    eta = cv_ * (std::log(T) - re(c.L));
-    return std::isfinite(eta);
-}
+bool GruneisenEquationOfState::entropy(Real rho, Real p, Real& eta) const { return CalledCurves(*this).entropy(rho, p, eta); }
 
 Real GruneisenEquationOfState::temperature(Real rho, Real eta) const
 {
@@ -715,50 +663,22 @@ Real GruneisenEquationOfState::cold_pressure(Real rho) const
     return rho * rho * re(c.ec1);
 }
 
-namespace {
-
-/// EquationOfState::point_values() of a Gruneisen-type equation of state in the number type S: the
-/// curves and their derivatives composed with rho, then the formulas of evaluate() and response() in
-/// the same order of operations (so that S = Real agrees with them exactly).
-template <class S>
-void gruneisen_point_values(const GruneisenEquationOfState& eos, const S& rho, const S& eta, EosPointValues<S>& v)
-{
-    using std::exp;
-    using gemina::exp;
-    GruneisenEquationOfState::Curves c;
-    eos.curves(value(rho), c);
-    const S ec = compose(rho, re(c.ec), re(c.ec1), re(c.ec2)), ec1 = compose(rho, re(c.ec1), re(c.ec2), re(c.ec3)),
-            ec2 = compose(rho, re(c.ec2), re(c.ec3), re(c.ec4));
-    const S L = compose(rho, re(c.L), re(c.L1), re(c.L2)), L1 = compose(rho, re(c.L1), re(c.L2), re(c.L3)),
-            L2 = compose(rho, re(c.L2), re(c.L3), re(c.L4));
-    const Real cv = eos.cv();
-    const S T = exp(L + eta / cv), r2 = rho * rho;
-    v.T = T;
-    v.e = ec + cv * T;
-    v.p = rho * rho * (ec1 + cv * T * L1);
-    v.c2 = 2.0 * rho * ec1 + r2 * ec2 + cv * T * (2.0 * rho * L1 + r2 * L2 + r2 * L1 * L1);
-    v.pT = r2 * cv * L1;
-    v.cv = cv;
-}
-
-} // namespace
-
 bool GruneisenEquationOfState::point_values(const Real& rho, const Real& eta, EosPointValues<Real>& v) const
 {
-    gruneisen_point_values(*this, rho, eta, v);
+    CalledCurves(*this).point_values(rho, eta, v);
     return true;
 }
 
 bool GruneisenEquationOfState::point_values(const Dual& rho, const Dual& eta, EosPointValues<Dual>& v) const
 {
-    gruneisen_point_values(*this, rho, eta, v);
+    CalledCurves(*this).point_values(rho, eta, v);
     return true;
 }
 
 bool GruneisenEquationOfState::point_values(const HyperDual& rho, const HyperDual& eta,
                                             EosPointValues<HyperDual>& v) const
 {
-    gruneisen_point_values(*this, rho, eta, v);
+    CalledCurves(*this).point_values(rho, eta, v);
     return true;
 }
 

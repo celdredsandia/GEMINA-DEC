@@ -59,7 +59,6 @@ struct Kernel {
     void operator()(const S* in, S* out) const
     {
         using std::exp, std::log, std::sqrt;
-        using gemina::exp, gemina::log, gemina::sqrt;
         const S& a = in[0];
         const S& b0 = in[1];
         const S& b1 = in[2];

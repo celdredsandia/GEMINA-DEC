@@ -28,164 +28,22 @@ Real positive_or_zero(const Config& block, const std::string& key, Real fallback
     return v;
 }
 
-/// Solves A X = B in place for k x k A and k x m B (row major), Gaussian elimination with
-/// partial pivoting (on the values, so that every number type takes the same pivots). @throws Error if
-/// A is singular.
-template <class S>
-void solve_dense(int k, int m, std::vector<S> A, std::vector<S>& B)
-{
-    using std::abs;
-    for (int c = 0; c < k; ++c) {
-        int p = c;
-        for (int i = c + 1; i < k; ++i)
-            if (abs(value(A[i * k + c])) > abs(value(A[p * k + c]))) p = i;
-        if (value(A[p * k + c]) == 0) throw Error("viscous-regularization: singular entropy Hessian");
-        if (p != c) {
-            for (int j = 0; j < k; ++j) std::swap(A[c * k + j], A[p * k + j]);
-            for (int j = 0; j < m; ++j) std::swap(B[c * m + j], B[p * m + j]);
-        }
-        for (int i = 0; i < k; ++i) {
-            if (i == c) continue;
-            const S f = A[i * k + c] / A[c * k + c];
-            for (int j = c; j < k; ++j) A[i * k + j] -= f * A[c * k + j];
-            for (int j = 0; j < m; ++j) B[i * m + j] -= f * B[c * m + j];
-        }
-    }
-    for (int i = 0; i < k; ++i)
-        for (int j = 0; j < m; ++j) B[i * m + j] = B[i * m + j] / A[i * k + i];
-}
-
-/// The cell's inverse entropy Hessian K^-1 = -dU/dv of the conservative variables U = (rho, m, E) (k = n + 2,
-/// row major, symmetrized), from the internal-energy one (D11, D12, D22) by a Galilean boost with the
-/// velocity u, |u|^2 / 2 = h2 and 1 / T = y2.
-template <class S>
-void conservative_mobility(int n, const S& rho, const S& y2, const S& h2, const S* u, const S* D, S* K)
-{
-    const int k = n + 2;
-    const auto kk = static_cast<std::size_t>(k * k);
-    const S &D11 = D[0], &D12 = D[1], &D22 = D[2];
-    std::vector<S> Rm(kk, S(0)), Q(kk, S(0)), Qi(kk, S(0));
-    // Columns: (a_1, a_2) = d(-g/T, 1/T), then du. Rows of R: rho, m, E; of Q: v_rho, v_m, v_E.
-    Rm[0] = -D11;
-    Rm[1] = -D12;
-    Rm[(k - 1) * k + 0] = -D12 - h2 * D11;
-    Rm[(k - 1) * k + 1] = -D22 - h2 * D12;
-    Q[0] = 1;
-    Q[1] = h2;
-    Q[(k - 1) * k + 1] = 1;
-    for (int i = 0; i < n; ++i) {
-        const S& ui = u[i];
-        Rm[(1 + i) * k + 0] = -ui * D11;
-        Rm[(1 + i) * k + 1] = -ui * D12;
-        Rm[(1 + i) * k + 2 + i] = rho;
-        Rm[(k - 1) * k + 2 + i] = rho * ui;
-        Q[2 + i] = y2 * ui;
-        Q[(1 + i) * k + 1] = -ui;
-        Q[(1 + i) * k + 2 + i] = -y2;
-    }
-    for (int i = 0; i < k; ++i) Qi[i * k + i] = 1;
-    solve_dense(k, k, Q, Qi);
-    for (int i = 0; i < k; ++i)
-        for (int j = 0; j < k; ++j) {
-            S v = 0;
-            for (int l = 0; l < k; ++l) v -= Rm[i * k + l] * Qi[l * k + j];
-            K[i * k + j] = v;
-        }
-    for (int i = 0; i < k; ++i)
-        for (int j = i + 1; j < k; ++j) K[i * k + j] = K[j * k + i] = 0.5 * (K[i * k + j] + K[j * k + i]);
-}
-
 declib::StencilValue number(const Values& v, Real c) { return v[0].stencil()->constant(c); }
 
-/**
- * The cell values of the channels from the gradient temperature T, the
- * gradient r = dH/drho, the velocity u (n values) and the seven fields of CellThermodynamics. Outputs: |u|^2,
- * rho e, the three entries of K^-1, 1 / T, r / T, ln T, rho c_p, then u_a / T for every a.
- */
-struct ViscousCellKernel {
-    int n = 1;
+KernelOptions message(std::function<std::string(int, const Real*)> f)
+{
+    KernelOptions o;
+    o.message = std::move(f);
+    return o;
+}
 
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        using std::log;
-        using gemina::log;
-        const S& T = in[0];
-        const S& r = in[1];
-        const S* u = in + 2;
-        const S* th = in + 2 + n; // density, temperature, c^2, C, p, E, p_T
-        if (!(value(T) > 0)) throw Error("viscous-regularization: nonpositive temperature " + std::to_string(value(T)));
-        S q = 0;
-        for (int a = 0; a < n; ++a) q += u[a] * u[a];
-        const S& rho = th[0];
-        const S& C = th[3];
-        const S& pT = th[6];
-        const S rhoe = th[5] - 0.5 * rho * q;
-        const S g = r + 0.5 * q, sig = (th[4] + rhoe - rho * g) / T;
-        const S prho = th[2] - th[1] * pT * pT / (rho * C);
-        if (!(value(prho) > 0 && value(C) > 0)) throw Error("viscous-regularization: the entropy is not strictly concave here");
-        const S Pgg = rho / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (rho * prho);
-        out[0] = q;
-        out[1] = rhoe;
-        out[2] = T * Pgg;
-        out[3] = T * (g * Pgg + T * PgT);
-        out[4] = g * T * (g * Pgg + T * PgT) + T * T * (g * PgT + T * PTT);
-        out[5] = 1.0 / T;
-        out[6] = r / T;
-        out[7] = log(T);
-        out[8] = C + T * pT * pT / (rho * prho);
-        for (int a = 0; a < n; ++a) out[9 + a] = u[a] / T;
-    }
-};
-
-/// The secant mobility of a face: from the means of K^-1 (3), the forces (X_rho, X_E) of
-/// the unit entropy gradient, the jumps of rho and rho e, and the face weight; outputs the 4 entries of
-/// weight x L.
-struct ViscousFaceKernel {
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        S L[4] = {in[0], in[1], in[1], in[2]};
-        const S z[2] = {-in[3], -in[4]}, d[2] = {in[5], in[6]};
-        detail::secant_update(2, L, z, d);
-        for (int i = 0; i < 4; ++i) out[i] = in[7] * L[i];
-    }
-};
-
-/// The cell's conservative-variable mobility (stress: full) from rho, 1 / T, |u|^2, u (n values) and the
-/// internal-energy mobility (3): the k (k + 1) / 2 upper-triangle entries of K^-1, k = n + 2, row by row.
-struct FullCellKernel {
-    int n = 1;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        const int k = n + 2;
-        std::vector<S> K(static_cast<std::size_t>(k * k));
-        conservative_mobility<S>(n, in[0], in[1], 0.5 * in[2], in + 3, in + 3 + n, K.data());
-        int e = 0;
-        for (int i = 0; i < k; ++i)
-            for (int j = i; j < k; ++j) out[e++] = K[static_cast<std::size_t>(i * k + j)];
-    }
-};
-
-/// The face's secant mobility (stress: full) from the means of the cells' K^-1 (k (k + 1) / 2), the jumps z of
-/// the entropy variables (k), the jumps d of the conservative variables (k) and the face weight: the k^2
-/// entries of weight x L.
-struct FullFaceKernel {
-    int n = 1;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        const int k = n + 2;
-        const int t = k * (k + 1) / 2;
-        std::vector<S> L(static_cast<std::size_t>(k * k));
-        detail::from_triangle(k, in, L.data());
-        detail::secant_update(k, L.data(), in + t, in + t + k);
-        for (int i = 0; i < k * k; ++i) out[i] = in[t + 2 * k] * L[static_cast<std::size_t>(i)];
-    }
-};
+/// The options of a secant update, which applies only where it keeps the mobility positive.
+KernelOptions branches()
+{
+    KernelOptions o;
+    o.piecewise = true;
+    return o;
+}
 
 } // namespace
 
@@ -467,7 +325,7 @@ ViscousRegularization::Viscosity ViscousRegularization::viscosity_expression(con
     } else {
         v.wave_speed = point_nodes("viscous-regularization wave speed", {q.uM, q.th[2], q.T},
                                    PointLayout{{o.n, 1, 1}, {o.C}, {1}, point_jacobians_},
-                                   detail::WaveSpeedKernel{o.n, "viscous-regularization"})[0];
+                                   detail::wave_speed("viscous-regularization", o.n))[0];
     }
     v.nu = coefficient_ == Coefficient::Constant ? declib::Expr::constant(vw::constant(o.C, value_), "viscosity")
                                                  : c_max_ * vw::multiply(o.width, v.wave_speed);
@@ -649,7 +507,10 @@ std::vector<declib::Expr> ViscousRegularization::cell_values(const Fields& q, Ch
     auto cell = point_nodes("viscous-regularization cell values", in,
                             PointLayout{block, std::vector<declib::SpacePtr>(9 + nn, o.C), std::vector<int>(9 + nn, 1),
                                         point_jacobians_},
-                            ViscousCellKernel{o.n});
+                            kernel_function<kernels::ViscousCell>("viscous-regularization", o.n, message([](int error, const Real* x) {
+                                return error == 1 ? "nonpositive temperature " + std::to_string(x[0])
+                                                  : "the entropy is not strictly concave here";
+                            })));
     chain.r = q.r;
     chain.u = q.u;
     chain.invT = cell[5];
@@ -670,7 +531,9 @@ std::vector<declib::Expr> ViscousRegularization::full_inputs(const Fields& q, co
     const auto K = point_nodes("viscous-regularization conservative mobility", in,
                                PointLayout{std::vector<int>(in.size(), 1), std::vector<declib::SpacePtr>(tri, o.C),
                                            std::vector<int>(tri, 1), point_jacobians_},
-                               FullCellKernel{o.n});
+                               kernel_function<kernels::ConservativeMobility>(
+                                   "viscous-regularization", o.n,
+                                   message([](int, const Real*) { return "singular entropy Hessian"; })));
     std::vector<declib::Expr> out;
     for (const auto& e : K) out.push_back((*o.mean)(e));
     out.push_back((*o.jump)(chain.rT));
@@ -769,8 +632,8 @@ void ViscousRegularization::diffusion_channels(const Fields& q, const declib::Ex
         in.push_back(base);
         const auto L = point_nodes("viscous-regularization face mobility", in,
                                    PointLayout{std::vector<int>(in.size(), 1), std::vector<declib::SpacePtr>(k * k, o.F),
-                                               std::vector<int>(k * k, 1), point_jacobians_, true},
-                                   FullFaceKernel{o.n});
+                                               std::vector<int>(k * k, 1), point_jacobians_},
+                                   kernel_function<kernels::ConservativeFace>("face mobility", o.n, branches()));
         const auto X = full_forces(chain, gr, gm, gs);
         std::vector<declib::Expr> P(k);
         for (std::size_t i = 0; i < k; ++i) {
@@ -797,8 +660,8 @@ void ViscousRegularization::diffusion_channels(const Fields& q, const declib::Ex
                                    {(*o.mean)(cell[2]), (*o.mean)(cell[3]), (*o.mean)(cell[4]), Xz1, Xz2,
                                     (*o.jump)(q.th[0]), (*o.jump)(cell[1]), base},
                                    PointLayout{std::vector<int>(8, 1), std::vector<declib::SpacePtr>(4, o.F),
-                                               std::vector<int>(4, 1), point_jacobians_, true},
-                                   ViscousFaceKernel{});
+                                               std::vector<int>(4, 1), point_jacobians_},
+                                   kernel_function("face mobility", kernels::ViscousFace{}, branches()));
         const declib::Expr X2 = (*o.jump)(vw::multiply(gs, chain.invT));
         declib::Expr X1 = (*o.jump)(gr - vw::multiply(chain.rT, gs)) + vw::multiply(Kt, X2);
         for (std::size_t a = 0; a < nn; ++a)
