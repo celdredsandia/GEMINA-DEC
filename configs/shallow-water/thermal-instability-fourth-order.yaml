@@ -1,0 +1,35 @@
+# Thermal instability of a vortex (Tambyah, Lee and Bauer, arXiv:2411.08064, section 5.2), without dimensions, in the
+# Lie-Poisson form with centered transport: the fourth-order bracket removes the grid-scale noise of the fine
+# filaments of buoyancy, and keeps energy, mass and momentum. Its strength is about U / (16 c): the flow U is 10 times slower
+# than the waves c, and the default 1/16 would damp the instability too.
+mesh:
+  dim: 2
+  cells: [96, 96]
+  origin: [-4.0, -4.0]
+  lengths: [8.0, 8.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: lie-poisson
+      coriolis: 1.0
+      transport: {reconstruction: centered}
+  hamiltonian: {type: thermal-shallow-water}
+  entropy: {type: shallow-water, g: 1.0}
+  metric_brackets:
+    - {type: fourth-order-regularization, variable: entropy, strength: 0.00390625}
+
+initial-conditions:
+  name: thermal-vortex
+  params: {profile: gaussian, U0: 0.1, f: 1.0, s0: 1.0, H0: 1.0, radius: 1.0, perturbation: {amplitude: 0.01, waves: 4}}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.5
+  final_time: 100.0
+
+output:
+  directory: runs/thermal-instability-fourth-order
+  fields_every: 600
+  stats_every: 20

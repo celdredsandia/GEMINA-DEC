@@ -1627,7 +1627,7 @@ curl form):
 `curl-form`:
 
 ```yaml
-  entropy: {type: total-entropy, variable: S}        # dry; or moist-shallow-water
+  entropy: {type: total-entropy, variable: S}        # dry; or shallow-water, moist-shallow-water
   metric_brackets:
     - {type: shallow-water-viscosity, nu: 1.0e5}     # lambda: bulk viscosity, default 2 nu
 ```
@@ -1662,6 +1662,64 @@ gravity waves are the tighter limit, but for strong viscosity give `dt`.
 
 Statistic: `entropy_production_shallow-water-viscosity`, the rate of entropy at
 the state.
+
+(shallow-water-entropy)=
+### An entropy for the dry model
+
+The total of $S$ (`total-entropy` with `variable: S`) is an entropy of the dry equations, but a linear one: mixing water of
+different buoyancy does not raise it. `shallow-water` is a concave one,
+
+$$
+\mathcal S = \int h\,\eta(s),\qquad \eta = g\ln(s/g)\quad\text{or}\quad \eta = \frac g\alpha\big(1 - e^{\alpha(1 - s/g)}\big),
+$$
+
+the two families of the [moist entropy](#moist-shallow-water) without vapour:
+
+```yaml
+  entropy: {type: shallow-water, family: ideal-gas-like, g: 9.80616}   # or zerroukat-allen, with alpha (20)
+```
+
+With `ideal-gas-like` (the default, for $s > 0$) the equations over a flat bottom are those of an ideal gas with $\gamma = 2$, the density
+$h$, the pressure $hS/2$ and the temperature $hs/(2g)$, and the energy is a convex function of $h$, $m$ and $h\eta$. `g` is the
+buoyancy where $\eta$ is 0. The Poisson brackets conserve this entropy to truncation error.
+
+(shallow-water-fourth-order)=
+### Fourth-order regularization of shallow water
+
+[`fourth-order-regularization`](#fourth-order-regularization) also works for `thermal-shallow-water` and
+`moist-thermal-shallow-water` in the `lie-poisson` form. It removes the grid-scale noise that centered transport makes, and
+conserves energy, mass, water and momentum exactly. `variable` names the density that it diffuses along with $h$ and $m$, and that
+receives the heating:
+
+```yaml
+  entropy: {type: shallow-water}
+  metric_brackets:
+    - type: fourth-order-regularization
+      variable: entropy     # entropy (default) | buoyancy
+      strength: 0.00390625  # 1/16 by default, see below
+```
+
+- `entropy`: the entropy density $e = h\eta$ of the model's `entropy`, with the temperature $T = \pi/e_S$,
+  $\pi = \partial\mathcal H/\partial S$.
+- `buoyancy`: $S = hs$, with $\pi$ in place of $T$, whatever the entropy is.
+
+**Choose a concave entropy**, `shallow-water` or `moist-shallow-water`. With `total-entropy` of $S$ both variables are the
+same, and the bracket cannot damp a wave of the buoyancy at uniform depth: diffusing it changes neither the
+energy nor the total of $S$, so it has no force. With a concave entropy such waves decay at the same rate as those of the depth.
+
+The moist model diffuses the water densities too, and uniform mixing ratios stay uniform. Over a topography $b$ the
+surface $h + b$ is smoothed in place of the depth, and a lake at rest stays at rest. The limiter bounds the surface, the mixing ratios and
+$S/h$ (or $e/h$); from above $S/h$ can pass its bound by the heating. $\pi$ and $s$ have to be positive at the start.
+The mesh, the other keys and the statistics are those of the
+[compressible Euler version](#fourth-order-regularization). `curl-form` is not supported.
+
+**Choose the strength for the flow.** The rate scales with the speed $c$ of the gravity waves, but the noise in the buoyancy grows
+with the flow $U$. Where the flow is slower than the waves the default `strength` of 1/16 damps more than it has to, and
+about $U/(16c)$ is enough. The example `thermal-instability-fourth-order.yaml`, with $U/c = 0.1$, takes 1/256. On $96^2$ cells the
+instability then grows into clean spiral arms, with the noise and the kinetic energy of WENO5 transport. At 1/16
+the perturbation, a few cells wide, is damped before it grows; at 1/4096 noise comes back. Centered transport alone breaks up
+at the grid scale ([the fourth-order bracket on the thermal instability of a
+vortex](../verification/generated/tswe-fourth-order.md)).
 
 (moist-diffusion)=
 ### Heat conduction and diffusion
@@ -2972,6 +3030,7 @@ above 1 `low_order_substeps` (the substeps of the last step); from the Hamiltoni
 `internal_energy`, `min_rho`, `min_T`, `max_mach` and `momentum_x/y/z`; from
 the system `mass_rho`, `mass_s` and, with open faces, the boundary rates.
 
+(fourth-order-regularization)=
 ### Fourth-order regularization
 
 `fourth-order-regularization` is a metric bracket on second differences:
