@@ -100,7 +100,7 @@ Any speed of the waves, any grid & \textbf{CF}, \key{combinatorial} kinetic ener
 Smallest error in developed flows & \textbf{LP}, WENO7-Z, \key{velocity\_order: 4}, \key{coriolis\_force: pointwise}, density star \key{collocation}, \key{order: 4} \\
 Steady vortices, or the momentum matters most & the same with the diagonal star; in a periodic box WENO5-Z is the cheapest \\
 Waves much slower than the flow & CF as in the first line, or LP, WENO5, \key{velocity\_order: 2}, \key{coriolis\_force: balanced} \\
-Open sides & CF as in the first line, with \key{inflow} where the state outside is known; in LP WENO5 and \key{open\_condition: characteristic}, with \key{velocity\_order: 4} for \key{inflow} sides and 2 for \key{transmissive} ones \\
+Open sides & CF as in the first line, with \key{inflow} where the state outside is known; in LP WENO5, \key{open\_condition: characteristic} and \key{open\_values: faces}, with \key{velocity\_order: 4} for \key{inflow} sides and 2 for \key{transmissive} ones \\
 Buoyancy within its bounds & mixing ratios in either form \\
 Time step & \key{ssprk3} at a Courant number of 0.7 for CF and 1.1 for LP in a periodic box, 0.9 for both with their stars; between walls 0.8 for LP, 0.65 with its star. Three energy-conserving sweeps if the energy must be exact \\
 \bottomrule

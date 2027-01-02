@@ -4,11 +4,13 @@
 A box can have sides through which the flow enters and leaves. Both forms add a term for them outside the bracket, which stays closed and skew. \key{inflow} compares the flow at the side with a given state, here the exact solution, and \key{transmissive} with the cells beside it. Energy and mass then change by the reported fluxes
 through the sides, and only by those. In \factOpeningRuns{} runs on $32^2$ and $64^2$ cells, with \key{ssprk3} at a Courant number of 0.4, the changes agree with the fluxes to \factOpeningMass{} of the mass and \factOpeningEnergy{} of the energy, in all runs with an error below 5\,\%. That is the error of adding up the fluxes over the steps with the trapezoidal rule.
 
+Most of the runs are on uniform grids in a square. At the end of the section the same flows run on other grids.
+
 Four flows have an exact solution. The steady jet of Section~\ref{sec:accuracy} and a uniform flow pass for five days through a channel with an open left and right side. A disc of buoyancy, which a uniform flow carries, leaves the box or enters it. In the last problem a round hump of 10\,m on a layer of 1000\,m spreads and leaves through four transmissive sides; what is left after its waves have crossed the box 1.5 times is the reflection.
 
 \begin{table}[htbp]
 \centering
-\caption{Open sides: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. \emph{Grad.} is \key{momentum\_advection: velocity-gradient}, \emph{star} the density star \key{collocation} of order~4. A dash marks runs that grew without bound, and the hump on dual cells, which was not measured. The columns \emph{transm.} have a transmissive side on the right. \emph{Characteristic} is \key{open\_condition: characteristic}. The Coriolis force of LP is pointwise, the only one there is with open sides.}
+\caption{Open sides: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. \emph{Grad.} is \key{momentum\_advection: velocity-gradient}, \emph{star} the density star \key{collocation} of order~4. A dash marks runs that grew without bound, and the hump on dual cells, which was not measured. The columns \emph{transm.} have a transmissive side on the right. \emph{Characteristic} is \key{open\_condition: characteristic} and \emph{face values} \key{open\_values: faces}. The Coriolis force of LP is pointwise, the only one there is with open sides.}
 \label{tab:openings}
 \scriptsize\setlength{\tabcolsep}{3pt}
 \input{generated/openings}
@@ -16,11 +18,12 @@ Four flows have an exact solution. The steady jet of Section~\ref{sec:accuracy} 
 
 \begin{itemize}
   \item \textbf{CF is accurate in every flow.} It is second order in every flow with \key{inflow}, on both kinds of cells. Upwinded buoyancy pays here as well: with a centred one the disc has 4 to 12 times the error. The ratio $S/h$ with a centred depth is the best choice for the jets and nearly as good as WENO5 for the discs.
-  \item \textbf{LP with WENO5 and a velocity of order~4 is as good for steady flows through \key{inflow} sides.} It has the error of CF for the jet and a sixth of it for the uniform flow; a velocity of order~2 has four times the error of CF. For a disc the order of the velocity makes no difference, and LP has ten times the error of CF or more: the term of the side takes first-order upwind values.
+  \item \textbf{LP with WENO5 and a velocity of order~4 is as good for steady flows through \key{inflow} sides.} It has the error of CF for the jet and a sixth of it for the uniform flow; a velocity of order~2 has four times the error of CF. For a disc the order of the velocity makes no difference.
   \item \textbf{Give LP the characteristic condition.} The face then takes from outside only the waves that travel inward (below). Of the hump 0.09 to 0.14\,m are left on $64^2$ cells, as in CF, where the mean of the two cells left 1.5\,m or grew. The jet through \key{inflow} sides has half the error of CF with a velocity of order~4. No flow gets worse; the discs, which are no waves, stay as they are.
+  \item \textbf{And give it the values in the faces.} With the densities of the cells on either side of the face a disc has an error of first order, 8 to 18 times that of CF on $64^2$ cells. With \key{open\_values: faces} (below) the error falls by a factor of 9 where the disc leaves and of 30 where it enters, to about that of CF. The steady flows and the waves do not change. Both options are the defaults of LP.
   \item \textbf{Behind a transmissive side LP needs that condition with a velocity of order~4.} Without it the errors of the jet are 7 to 13\,\%, and what the sides send back of the hump grows on $64^2$ cells: such a side copies the last cell and amplifies what comes back to it from the other one. With the condition nothing grows. A velocity of order~2 is still better there for the jet: 0.03\,\% against 0.35\,\%, and 0.9 to 1.7\,\% in CF.
   \item \textbf{With \key{inflow} the two transports of the momentum in LP are equally good.} The gradient in \key{velocity-gradient} needs care: its transpose has to take the flux through the side out of the last cell alone, as the transport does. A one-sided difference does not, and left an error of 0.5 to 0.7\,\% in the uniform flow on either grid. With half the difference to the cell inside, and the other half in the term of the side, a uniform flow is steady to round-off.
-  \item \textbf{WENO7-Z is as good as WENO5 at open sides.} In the first two faces behind a side where the flow enters its weights used to choose stencils that look downstream only, and errors grew in the corners from round-off. These faces now take the stencils of WENO5. The density star of order~4 loses its advantage in the uniform flow.
+  \item \textbf{WENO7-Z is as good as WENO5 at open sides.} In the first two faces behind a side where the flow enters its weights used to choose stencils that look downstream only, and errors grew in the corners from round-off. These faces now take the stencils of WENO5, and the first of them, with the values in the faces, the mean of two cells (below). The density star of order~4 loses its advantage in the uniform flow.
   \item \textbf{Use \key{inflow} wherever something is known about the state outside.} A transmissive side has no memory of a state to return to. In five days the jet drifts by about 1\,\% in CF with either number of cells, a hundred times the error with \key{inflow} on $64^2$ cells.
   \item \textbf{Waves leave.} Of the hump of 10\,m CF leaves 0.12\,m, with either number of cells, and LP with the characteristic condition about as much. Both conditions are exact for waves that travel straight through the side; what is left comes from the oblique ones.
 \end{itemize}
@@ -36,3 +39,31 @@ the weights of the other cells with $2w_g - w_0$ as a second value outside, for 
   u_f = \tfrac12(u_c + u_g)\cdot n + \frac{\delta p}{2Z}, \qquad p_f = \tfrac12(p_c + p_g) + \tfrac12 Z\,\delta u .
 \end{equation*}
 A steady flow outside has no deviation, so it passes unchanged. A small wave on a layer at rest loses the energy $\tfrac12(\delta p^2/Z + Z\,\delta u^2)$ per length of the side and time. The mean of the two cells alone keeps the energy of the wave with \key{inflow}, that is, it reflects all of it. The bracket stays closed and skew, and the budgets close as before.
+
+\paragraph{The values in the faces.} The term of an open side carries a density $\hat a$ out of the box or into it, and the same $\hat a$ weighs the jump of the energy's derivatives in the force. Taken from a cell, $\hat a$ belongs to a point half a cell away from the face: an error of first order in the flux, and a pressure force where a disc with a uniform pressure has none. \key{open\_values: faces} takes, with $p_0, p_1, p_2$ the densities in the cells counted inward and $p_g$ outside,
+\begin{equation*}
+  \hat a = p_0 + \tfrac12\,\psi\Bigl(p_0 - p_1,\; p_1 - p_2\Bigr) \quad\text{where the flow leaves,}\qquad
+  \hat a = \tfrac16\bigl(2p_g + 5p_0 - p_1\bigr) \quad\text{where it enters,}
+\end{equation*}
+the second with all three from the state outside. $\psi(d_1, d_2) = (5d_1 - 2d_2)/3$ is limited to twice either difference, as in Koren's limiter, and is 0 where they have different signs; $\hat a$ is at least half of $p_0$. Both are exact for uniform and for proportional densities, so a uniform flow passes unchanged, and the budgets close as before. A shock that leaves the box meets the limiter.
+
+\paragraph{The first face behind an inflow side.} Between the first two cells WENO5 and WENO7-Z have one cell upstream. Without a state outside they take the others from downstream, $\tfrac16(2p_0 + 5p_1 - p_2)$, and waves of two cells grow behind the side as soon as the flow is fast enough. In a linear model of LP in one dimension with 32 cells the growth rate is zero at a Froude number of 0.5, and at 0.66 it is 5 per
+time in which the flow crosses the box, twice as much with twice the cells. The flows of Table~\ref{tab:openings} with a fast stream run along the diagonal and are too short to show it; a uniform flow along an axis of a stretched box ended with errors of 2 to 4\,\%. \key{open\_values: faces} therefore takes the mean $\tfrac12(p_0 + p_1)$ in this face, for the transport and for the force alike. The model then has no growth that rises with the number of cells, and the runs
+settle. A face with the mean has an error of second order, which costs a part of what the values in the faces gained: on $64^2$ cells the disc has 2 to 3 times the error that it has with WENO5 in that face. WENO3 uses this mean anyway.
+
+\paragraph{Other grids.} Table~\ref{tab:openings-grids} has the uniform flow for a day, the discs and the hump on a stretched box, on a wavy one and in a quarter of a ring whose outer radius is 2.5 times the inner one. All sides are open.
+
+\begin{table}[htbp]
+\centering
+\caption{Open sides on other grids: largest relative error of $S$ in $10^{-4}$ on $32^2$ and $64^2$ cells, and what is left of the hump in metres. A dash marks runs that grew without bound, and on wavy grids, which take no \key{inflow} sides, the flows that need them. CF has no open sides there. The disc leaves the wavy box through \key{transmissive} sides.}
+\label{tab:openings-grids}
+\scriptsize\setlength{\tabcolsep}{3pt}
+\input{generated/openings-grids}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{In a ring LP needs the values in the faces.} Without them the discs end with errors of 10 to 19\,\% on $32^2$ cells and the runs stop on $64^2$ cells: the growth behind the inner arc, where the flow enters. With them the error is 0.003 to 0.004\,\% on $64^2$ cells, a quarter of that of CF or less.
+  \item \textbf{On a stretched box everything is second order.} With a velocity of order~4 discs have about the error of CF there, half of it where they enter; with order~2 up to four times as much. The weights of the values in the faces are those of equal cells, and that is enough.
+  \item \textbf{On wavy grids the order is 1 to 1.5.} The disc leaves with an error of 0.3 to 0.4\,\% on $64^2$ cells, mostly because the \key{transmissive} sides where the flow enters do not know the state outside.
+  \item \textbf{Behind \key{transmissive} sides a velocity of order~4 is no gain in a ring.} It leaves 0.15\,m of the hump on $32^2$ cells but 0.68\,m on $64^2$ cells, where order~2 leaves 0.17\,m with either.
+\end{itemize}
