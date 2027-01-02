@@ -194,6 +194,19 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         curl_ = declib::ExteriorDerivative::create(vars.dual_space("D"));
         dual_curl_ = declib::ExteriorDerivative::create(starH_->range());
     }
+    // With a star that is its own adjoint the gradient of <D, star D> / 2 is star D, one application instead of two.
+    const auto form_of = [](const declib::LinearOperator& star) {
+        const auto rough = [&](Real a) {
+            return star.domain()->from_vector_field(
+                [a](std::span<const Real> x, std::span<Scalar> v) {
+                    for (int c = 0; c < 3; ++c) v[c] = std::sin(a * (x[0] * (c + 1) + 1.7 * x[1] + 2.9 * x[2]) + c);
+                },
+                declib::FieldKind::NMinusOneForm);
+        };
+        return declib::self_adjoint_defect(star, rough(1e4), rough(1.3e4)) < 1e-9 ? &declib::quadratic : &declib::pair;
+    };
+    electric_form_ = form_of(projection_ ? *(projection_ * starE_) : *starE_);
+    magnetic_form_ = form_of(*starH_);
     if (thermal_) {
         is_ = vars.index("s");
         const auto& space = vars.space("s");
@@ -277,7 +290,7 @@ std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExpr
     namespace vw = declib::valuewise;
     const declib::Expr& D = x.at(iD_);
     const declib::Expr& B = x.at(iB_);
-    declib::ScalarExpr H = 0.5 * declib::pair(D, electric_field(D)) + 0.5 * declib::pair(B, (*starH_)(B));
+    declib::ScalarExpr H = 0.5 * electric_form_(D, electric_field(D)) + 0.5 * magnetic_form_(B, (*starH_)(B));
     if (thermal_) {
         // U = c T0 sum_i |V_i| exp(s_i / (c V_i)), one fused value-wise chain.
         const declib::Expr u = vw::multiply(declib::Expr::constant(abs_volume_->copy(), "|V|"), exp_s(x));

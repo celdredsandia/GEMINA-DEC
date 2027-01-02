@@ -223,6 +223,8 @@ private:
     Real heat_capacity_ = 1, T0_ = 1;
     std::unique_ptr<declib::Form> volume_; // signed dual-cell volumes in the layout of s
     declib::OpPtr starE_, starH_, projection_;
+    using PairOf = declib::ScalarExpr (*)(const declib::Expr&, const declib::Expr&);
+    PairOf electric_form_ = nullptr, magnetic_form_ = nullptr; // declib::quadratic for a self-adjoint star, else declib::pair
     std::unique_ptr<declib::Form> wall_mask_; // 0 on wall edges, 1 elsewhere (layout shared by D and E)
     declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
     std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s

@@ -174,7 +174,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [P2](#p2) | Lie–Poisson stages assemble the frozen Jacobians every time | Fix | Next | DecLib++ |
 | [P3](#p3) | Moving inflow re-discretizes the whole grid at every stage | Fix | Next |  |
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
-| [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
 | [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
 | [P8](#p8) | The Gibbs–Duhem face values and tabulated equations of state run on the host only | Fix | Later |  |
 
@@ -586,11 +585,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   tendency graph): the integrators stay whole-state vector programs for now (plan section M.8); graphs may
   open optimizations (fused stages). DecLib++'s stencil language, which this waited for, is in; its plan
   leaves time steppers out, to explore later.
-- <a id="p6"></a>**P6. `maxwell` right-hand side applies both Hodge stars twice**
-  <br>The reverse sweep of the energy's $\tfrac12\langle D, \star D\rangle$ forms $\tfrac12(\star D + \star^T D)$. In
-  generated kernels periodic Maxwell's `rhs` takes 1.2 times as long as a graph with one star each ($16^3$ and
-  $32^3$ cells, one core, 2026-12-31), node by node 2.4 times. A rule for symmetric operators in DecLib++'s
-  pairing node would remove it.
 - <a id="p7"></a>**P7. The velocity beyond slip walls is set by a loop on the host**
   <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
   and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
