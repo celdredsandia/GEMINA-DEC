@@ -35,6 +35,10 @@ namespace gemina {
  *   is the state with these values and the pressure s h^2 / 2 of the exterior state.
  * - `transmissive`: T is the state half a cell inside, which makes the condition u_t + (c + u) d_n u = 0.
  *
+ * With an exterior state faster than its waves, |u_T| > c, both waves go one way (`twisted-on-primal` alone). Where it enters,
+ * F_b is the flux h_T u_T, the head is the one above with |c + u_T| for c + u_T, and all ratios are those outside. Where it
+ * leaves, the face is a `transmissive` one, apart from the potential vorticity in it.
+ *
  * `twisted-on-primal`: the velocity through the face is a value of v, and B* a wall value of B_h. The gradient of the energy
  * gives F_b with the depth of the cell beside the face; it takes the depth in the face instead. Where the flow leaves, depth and
  * ratios are extrapolated from the cell and its inner edge, and where it enters the depth is that of the entering
@@ -90,7 +94,8 @@ private:
     using Param = std::shared_ptr<declib::Form>;
     /// The exterior state on one face: values at the face, on the edges or cells that expression() reads.
     struct Exterior {
-        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
+        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step,
+            enters_fast, leaves_fast; // twisted-on-primal: 1 where the state enters or leaves faster than its waves
         std::vector<Param> ratios;
         mutable declib::ComposedPtr graph; // of a state and its gradient
         std::vector<Param> outputs;        // of the graph

@@ -36,6 +36,9 @@ timestepping: {method: rk4, cfl: 0.5, final_time: 1.0}
 )";
 
 /// A jet in thermal geostrophic balance in a channel, in physical units.
+// For a flow faster than its waves.
+const std::string kFast = "{default: {type: inflow}}";
+
 // Sides in parts: twisted-on-primal only.
 const std::string kParts = "{default: inflow, x-low: [{type: inflow, y: [0.0, 0.75]}, {type: transmissive}], x-high: [{type: transmissive, y: [0.5, 1.25]}, {type: inflow}]}";
 
@@ -109,11 +112,13 @@ TEST_F(CurlFormOpen, UniformFlowPassesThroughOpenFaces)
 TEST_F(CurlFormOpen, EnergyAndMassesChangeByTheBoundaryFluxesAlone)
 {
     for (const auto& mapping : kMappings)
-        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kMixed}) {
+        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kMixed, kFast}) {
+            if (boundaries == kFast && mapping != "twisted-on-primal") continue;
             SCOPED_TRACE(mapping + " " + boundaries);
             Config c = open_case(mapping, boundaries == kMixed ? std::string("{default: inflow}") : boundaries);
             c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.7}]");
             c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 0.1, width: 0.4}");
+            if (boundaries == kFast) c.set("initial-conditions.params.velocity", "[1.5, 0.2]");
             if (boundaries == kMixed) {
                 c.set("mesh.boundaries", kMixed);
                 c.set("initial-conditions", "{name: density-wave}");
@@ -162,6 +167,62 @@ TEST_F(CurlFormOpen, PatchEntersAndLeavesAtSecondOrder)
             EXPECT_GT(std::log2(eh[0] / eh[1]), 1.7) << eh[0] << " " << eh[1];
             EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
         }
+}
+
+TEST_F(CurlFormOpen, FlowFasterThanTheWavesEntersAndLeaves)
+{
+    // With |u| = 1.5 c along x all values come from outside on one side and none on the other.
+    for (const std::string velocity : {"[1.5, 0.2]", "[-1.5, 0.2]"})
+        for (const bool enters : {true, false}) {
+            SCOPED_TRACE(velocity + (enters ? " enters" : " leaves"));
+            std::vector<Real> eh, ev;
+            for (int n : {16, 32}) {
+                Config c = open_case("twisted-on-primal", "{default: {type: inflow, moving: true}}");
+                set_cells(c, n);
+                c.set("initial-conditions.params.velocity", velocity);
+                c.set("initial-conditions.params.center", enters == (velocity[1] != '-') ? "[0.0, 0.8]" : "[1.6, 0.8]");
+                c.set("initial-conditions.params.width", "0.25");
+                c.set("timestepping.final_time", "0.3");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                eh.push_back(sim.history().back().get("error_h"));
+                ev.push_back(sim.history().back().get("error_v"));
+            }
+            EXPECT_LT(eh[1], 2e-3);
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.7) << eh[0] << " " << eh[1];
+            EXPECT_LT(ev[1], 5e-5);
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.4) << ev[0] << " " << ev[1];
+        }
+}
+
+TEST_F(CurlFormOpen, FlowFasterThanTheWavesForgetsItsStartAndTheStateBehindIt)
+{
+    // The exterior states have a depth of 1, and the flow starts with 1.02: it keeps that while the state behind it
+    // is another, and takes the depth and the velocity of the one in front within a few crossings of the
+    // slow wave, up to waves as short as the grid, which centred values carry slowly.
+    const auto state = [](const std::string& H0) {
+        return "{type: inflow, state: {name: buoyancy-patch, params: {velocity: [1.5, 0.0], s0: 1.0, H0: " + H0 + ", jump: 0.0}}}";
+    };
+    Config c = open_case("twisted-on-primal", "{default: transmissive, x-low: " + state("1.02") + ", x-high: " + state("1.0") + "}");
+    c.set("initial-conditions.params", "{velocity: [1.5, 0.0], s0: 1.0, H0: 1.02, jump: 0.0}");
+    {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        for (std::size_t i = 0; i < xdot.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-12) << sys.variables()[i].name;
+    }
+    c.set("mesh.boundaries", "{default: transmissive, x-low: " + state("1.0") + ", x-high: " + state("1.02") + "}");
+    c.set("timestepping.final_time", "8.0");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const State start = sim.state().copy();
+    sim.run();
+    const auto h = metriplectic(sim).variables().index("h"), v = metriplectic(sim).variables().index("v");
+    declib::Form depth = sim.state()[h].copy(), velocity = sim.state()[v].copy();
+    depth.axpy(-1 / 1.02, start[h]);
+    velocity.axpy(-1, start[v]);
+    EXPECT_LT(vmax(depth), 2e-3 * vmax(start[h]));
+    EXPECT_LT(vmax(velocity), 2e-3 * vmax(start[v]));
 }
 
 TEST_F(CurlFormOpen, GeostrophicFlowRunsAlongOpenFacesAndThroughOpenCorners)
@@ -397,10 +458,11 @@ TEST_F(CurlFormOpen, AJetLeavesThroughAPartOfASide)
 TEST_F(CurlFormOpen, TendencyHasItsDerivatives)
 {
     for (const auto& mapping : kMappings)
-        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kParts}) {
-            if (boundaries == kParts && mapping != "twisted-on-primal") continue;
+        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kParts, kFast}) {
+            if ((boundaries == kParts || boundaries == kFast) && mapping != "twisted-on-primal") continue;
             SCOPED_TRACE(mapping + " " + boundaries);
             Config c = open_case(mapping, boundaries);
+            if (boundaries == kFast) c.set("initial-conditions.params.velocity", "[1.5, 0.2]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -583,7 +645,7 @@ TEST_F(CurlFormOpen, ConfigurationErrorsNameTheKey)
     EXPECT_NE(bracket("transport: {scheme: lie}").find("transport.scheme"), std::string::npos);
     Config parts = open_case("straight-on-primal", "{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: transmissive}]}");
     EXPECT_NE(message(parts).find("x-low"), std::string::npos);
-    Config fast = open_case("twisted-on-primal", kInflow);
+    Config fast = open_case("straight-on-primal", kInflow);
     fast.set("initial-conditions.params.velocity", "[1.5, 0.0]");
     EXPECT_NE(message(fast).find("faster than its gravity waves"), std::string::npos);
 }

@@ -293,7 +293,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
     const Expr closed = (*b_.no_flux)(F), at_faces = F - closed, q = b_.potential_vorticity(x);
     const Expr Bh = at_edges(cell(g.at(b_.h))), BS = at_edges(cell(g.at(b_.S)));
     // The depth in F is that of the cell; depth is the ratio of the depth in the face to it.
-    Expr depth = vw::plus(constant(*zero1_, "0"), 1), q_in, inside, head, passed; // the last: of QFo and QFc, on the faces that need them
+    Expr depth = vw::plus(constant(*zero1_, "0"), 1), q_in, inside, head, passed, brought_in; // inside, passed: of QFo and QFc, on the faces that need them
     std::vector<Expr> ratios(b_.densities.size()), own_ratios(b_.densities.size()); // the second: of what leaves alone
     for (const Face& f : faces_) {
         const Expr mask = constant(*f.mask, "face"), u = vw::multiply(vw::multiply(constant(*f.normal, "outward"), V), per_length);
@@ -302,11 +302,14 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         const auto own_ratio = [&](std::size_t k, const Expr& leaves) {
             return extrapolated(at_edges(vw::divide(x.at(b_.densities[k].index), h)), on_last_edge(f, b_.densities[k].ratio(x)), leaves);
         };
-        if (!f.inflow) {
-            // B_w keeps v_t at zero up to the term of the outgoing wave, u_t = -(c + u) d_n u.
+        // B_w keeps v_t at zero up to the term of the outgoing wave, u_t = -(c + u) d_n u.
+        const auto transmitted = [&] {
             const Expr change = vw::multiply(at_edges((*dF_)(vw::multiply(constant(*f.flux_mask, "normal"), V))), per_length);
             const Expr c = vw::sqrt(potential(vw::multiply(s_c, h_c)));
-            add(head, at_face(vw::multiply(outgoing_speed(c, u - 0.5 * change), 0.5 * change)));
+            return vw::multiply(outgoing_speed(c, u - 0.5 * change), 0.5 * change);
+        };
+        if (!f.inflow) {
+            add(head, at_face(transmitted()));
             add(inside, mask);
             for (std::size_t k = 0; k < b_.densities.size(); ++k) {
                 add(ratios[k], at_face(own_ratio(k, vw::step(u))));
@@ -318,17 +321,23 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         const Exterior& e = *f.exterior;
         const Expr h_T = parameter(e.h, "h_T"), s_T = parameter(e.s, "s_T"), b_T = parameter(e.b, "b_T"), u_T = parameter(e.u, "u_T"),
                    K_n = parameter(e.normal_energy, "K_n"), K_t = parameter(e.tangential_energy, "K_t");
-        const Expr leaves = vw::step(u), enters = vw::plus(-leaves, 1);
+        // Faster than the waves: what enters brings its flux as well as its head, what leaves takes nothing from outside.
+        const Expr all = parameter(e.enters_fast, "enters fast"), none = parameter(e.leaves_fast, "leaves fast");
+        const auto unless = [](const Expr& fast, const Expr& r) { return vw::multiply(vw::plus(-fast, 1), r); };
+        const Expr leaves = unless(all, vw::step(u)), enters = vw::plus(-leaves, 1);
         const auto side = [&](const Expr& in, const Expr& from) { return vw::multiply(leaves, in) + vw::multiply(enters, from); };
         // s h of the state with the buoyancy s and the pressure of the exterior state is h_T sqrt(s_T s).
         const Expr s = side(s_c, s_T), sh = potential(vw::multiply(h_T, vw::sqrt(vw::multiply(s_T, s))));
         const Expr K_in = at_edges(tangential_energy(f, x)) + parameter(e.tangential_step, "K_t,T - K_t,in");
         const Expr target = K_n + side(K_in, K_t) + sh + vw::multiply(s, b_T);
         // At the pressure of the cell the buoyancy that enters has the depth h_c sqrt(s_c / s_T).
-        depth = depth + at_face(vw::plus(side(own_depth, vw::multiply(parameter(e.pressure_step, "p_T/p_in"), vw::sqrt(vw::divide(s_c, s_T)))), -1));
-        const Expr D = target + vw::multiply(outgoing_speed(vw::sqrt(sh), u_T), u - u_T) - Bh - vw::multiply(s, BS);
-        add(head, at_face(D));
-        add(passed, mask);
+        depth = depth + at_face(vw::plus(unless(all, side(own_depth, vw::multiply(parameter(e.pressure_step, "p_T/p_in"), vw::sqrt(vw::divide(s_c, s_T))))), -1));
+        add(brought_in, vw::multiply(vw::multiply(all, constant(*f.normal, "outward")), vw::multiply(constant(*length_, "|f|"), vw::multiply(h_T, u_T))));
+        const Expr c = vw::sqrt(sh), w = vw::max(outgoing_speed(c, u_T), -(c + u_T));
+        const Expr D = target + vw::multiply(w, u - u_T) - Bh - vw::multiply(s, BS);
+        add(head, at_face(unless(none, D) + vw::multiply(none, transmitted())));
+        add(passed, unless(none, mask));
+        add(inside, vw::multiply(none, mask));
         for (std::size_t k = 0; k < b_.densities.size(); ++k) {
             add(ratios[k], at_face(side(own_ratio(k, {}), parameter(e.ratios[k], "a/h_T"))));
             add(own_ratios[k], at_face(own_ratio(k, {})));
@@ -336,7 +345,8 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
         q_in = (q_in ? q_in : q) + vw::multiply(parameter(f.vertices, "vertices"), parameter(e.q, "q_T") - q);
     }
     if (walls_) add(inside, constant(*walls_, "walls")); // v_t = 0 there
-    const Expr through = vw::multiply(depth, at_faces);
+    Expr through = vw::multiply(depth, at_faces);
+    if (brought_in) through = through + brought_in;
     const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
     if (fluxes) {
         Expr from_outside = constant(*zero1_, "0"); // 1 on the edges where the exterior state enters
@@ -551,6 +561,8 @@ void CurlFormOpenBoundary::build_exterior(const Face& f) const
         give(e.pressure, vw::multiply(at_edges(2.0 * half_h), vw::sqrt(at_edges(vw::divide(S, h)))), false);
         e.pressure_step = std::make_shared<Form>(e.h->space().zeros());
         e.tangential_step = std::make_shared<Form>(e.h->space().zeros());
+        e.enters_fast = std::make_shared<Form>(e.h->space().zeros());
+        e.leaves_fast = std::make_shared<Form>(e.h->space().zeros());
     } else {
         const Expr F = g.at(b_.v);
         give(e.u, outward(f, V), true);
@@ -615,7 +627,7 @@ void CurlFormOpenBoundary::set_exterior(std::size_t segment, const State& inner,
             work.axpy(-1, *f.offset);
             e.column->fill(0).axpy(1, work);
         }
-        // An exterior state that is faster than its waves fixes more or fewer values than the one condition here.
+        // An exterior state that is faster than its waves fixes all values or none.
         const Expr h = Expr::argument(e.h->space_ptr(), "h"), s = Expr::argument(e.s->space_ptr(), "s"), u = Expr::argument(e.u->space_ptr(), "u");
         const Expr mask = b_.wall_values ? constant(*f.mask, "face") : constant(product(absolute(f.inverse_length->copy()), reciprocal(f.inverse_length->copy())), "face");
         const auto excess = declib::ComposedOperator::create({vw::multiply(mask, vw::multiply(u, u) - potential(vw::multiply(s, h)))}, {h, s, u}, "u^2 - c^2");
@@ -623,9 +635,14 @@ void CurlFormOpenBoundary::set_exterior(std::size_t segment, const State& inner,
         excess->apply({e.h.get(), e.s.get(), e.u.get()}, {&value});
         PetscReal largest = 0;
         check(VecMax(value.global_vec(), nullptr, &largest));
-        if (largest > 0)
+        if (e.enters_fast) {
+            const Expr over = Expr::argument(value.space_ptr(), "u^2 - c^2"), fast = vw::plus(-vw::step(-over), 1); // 0 away from the face
+            declib::ComposedOperator::create({vw::multiply(fast, vw::step(-u)), vw::multiply(fast, vw::step(u))}, {over, u}, "faster than the waves")
+                ->apply({&value, e.u.get()}, {e.enters_fast.get(), e.leaves_fast.get()});
+        } else if (largest > 0) {
             throw ConfigError(ctx_->boundary_segments().at(segment).path,
-                              "the exterior state flows through the face faster than its gravity waves; curl-form needs a slower one");
+                              "the exterior state flows through the face faster than its gravity waves; curl-form needs a slower one or mesh.grid_mapping: twisted-on-primal");
+        }
     }
 }
 
