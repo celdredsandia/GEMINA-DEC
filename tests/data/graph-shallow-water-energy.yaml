@@ -849,6 +849,28 @@ thermal-instability-curl-form.yaml/energy gradient/h:
 thermal-instability-curl-form.yaml/energy gradient/v:
   - 0.29070489313117215
   - -0.043606070062628351
+thermal-instability-fourth-order.yaml/energy:
+  - 30.96246467932048
+thermal-instability-fourth-order.yaml/energy gradient/S:
+  - 8.000022351648342
+  - -1.1493653275820488
+thermal-instability-fourth-order.yaml/energy gradient/h:
+  - 7.7407672892010853
+  - -2.5322071207252872
+thermal-instability-fourth-order.yaml/energy gradient/m:
+  - 0.57249940033779223
+  - 1.0395905080135051
+thermal-instability-fourth-order.yaml/entropy:
+  - -2.3795995977897149
+thermal-instability-fourth-order.yaml/entropy gradient/S:
+  - 16.726889618595155
+  - -0.28877469760616392
+thermal-instability-fourth-order.yaml/entropy gradient/h:
+  - 16.642780134277356
+  - 0.99455248598736856
+thermal-instability-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
 thermal-jet-curl-form.yaml/energy:
   - 2.8087325052763137e+22
 thermal-jet-curl-form.yaml/energy gradient/S:

@@ -157,6 +157,8 @@ public:
     [[nodiscard]] bool moist() const noexcept { return moist_; }
     /// @brief L, the energy per mass that condensation takes from S (0 for the dry energy).
     [[nodiscard]] Real latent_energy() const noexcept { return L_; }
+    /// @brief P, the factor of the potential energy: 1 without scales, 1 / Fr^2 with them.
+    [[nodiscard]] Real potential_factor() const noexcept { return P_; }
     /// @brief 1 / |cell| at the cell centers, in the layout of h.
     [[nodiscard]] const declib::Form& inverse_volumes() const { return *inv_vol_; }
 

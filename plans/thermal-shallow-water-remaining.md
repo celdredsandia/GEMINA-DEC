@@ -1,7 +1,7 @@
 # Plan: what is left for thermal shallow water after the study
 
 2027-01-01. A plan, not documentation. It covers the shallow water items of `TODO.md` (S8 to S11, S16, S18, S19, S21, S23 to S25) and two gaps of
-[the study](thermal-shallow-water-study.md) that had no item (now S26 and S27). Chris asked for it after the study's
+[the study](thermal-shallow-water-study.md) that had no item (now S29 and S27). Chris asked for it after the study's
 last optional steps. "Measured" marks numbers obtained for this plan; the others are those of `TODO.md` and the study.
 
 ## A. Summary
@@ -10,7 +10,7 @@ Five steps, each one pull request or a few, in this order:
 
 | Step | Items | What it gives | Size | Needs DecLib++ |
 |---|---|---|---|---|
-| 1 | S26, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
+| 1 | S29, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
 | 2 | S18, S19 | limiters, Lie transport, viscosity and diffusion at open sides; several types on a side; flow faster than the waves | large | no, to be confirmed for the Lie transport |
 | 3 | S16, S24, S11, S25 | second order at walls and open sides in the curl form | medium | S16 |
 | 4 | S8, S9 | no-slip walls, viscosity and moist diffusion on mapped grids; Lie transport beside `straight-on-primal` walls | large | S9 |
@@ -28,7 +28,7 @@ Steps 1 and 2 come first because limited-area runs need them. Step 3 only touche
 
 ## B. Step 1: defaults at open sides, and other grids
 
-**S26. Make `open_condition: characteristic` and `open_values: faces` the defaults of `lie-poisson`.**
+**S29. Make `open_condition: characteristic` and `open_values: faces` the defaults of `lie-poisson`.**
 
 - Together they are at least as good as the old rules in every run of the study that has both, and much better for waves and for what the flow carries.
 - Shallow water first. No configuration or verification study of shallow water uses `lie-poisson` with open sides, so nothing has to be recomputed; `tswe-open` and `tswe-open-waves` get `lie-poisson` cases.
@@ -112,4 +112,4 @@ Each gets one search with a fixed end, then a choice between a fix and a paragra
 
 1. **Order:** is step 2 (open sides) really ahead of step 4 (viscosity on mapped grids)? They do not depend on each other.
 2. **S9, S21 and S23:** may they be closed as documented limits if nothing else needs them?
-3. **Defaults (S26):** may shallow water and compressible Euler have different ones, if the Euler comparison speaks against a change?
+3. **Defaults (S29):** may shallow water and compressible Euler have different ones, if the Euler comparison speaks against a change?
