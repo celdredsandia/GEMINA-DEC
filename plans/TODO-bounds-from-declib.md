@@ -50,7 +50,8 @@ These follow from DecLib++'s `main` as soon as its pull requests merge, because 
    the mean of two cells. `ratio-weno5` and the tracers of the curl form become more accurate there; the numbers in the user
    guide and the thermal shallow water study for walls are then out of date.
 
-Before DecLib++ merges them, start GEMINA-DEC's CI by hand with `declib_ref` set to the branch.
+Checked on 2027-01-02: GEMINA-DEC's tests pass unchanged against DecLib++ `63ff7e9`, which has all five branches (DecLib++ pull
+requests #275 to #279). The verification report was not run, so recorded numbers of studies with bounds or walls may still move.
 
 ## D. What to add
 
@@ -115,7 +116,7 @@ that the comparison used.
 
 | | Pull request | Needs from DecLib++ |
 |---|---|---|
-| 1 | Numbers and tests that section C changes, if any | its branches for upwind and face values |
+| 1 | Numbers in studies and the user guide that section C changes, if any (no test does) | its branches for upwind and face values |
 | 2 | D.2, thickness bound | nothing |
 | 3 | D.1, cap of the Coriolis term | the thin layer branch |
 | 4 | D.3, bounds from the initial state, default neighbourhood | nothing |
