@@ -1,0 +1,21 @@
+# Small changes of the temperature with dissipative-em against the linearized solutions.
+template: ../../configs/maxwell/thermoelectric-relaxation.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  thermoelectric:
+    mesh.lengths: [1.0, 1.0, 1.0]
+    initial-conditions.params.temperature.wavenumbers: [1, 1, 0]
+    timestepping.final_time: 1.0
+    timestepping.dt: 0.1
+  hot-spot:
+    template: ../../configs/maxwell/heat-conduction-box.yaml
+    initial-conditions.params.temperature.amplitude: 1.0e-3
+    timestepping.energy-conserving.stages: 2
+    timestepping.final_time: 0.1
+    timestepping.dt: 0.025
+tied_parameter_sets:
+  - {mesh.cells: [8, 8, 8]}
+  - {mesh.cells: [12, 12, 12]}
+  - {mesh.cells: [16, 16, 16]}
+fixed:
+  output.stats_every: 1000

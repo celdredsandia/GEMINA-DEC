@@ -26,7 +26,7 @@ Values are statistics columns of the final row (``error_D``), the largest relati
 over the run (``drift:energy``), the largest relative decrease between rows (``decrease:entropy``),
 its smallest or largest value over the run (``min:min_ratio_q``, ``max:max_ratio_q``),
 L1 errors of compressible-Euler fields against an exact Riemann solution (``riemann:rho``) or a
-smooth exact solution (``exact:rho``), or entry ``i`` of a column of an eigen run's spectrum
+smooth exact solution (``exact:rho``), relative L2 errors of Maxwell fields (``exact:B``, see :mod:`~gemina_workflows.maxwell`), or entry ``i`` of a column of an eigen run's spectrum
 (``spectrum:error:0``, the relative error of the lowest eigenvalue). ``self-convergence`` compares the final fields of every run with
 the finest run of its group (relative L2 per form, of the forms in ``values`` if given), for studies without an exact solution.
 Its ``values`` may also be columns of an eigen run's spectrum: ``spectrum:eigenvalue:0`` is the relative difference of the
@@ -190,11 +190,16 @@ def value(spec: str, row: dict, run_dir: Path) -> float:
             return math.nan
         return min(vals) if kind == "min" else max(vals)
     if kind in ("riemann", "exact"):
-        from . import euler
+        from . import euler, maxwell
 
         try:
-            errs = euler.riemann_errors(run_dir) if kind == "riemann" else euler.exact_errors(run_dir)
-        except (euler.EulerRunError, OSError, KeyError, ValueError):
+            if kind == "riemann":
+                errs = euler.riemann_errors(run_dir)
+            elif deep_get(load_yaml(run_dir / "run.yaml"), "model.hamiltonian.type") == "maxwell":
+                errs = maxwell.exact_errors(run_dir)
+            else:
+                errs = euler.exact_errors(run_dir)
+        except (euler.EulerRunError, maxwell.MaxwellRunError, OSError, KeyError, ValueError):
             return math.nan
         return errs.get(arg, math.nan)
     if kind == "spectrum":

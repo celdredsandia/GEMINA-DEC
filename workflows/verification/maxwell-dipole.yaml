@@ -1,0 +1,26 @@
+# Radiation of a Gaussian current between conducting walls against the exact fields.
+template: ../../configs/maxwell/hertzian-dipole.yaml
+run_name_template: "{variant}__n{mesh.cells.0}"
+variants:
+  centre: {}
+  off-centre:
+    mesh.periodic: [false, true, false]
+    model.forcings:
+      - type: current
+        amplitude: 1.0
+        direction: [1, 0, 0]
+        profile: {shape: gaussian, center: [0.2, 0.1, -0.15], width: 0.2}
+        time: {shape: gaussian-pulse, center: 0.6, width: 0.2}
+tied_parameter_sets:
+  - {mesh.cells: [16, 16, 16]}
+  - {mesh.cells: [32, 32, 32]}
+  - {mesh.cells: [64, 64, 64]}
+fixed:
+  model.forcings:
+    - type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, center: [0.0, 0.0, 0.0], width: 0.2}
+      time: {shape: gaussian-pulse, center: 0.6, width: 0.2}
+  timestepping.final_time: 2.0
+  output.stats_every: 1000

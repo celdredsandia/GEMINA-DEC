@@ -191,3 +191,38 @@ from a $256^2$ run of `lax-liu-3.yaml`, used by the CTest gate. It measures
 the coarse run's distance from the same scheme at four times the resolution,
 so it guards against regressions rather than measuring the error against the
 true solution.
+
+## Maxwell problems
+
+Most exact solutions of Maxwell's equations are part of the initial conditions, which write `error_D` and `error_B`.
+`gemina_workflows.maxwell` (needs numpy and h5py) has those that are not, and compares the last output of a run with
+them:
+
+```bash
+cd workflows
+gemina-run ../configs/maxwell/hertzian-dipole.yaml --output-dir runs/dipole
+python -m gemina_workflows.maxwell error runs/dipole --max B=0.2
+```
+
+| Problem | Solution | Needs |
+|---|---|---|
+| `current` with a Gaussian profile along one axis | the retarded potential of the blob, one integral over the time of emission, and its images in conducting walls | `gaussian-pulse` or `ricker` in time, a uniform medium at rest at the start, periodic axes or conducting walls |
+| a sine wave of the temperature with `heat_conduction`, `conductivity`, `thermoelectric` | the linearized equations, two amplitudes per wave | periodic box, `hat` coefficients |
+| a Gaussian hot spot with `heat_conduction` | the linearized equation, a cosine series per axis | adiabatic walls, `hat` coefficients |
+
+The potential of a blob $J = J_0 e^{-r^2/w^2} g(t)$ is
+
+$$
+A(r, t) = \frac{\mu c\,w^2 J_0}{4r}\int_0^t g(s)\,\big[e^{-(r - c(t-s))^2/w^2} - e^{-(r + c(t-s))^2/w^2}\big]\,ds ,
+$$
+
+then $B = \nabla\times A$, and $D = \int_0^t (\nabla\times B/\mu - J)\,ds$ contains the static dipole that the current leaves
+behind. Every number is an integral over a face, a dual face or a dual cell, as in the run. The errors are relative L2
+errors: of `D` and `B` for a current, of `T` (relative to the change of the temperature) and `D` for a temperature. The
+two linearized solutions are exact up to the relative size of the change, so keep it small. The `yee` method stores one
+field half a step late, which the comparison takes into account.
+
+The report has both as convergence studies:
+[maxwell-dipole](../verification/generated/maxwell-dipole.md) and
+[maxwell-heat](../verification/generated/maxwell-heat.md). A suite file asks for these errors with the values
+`exact:D`, `exact:B` and `exact:T`.
