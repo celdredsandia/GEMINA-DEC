@@ -741,17 +741,67 @@ and on the field equations, $a = (0, 0, 1)$, it is $r_D = -\hat C_{jj}M\mathsf E
 current has the order of the star. The heat $\hat C_{jj}\mathsf E^TM_v\mathsf E \ge 0$ that a vertex receives is nonnegative one by
 one. The coupled processes on the edges use the same formula with a $2\times2$ coefficient matrix. Öttinger's coefficients and Fourier's
 law change the power of $T_v$ in the weight ($\kappa/T_v^2$ for Fourier's law), so there a weight that varies stays inside $M[w]$,
-which reads it as piecewise linear: second order. Polarization relaxation, whose star is an inverse, keeps the weight $p\,M\,p$.
+which reads it as piecewise linear: second order.
+
+Polarization relaxation has the inverse of a mass matrix, which is no such sum. But $f^TM^{-1}f = e^TMe$ with $e = M^{-1}f$, and $M$ is:
+with $F = M^{-1}d\mathsf H$ and $G(a) = M^{-1}da_B$, both forms on the primal edges, $\Lambda_E$ enters the sum above like the others. It takes
+one solve for each of the two and one for the transpose, and $T$ cancels again: $B$ feels $-\hat C_{EE}\,d^TM^{-1}MM^{-1}d\mathsf H$.
 
 For $\Lambda_E$ the star of the dual faces is the inverse of the edges' matrix. With conducting walls it is
 $\sigma P(PM_1P)^{-1}P\sigma$, where $P$ drops the wall edges and $\sigma$ are the signs of the pairing of the dual faces. The signs
 matter: they differ between the directions of the edges, which $M_1$ couples on non-orthogonal grids.
+
+**Coefficients that vary.** A coefficient $c(x)$, a number or a symmetric tensor, goes into the matrix of its process: $\int \alpha\cdot c\,\beta\,dx$ in the
+place of $\int\alpha\cdot\beta\,dx$, for the edges or the faces. For polarization relaxation it is $f^TM_{1/c}^{-1}f$ with $1/c$ inside $M$. The
+matrices stay symmetric and positive semidefinite, so the structure does not change.
+
+**Hall current.** The current $J = h\times E$ across a strong magnetic field is the antisymmetric part of Öttinger's matrix (the Onsager–Casimir
+relations). On the edges it is $KE$ with $a^TKE = \int a\cdot(h\times E)\,dx$ and $K^T = -K$. With the forces $a_sE - T a_D$ of Ohmic conduction and one
+temperature $T_v$ for each part $K_v$ of $K$,
+
+$$
+(A,G)_H = \sum_v \frac1{T_v}(a_{s,v}E - T_va_D)^T K_v\,(g_{s,v}E - T_vg_D),
+$$
+
+which for the entropy, $g = (1, 0)$, is $-a_D^TKE$: the temperatures cancel, and $E^TK_vE = 0$ leaves no heat. So $D_t$ gains $-KE$, the energy changes by
+$-E^TKE = 0$, and the entropy does not feel it. There are two matrices:
+
+- On edge values the form is $\int h\wedge E\wedge a$, without a metric. The cup product gives $B$ with $a^TBE = \sum (h\cup E)\cup a$, and $K = (B - B^T)/2$: second
+  order on every mesh.
+- With a star that takes full tensors, let $S$ be symmetric with the entries of $h\times$ above its diagonal, in the directions of the grid. Its mass matrix $M$ has
+  a block $M_{ij}$ for each pair of axes, and $K_{ij} = \pm M_{ij}$, with the plus sign for $i<j$: skew because $M$ is symmetric, and of the order of the star.
+
+**Heat through the walls.** The bracket is closed. A wall adds to the heat of the vertex $i$ the integral of its basis function with the flux $q + h(T_w - T)$,
+
+$$
+T_i\,\dot s_i \mathrel{+}= q_i - b_iT_i, \qquad q_i = \int_\Gamma W_i\,(q + hT_w)\,dA, \quad b_i = \int_\Gamma W_i\,h\,dA,
+$$
+
+so the energy changes by the sum of these. A wall with a given temperature is a reservoir in contact with its vertices, $\dot s_i = 0$ there. The heat $T_i\dot s_i$ that the
+bracket brings to such a vertex goes into the reservoir, whose entropy grows by that heat over $T_w$. With the reservoir the bracket is closed, symmetric and
+positive as before, so the entropy of both together does not fall.
 
 **Fourier's law.** With the diagonal star, $a_s = 1$ and the edge weight $w_e$, the heat that an edge $e = (1, 2)$ brings to
 its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
 $\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore
 gives $U_t = -\kappa\,d^T|\star|\,dT$ exactly, for any temperature contrast. With a mass matrix, $p_q = (T_1T_2)^{-1/2}$, and
 this holds to $O(h^2)$, as it does with `temperature: vertices`.
+
+**Heat conduction in a potential.** In the forms above a mean of the temperatures sits between $d$ and the star, and that is what limits
+heat conduction to second order. `heat_form: potential` has none. Let $L = d^TMd$, symmetric with $L1 = 0$, and $\varphi' = k$ the conductivity as a function of $T$:
+$\varphi = \kappa T$ for Fourier's law, $\hat C_{qq}T^2/2$ for a constant $\hat C_{qq}$, $-C_{qq}/T$ for Öttinger's. The bracket is
+
+$$
+(A, G) = -\tfrac12\sum_{i,j}L_{ij}\,k_{ij}\,T_iT_j\Bigl(\frac{a_i}{T_i} - \frac{a_j}{T_j}\Bigr)\Bigl(\frac{g_i}{T_i} - \frac{g_j}{T_j}\Bigr),
+\qquad k_{ij} = \frac{\varphi(T_i) - \varphi(T_j)}{T_i - T_j},
+$$
+
+with $a_i$ the value of $a_s$ at vertex $i$. It is symmetric, vanishes at $g = T$, and gives $T_i(s_i)_t = -(L\varphi(T))_i$: the divergence of the exact heat flux, with the
+order of the star on a smooth grid. $k_{ij}$ is $\kappa$, $\hat C_{qq}(T_i + T_j)/2$ or $C_{qq}/(T_iT_j)$, so no division by a small difference occurs, and the sum is a few products with $L$.
+
+It is positive when every $L_{ij}$ off the diagonal is at most zero, as with the diagonal star, where it is the form of the edges above. Stars of higher order have
+positive entries too, and there the entropy production is positive for resolved temperatures but not for every one. Öttinger's case is the exception: $k_{ij}T_iT_j$ is
+constant and the bracket is the square $C_{qq}\,(a/T)^TL\,(g/T)$, positive with every star.
 
 **Walls.** No primal edge crosses a wall, so the heat flux through the walls
 is zero (adiabatic walls) and the total energy is conserved. The Ohmic,

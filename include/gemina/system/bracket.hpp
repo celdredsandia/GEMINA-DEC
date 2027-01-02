@@ -242,6 +242,8 @@ public:
     /// @brief True when every dimensional key and statistic is scaled (DecContext::scaled(), Unit), so that a
     ///        run may have a `scales` block. False by default: such a run then refuses the component.
     [[nodiscard]] virtual bool supports_scales() const { return false; }
+    /// @brief Variables the bracket introduces: accumulators of what crosses the boundary (Role::Diagnostic), zero at the start. Empty by default.
+    [[nodiscard]] virtual std::vector<StateVariable> variables() const { return {}; }
     /// @brief Look up variable indices and build operators once the variable set is complete; @p H is the model's energy.
     virtual void bind(const VariableSet& vars, const Hamiltonian& H) = 0;
     /**
@@ -337,6 +339,17 @@ public:
                                                                const GradientExprs& dS, const StateExprs& poisson) const
     {
         (void)x, (void)dH, (void)dS, (void)poisson;
+        return {};
+    }
+    /**
+     * @brief What crosses the boundary, as expressions to add to the tendency, or an empty list (the default).
+     *
+     * It is not part of M, which stays symmetric, positive and closed. @p tendency is M(x; dH) dS (expression()), which a condition on the
+     * boundary may take back there.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH, const StateExprs& tendency) const
+    {
+        (void)x, (void)dH, (void)tendency;
         return {};
     }
     /**

@@ -1,0 +1,37 @@
+# A plane wave along a strong magnetic field in a medium with a Hall conductivity and a small ohmic one.
+# The Hall current sigma_H b x E turns the plane of polarization about the axis b (Faraday rotation) and takes
+# no energy; what the field loses goes into heat through the ohmic part. leapfrog-ohmic solves both with the curl of H.
+mesh:
+  dim: 3
+  cells: [12, 12, 24]
+  lengths: [0.5, 0.5, 1.0]
+  periodic: true
+  stencil_width: 4
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - type: dissipative-em
+      conductivity: 0.1
+      hall_conductivity: {value: 3.0, direction: [0, 0, 1]}
+  hamiltonian:
+    type: maxwell
+    hodge_star: {scheme: collocation, order: 4}
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: plane-wave
+  params:
+    wavenumbers: [0, 0, 1]
+    polarization: [1, 0, 0]
+
+timestepping:
+  method: leapfrog-ohmic
+  dt: 0.01
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-hall-conductor
+  stats_every: 10

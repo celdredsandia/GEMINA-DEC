@@ -8,6 +8,7 @@
 #include "declib/declib.hpp"
 
 #include "gemina/core/errors.hpp"
+#include "gemina/ic/initial_condition.hpp"
 #include "gemina/system/functional.hpp"
 
 namespace gemina {
@@ -43,7 +44,7 @@ void CurrentForcing::bind(const VariableSet& vars, const Hamiltonian& H)
     };
     pattern_ = std::make_unique<declib::Form>(space->zeros());
     if (!H.discretize_source(iD_, density, *pattern_))
-        pattern_->axpy(1, space->from_vector_field(density, declib::FieldKind::NMinusOneForm));
+        pattern_->axpy(1, space->from_vector_field(density, declib::FieldKind::NMinusOneForm, {InitialCondition::kExactIntegrals}));
     pair_ = declib::TopologicalPairing::create(space);
     iQ_ = vars.index("Q_J");
     iW_ = vars.index("W_J");

@@ -158,7 +158,7 @@ On the wavy grid with walls the metric-averaged star with Störmer–Verlet is a
 **State on 2026-12-29.** Stage 7 (step 8), the last, is done. Gap 7 is closed: `split` takes staggered methods for the waves, `energy-conserving` for the bracket alone, and the new `exact-ohmic` for conduction (split (c) of section G).
 Answers: the split with `exact-ohmic` is 65 to 130 times cheaper than an energy-conserving step at the same error and second order, but RK4 is as fast and more accurate while $\sigma\Delta t/\varepsilon$ is below about 0.1. At 0.4 every split is wrong by 7 % or more, because $E$ is gone after the bracket's step and $B$ no longer diffuses.
 Unsplit energy-conserving methods work to about $\sigma\Delta t/\varepsilon = 4$, SDIRK2 beyond. `leapfrog-me4` has a lower stability limit in a split, 3.23 instead of 5.69. The step that could do better, conduction solved together with the drift, is T11 in `TODO.md`.
-Left out: the implicit methods with stars whose $E$ is a solve (T10), and an exact step for the other processes.
+Left out: the implicit methods with stars whose $E$ is a solve (T10, done since: `MaxwellStage`), and an exact step for the other processes.
 
 **State on 2026-12-30.** Step 7 is done, in another form than planned (TODO X11). Instead of the factors of a star, DecLib++ gives its mass matrix with a weight at every vertex (`WeightedMass`): $M = \sum_v M_v$ with $M_v \ge 0$. `temperature: vertices` in `dissipative-em` gives every part the temperature of its vertex,
 which cancels exactly. The fields then don't depend on $T$ and keep the order of the star. The runs are in the report, "The temperature at the vertices". Polarization relaxation keeps W1, and heat conduction is still of second order.

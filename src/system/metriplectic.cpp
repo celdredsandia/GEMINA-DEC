@@ -81,6 +81,7 @@ public:
         return true;
     }
     [[nodiscard]] bool has_exact_solution() const override { return ic_.has_exact_solution(); }
+    [[nodiscard]] int quadrature_order() const override { return ic_.quadrature_order(); }
 
 private:
     const InitialCondition& ic_;
@@ -129,6 +130,11 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
             metric_.push_back(MetricBracketRegistry::instance().create(b.get<std::string>("type"), b.child("type").path(),
                                                                        ctx_, b));
             check_scales(*metric_.back(), b);
+            for (const auto& v : metric_.back()->variables()) {
+                if (vars_.contains(v.name)) throw ConfigError(b.path(), "the bracket's variable '" + v.name + "' already exists");
+                vars_.add(v, b.path());
+                accumulators_.push_back(vars_.index(v.name));
+            }
         }
     }
 
@@ -482,7 +488,10 @@ StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const G
     std::vector<StateExprs> metric;
     if (dS)
         for (std::size_t k = 0; k < metric_.size(); ++k)
-            if (selected.at(k)) metric.push_back(metric_exprs(k, frozen, *dS, P));
+            if (selected.at(k)) {
+                metric.push_back(metric_exprs(k, frozen, *dS, P));
+                if (const auto through = metric_[k]->boundary_expression(x_, frozen, metric.back()); !through.empty()) metric.push_back(through);
+            }
     StateExprs out(m);
     for (std::size_t i = 0; i < m; ++i) {
         std::vector<declib::Expr> terms;

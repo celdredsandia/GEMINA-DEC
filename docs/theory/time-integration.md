@@ -598,3 +598,30 @@ $z$ the factor is $1 + z^2/12$, and both are of second order. For large $z$ it i
 $\tfrac{\Delta t}{2}\sigma\,\partial_t\mathsf E$, which holds $\mathsf E$ half a step behind $d\mathsf H/\sigma$, and the diffusion of $B$ is of
 first order in $\Delta t$. The midpoint rule has no such lag. In return it damps the part of $\mathsf E$ that is not in balance only by
 $|e| \to 1$ in a step, with alternating signs.
+
+### The other losses
+
+**Magnetization relaxation.** The tendency $-C_{HH}\,C^T M_f\,C\,\mathsf E$ of $D$, with $C$ the curl of the edge values and $M_f$ the mass matrix of
+the faces, is one more loss of the step of $D$. The midpoint rule solves
+$(M_\varepsilon + \tfrac{\Delta t}{2}(M_\sigma + C_{HH} C^T M_f C))\,\bar{\mathsf E} = D^n + \tfrac{\Delta t}{2} a$, and the heat of a face,
+$\Delta t\,C_{HH}\,(C\bar{\mathsf E})\,(M_f C\bar{\mathsf E})$, goes to its four corners. The energy above is conserved as before.
+
+**A Hall current** adds its skew matrix $K$ to $M_\sigma$ in the same place. It makes no heat, $\bar{\mathsf E}^TK\bar{\mathsf E} = 0$, so the energy above stays as it
+is. The matrix is then not symmetric but still has a positive definite symmetric part, so the step exists for every $\Delta t$.
+
+**Polarization relaxation** is a loss of $B$: $B' = -C(\mathsf E + \mathsf E^*)$ with $M\mathsf E^* = C_{EE}\,C^T M_\mu B$. With the roles
+of the fields swapped, half steps of $D$ around one of $B$, the midpoint rule for $B$ with $b = -C\mathsf E^{n+1/2}$ is
+
+$$
+\bigl(\tfrac{1}{C_{EE}} M + \tfrac{\Delta t}{2} C^T M_\mu C\bigr)\,\mathsf E^* = C^T M_\mu\,(B^n + \tfrac{\Delta t}{2} b), \qquad
+B^{n+1} = B^n + \Delta t\,(b - C\mathsf E^*),
+$$
+
+and the energy with $\tfrac12\langle D^{n+1/2}, \mathsf E^{n-1/2}\rangle$ for the electric part is conserved. The product of the staggered
+values belongs to the field without losses, so a step with losses of both fields has no such energy.
+
+**Heat conduction** leaves the fields alone, so it changes none of this. The temperatures of the vertices follow
+$c|V|\,T' = -G^T M G\,\varphi(T) + q/\Delta t$ over the step, with $G$ the gradient, $q$ the heat of the losses and $\varphi = \kappa T$ for Fourier's law or
+$C_{qq}T^2/2$ for a constant $C_{qq}$. `sdirk2` is L-stable, so a large step smooths $T$ without swings, and the heat is the sum of the $q$ to
+round-off. With Fourier's law and the diagonal star this is the bracket's own semi-discrete equation; for a constant $C_{qq}$ and for other stars the two differ by $O(h^2)$. The heat through the walls is part of each stage: $b_iT_i$ joins the
+matrix, the vertices with a given temperature have no equation, and what flows to them is added up with the weights of the stages, so the energy less that heat is constant.
