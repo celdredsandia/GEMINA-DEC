@@ -212,6 +212,30 @@ TEST_F(AdvectionOpen, NothingCrossesSlipWalls)
     }
 }
 
+TEST_F(AdvectionOpen, NothingCrossesSlipWallsBesideAnOpenFace)
+{
+    // The density lies at a slip wall, far from the open face: its total stays, in cells cut by the walls too, which
+    // the data of the open face once opened everywhere.
+    for (const char* mapping : {"straight-on-primal", "twisted-on-primal"})
+        for (const char* representation : {"flux", "vector"})
+            for (const char* transport : {"", ", density_bounds: {lower: 0}"}) {
+                if (*transport && std::string(representation) == "vector") continue; // bounds in cut cells need a flux
+                Case c = open_box(2, 16, 2, "twisted");
+                c.boundaries = "{default: slip-wall, x-low: {type: inflow, state: {name: form-fields, params: {q: {shape: constant, value: 0}}}}}";
+                c.mapping = mapping;
+                c.representation = representation;
+                c.velocity = "{type: deformation, period: 1.0}";
+                c.reconstruction = "weno5";
+                c.transport_extra = transport;
+                c.profile = "{shape: gaussian, center: [0.8, 0.1], width: 0.08}";
+                c.final_time = 0.1;
+                std::unique_ptr<Simulation> sim;
+                const StatsRow& last = run(c, 16, sim);
+                EXPECT_LT(std::abs(last.get("mass_q") - sim->history().front().get("mass_q")), 1e-12)
+                    << c.describe() << transport;
+            }
+}
+
 TEST_F(AdvectionOpen, VectorAndCovectorFormsRotateOnAnOpenBox)
 {
     // The velocity gradient of a rotation jumps across a periodic boundary, but not on an open box: the

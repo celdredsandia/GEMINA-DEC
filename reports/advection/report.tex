@@ -91,7 +91,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now, and takes open boundaries on mapped grids; the study has not run those. Slip walls that cut dual cells need a closure of their own (\texttt{TODO.md}, A15). For vector-valued forms the velocity gradient of a flux on mapped grids and the adjoint fiber term are still second order (A18).
+  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now, and takes open boundaries on mapped grids; the study has not run those. Slip walls that cut dual cells have a closure of their own since 2 January 2027, after these runs: the forms are continued from inside, and nothing crosses these walls. For vector-valued forms the velocity gradient of a flux on mapped grids and the adjoint fiber term are still second order (A18).
   \item \textbf{In DecLib++:} faster kernels next to walls; more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
 \end{itemize}
 

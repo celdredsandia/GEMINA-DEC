@@ -205,7 +205,7 @@ The swirl (Table~\ref{tab:swirl}) gives the same ranking. Its centred results ar
 \input{generated/swirl}
 \end{table}
 
-One rotation of the annulus between two walls (Table~\ref{tab:annulus}) is the longest path here, about 16 diameters of the form. High order pays most: TENO6 and WENO7-Z have between 64 and 80\,\% of the error of WENO5. Upwind and centred have lost the form. Here superbee does not overshoot, but BVD does: by 42\,\% for the loop and 20\,\% for the density. Compressive schemes keep the range of 1-forms in no reliable way.
+One rotation of the annulus between two walls (Table~\ref{tab:annulus}) is the longest path here, about 16 diameters of the form. High order pays most: TENO6 and WENO7-Z have between 64 and 80\,\% of the error of WENO5. Upwind and centred have lost the form. Here superbee does not overshoot, but BVD does: by 42\,\% for the loop and 20\,\% for the density. Compressive schemes keep the range of 1-forms in no reliable way. These runs took zeros beyond the two circles as data. Since 2 January 2027 the model continues forms from inside there, which matters for 1-forms on the dual complex: with WENO5-Z their maximum error after a time of 0.4 is $4.5\times10^{-2}$, $3.7\times10^{-3}$ and $1.4\times10^{-4}$ with 16, 32 and 64 cells across, and was $6.8\times10^{-2}$, $5.6\times10^{-2}$ and $0.22$.
 
 \begin{table}[htbp]
 \centering

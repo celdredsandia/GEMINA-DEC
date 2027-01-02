@@ -256,6 +256,8 @@ private:
     void update_inflow(Real t, State& w, InflowTime& held) const;
     /// The data at the nodes t + dt q / p, q = 0..p, of the step that stage_ belongs to, into nodes_.
     void set_nodes() const;
+    /// The slip walls, which nothing passes, for DecLib++'s LieDerivative; null without any and on grids too coarse for it.
+    [[nodiscard]] std::shared_ptr<const declib::ClosedWalls> closed_walls() const;
     /// Check that the velocity has no normal component on the slip-wall faces.
     void check_slip_walls(const Config& model) const;
     /// The inflow segment (index into inflows_) whose data hold at the exterior point @p x, or -1.
@@ -274,6 +276,7 @@ private:
     bool velocity_steady_ = true;
     int velocity_order_ = 0;        ///< Of the scheme's interpolation; 0 until the scheme is known.
     bool carrier_velocity_ = false; ///< The scheme interpolates physical fluxes (close_slip_walls()).
+    std::shared_ptr<const declib::ClosedWalls> closed_walls_;             // closed_walls(), with the Cartan form
     std::vector<std::shared_ptr<const declib::LieDerivative>> lie_;       // Cartan form
     std::vector<std::shared_ptr<const declib::SkewLieDerivative>> skew_;  // skew form
     declib::SkewInflow skew_inflow_ = declib::SkewInflow::Sat;
