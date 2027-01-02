@@ -1,7 +1,6 @@
 #include "gemina/brackets/curl_form_regularization.hpp"
 
 #include <algorithm>
-#include <cmath>
 
 #include <petscvec.h>
 
@@ -33,15 +32,12 @@ declib::Expr dot(const std::vector<declib::Expr>& a, const std::vector<declib::E
 
 declib::Expr square(const declib::Expr& e) { return vw::multiply(e, e); }
 
-/// Sets every entry of @p f to 1 where it is at most @p small, else to 0.
-void mark_zeros(declib::Form& f, Real small)
+/// 1 in the entries of @p f that are at most @p small, 0 in the others.
+declib::Form zeros_of(const declib::Form& f, Real small)
 {
-    PetscInt n = 0;
-    PetscScalar* v = nullptr;
-    VecGetLocalSize(f.global_vec(), &n);
-    VecGetArray(f.global_vec(), &v);
-    for (PetscInt i = 0; i < n; ++i) v[i] = PetscAbsScalar(v[i]) <= small ? 1 : 0;
-    VecRestoreArray(f.global_vec(), &v);
+    return detail::evaluated_form({&f}, [small](const std::vector<declib::Expr>& v) {
+        return vw::plus(-1 * vw::step(vw::plus(vw::abs(v.front()), -small)), 1);
+    });
 }
 
 } // namespace
@@ -138,8 +134,8 @@ void CurlFormRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
 
     const auto w2 = [&](const declib::Expr& e) { return vw::multiply(square(o.width), e); };
     constexpr Real small = 1e-9;
-    declib::Form open = evaluate(one, [&](const declib::Expr& e) { return in_space((*edges_->jump)(e), o.E); });
-    mark_zeros(open, small); // 1 on the edges between two cells
+    const declib::Form open = // 1 on the edges between two cells
+        zeros_of(evaluate(one, [&](const declib::Expr& e) { return in_space((*edges_->jump)(e), o.E); }), small);
     for (const int a : {0, 1}) {
         auto& axis = o.axes[static_cast<std::size_t>(a)];
         declib::Form across = axis_orientation(vars.dual_space("v"), a);
@@ -151,8 +147,7 @@ void CurlFormRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
         };
         declib::Form missing = edges([](const declib::Expr& e) { return e; });
         VecShift(missing.global_vec(), -2);
-        mark_zeros(missing, small);
-        axis.inside = declib::Expr::constant(std::move(missing), "1 in the cells with two neighbours");
+        axis.inside = declib::Expr::constant(zeros_of(missing, small), "1 in the cells with two neighbours");
         axis.weight = declib::Expr::constant(evaluate(mine, [&](const declib::Expr& e) { return vw::multiply(o.edge_weight, e); }), "edge weights of an axis");
         const auto weighted = [&](Real power) {
             return evaluate(edges([&](const declib::Expr& e) { return vw::multiply(vw::pow(o.edge_weight, power), e); }),
@@ -178,18 +173,11 @@ void CurlFormRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
     const declib::Form vertex_one = ones(o.dv->range());
     declib::Form on_wall = vertex_one.copy();
     on_wall.axpy(-1, *force_->vertex_weight);
-    PetscInt first = 0, n = 0;
-    PetscScalar* v = nullptr;
-    VecGetOwnershipRange(on_wall.global_vec(), &first, nullptr);
-    VecGetLocalSize(on_wall.global_vec(), &n);
-    VecGetArray(on_wall.global_vec(), &v);
-    for (PetscInt i = 0; i < n; ++i) { // (different numbers, so that no two of an edge cancel)
-        const Real r = 0.6180339887498949 * static_cast<Real>(first + i + 1);
-        v[i] *= 1 + r - std::floor(r);
-    }
-    VecRestoreArray(on_wall.global_vec(), &v);
-    declib::Form single = curl(vertex_one), touching = curl(on_wall);
-    for (declib::Form* f : {&single, &touching}) mark_zeros(*f, small); // 1: whole
+    declib::Form varied = vertex_one.copy(); // different numbers, so that no two of an edge cancel
+    VecSetRandom(varied.global_vec(), nullptr);
+    VecShift(varied.global_vec(), 1);
+    VecPointwiseMult(on_wall.global_vec(), on_wall.global_vec(), varied.global_vec());
+    const declib::Form single = zeros_of(curl(vertex_one), small), touching = zeros_of(curl(on_wall), small); // 1: whole
     declib::Form inside = open.copy();
     VecPointwiseMult(inside.global_vec(), inside.global_vec(), single.global_vec());
     VecPointwiseMult(inside.global_vec(), inside.global_vec(), touching.global_vec());
