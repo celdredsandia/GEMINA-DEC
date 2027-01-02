@@ -58,6 +58,7 @@ add_library(gemina
   src/discrete/constrained_star.cpp
   src/discrete/sampled_material.cpp
   src/discrete/face_mean.cpp
+  src/discrete/boundary_faces.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
   src/discrete/wall_velocity.cpp

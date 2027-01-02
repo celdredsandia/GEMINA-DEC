@@ -124,6 +124,9 @@ public:
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
+    /// @brief The flux through open sides, that through the next edge inside. stage_expression() has it in its sum.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH,
+                                                                const GradientExprs& dS) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
 private:
@@ -153,6 +156,8 @@ private:
     [[nodiscard]] std::array<declib::Expr, kinds> roots(const StateExprs& x, const std::array<declib::Expr, kinds>& K) const;
     /// The tendency of the fluxes @p J.
     [[nodiscard]] std::vector<declib::Expr> tendency(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const;
+    /// What the fluxes J bring through open sides.
+    [[nodiscard]] std::vector<declib::Expr> through_sides(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;

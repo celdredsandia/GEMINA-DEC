@@ -85,11 +85,16 @@ public:
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
+    /// @brief The stress on open sides, that of the flow next to them.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH,
+                                                                const GradientExprs& dS) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
 private:
     struct CurlForm;
     struct LiePoisson;
+    /// expression(), or boundary_expression() with @p sides.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, bool sides) const;
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Real nu_ = 0, lambda_ = 0;

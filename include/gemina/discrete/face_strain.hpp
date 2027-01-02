@@ -41,6 +41,9 @@ struct FaceGeometry {
     declib::OpPtr mean;          ///< C -> F: the face mean of cell values
     declib::OpPtr meanT;         ///< its transpose
     std::unique_ptr<declib::Form> mask; ///< 1 on the faces inside the domain, 0 on its boundary
+    std::unique_ptr<declib::Form> open; ///< 1 on the faces of open sides (transmissive, inflow), 0 on the others
+
+    std::vector<declib::Expr> beside; ///< per axis: 1 in the cells beside an open side normal to it, 0 in the others; empty without open sides
 
     declib::Expr volume;         ///< per cell: |c|
     declib::Expr width;          ///< per cell: the smallest width
@@ -84,7 +87,9 @@ struct FaceGeometry {
  * face is the difference from the cell beside it over half a cell, with half
  * the volume of that cell (volumes()), the tangential entries are zero there, and the cell-centered
  * gradient is the sum of the face means over the faces of the cell, with
- * w_b = 0 and the tangential components of the cell beside it on the wall.
+ * w_b = 0 and the tangential components of the cell beside it on the wall. Open faces (transmissive, inflow) have neither
+ * strain nor volume with `Slip`. The cell-centered gradient across such a side is the difference to the next cell in the cell beside
+ * it, and counts half in the sums of squares (volumes(), divergence_weight()), so that the transpose is right from the second cell on.
  */
 class FaceStrain {
 public:
@@ -97,16 +102,25 @@ public:
     /// @brief psi_k, k < n, of the cell vector field @p w (in the space M of the geometry).
     [[nodiscard]] std::vector<declib::Expr> operator()(const declib::Expr& w) const;
     /// @brief The transpose applied to the face fields @p y (n entries), in the space M.
-    [[nodiscard]] declib::Expr transpose(const std::vector<declib::Expr>& y) const;
-    /// @brief The volume that each face stands for in a sum of |psi|^2: volf inside the domain, and on
-    ///        boundary faces 0 (Walls::Inside) or half the cell beside them (Walls::Slip).
-    [[nodiscard]] const declib::Expr& volumes() const { return volumes_; }
+    [[nodiscard]] declib::Expr transpose(const std::vector<declib::Expr>& y) const { return transposed(y, false); }
+    /// @brief The part of transpose() that passes through the faces across the axis of an open side, in the cells beside that side: what
+    ///        would not be there if the flux through the side were that through the next face inside. Null without open sides.
+    [[nodiscard]] declib::Expr transpose_at_sides(const std::vector<declib::Expr>& y) const { return transposed(y, true); }
+    /// @brief The volume that each face stands for in a sum of |psi_k|^2: volf inside the domain, and on
+    ///        boundary faces 0 (Walls::Inside) or half the cell beside them (Walls::Slip; 0 on open faces).
+    [[nodiscard]] const declib::Expr& volumes(std::size_t k) const { return volumes_.at(k); }
     /// @brief The divergence of @p w per cell, the trace of its cell-centered gradient (Walls::Slip only).
     [[nodiscard]] declib::Expr divergence(const declib::Expr& w) const;
+    /// @brief The part of its volume that a cell stands for in a sum over squares of divergence(): less than 1 beside open sides. Null
+    ///        without open sides.
+    [[nodiscard]] const declib::Expr& divergence_weight() const { return divergence_weight_; }
     /// @brief The transpose of divergence(), in the space M.
     [[nodiscard]] declib::Expr divergence_transpose(const declib::Expr& p) const;
+    /// @brief transpose_at_sides() of the divergence.
+    [[nodiscard]] declib::Expr divergence_transpose_at_sides(const declib::Expr& p) const;
 
 private:
+    [[nodiscard]] declib::Expr transposed(const std::vector<declib::Expr>& y, bool at_sides) const;
     /// The gradient of w_a along x_j per cell with slip walls, from the component w_a, and its transpose.
     [[nodiscard]] declib::Expr slip_gradient(std::size_t a, std::size_t j, const declib::Expr& wa) const;
     [[nodiscard]] declib::Expr slip_gradient_transpose(std::size_t a, std::size_t j, const declib::Expr& y) const;
@@ -119,8 +133,10 @@ private:
     declib::Expr scale_;                 // jumps -> differences
     std::vector<declib::Expr> cd_, cg_;  // psi_k = sum_a cd_ka D_a + sum_aj cg_kaj Gbar_aj (empty: zero)
     std::vector<declib::Expr> area_;     // slip walls, a n + j: the area against x_j of a face where w_a passes
-    declib::Expr inv_volume_;            // slip walls: 1 / |c|
-    declib::Expr volumes_;
+    std::vector<declib::Expr> inv_volume_; // slip walls, per axis j: 1 / |c|, twice that beside an open side normal to x_j
+    std::vector<declib::Expr> volumes_;  // per k
+    declib::Expr divergence_weight_;
+    std::vector<declib::Expr> axis_, beside_; // of the geometry
 };
 
 } // namespace gemina

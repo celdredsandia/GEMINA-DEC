@@ -5,6 +5,7 @@
  */
 #pragma once
 
+#include <array>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -57,9 +58,19 @@ struct CellPairs {
     std::function<declib::Expr(const declib::Expr&)> mean_transpose; ///< edges -> cells, half the sum over the edges of a cell
     declib::OpPtr jump;                                    ///< cells -> edges, the difference of two values
     declib::OpPtr divergence;                              ///< edges -> cells, the transpose of jump
+    /// The divergence of the fluxes @p J through the edges across an open side, in the cells beside it: what would not be there if the
+    /// flux through the side were that through the next edge. Null without open sides.
+    [[nodiscard]] declib::Expr at_sides(const declib::Expr& J) const;
+    [[nodiscard]] declib::Expr at_sides_transpose(const declib::Expr& c) const;
+    std::vector<declib::Expr> axis, beside; ///< per axis: 1 on the edges normal to it; 1 in the cells beside open sides normal to it. Empty without.
     declib::Expr weight;                                   ///< |f| / l, the length of an edge over the distance of its cells
 
     [[nodiscard]] const declib::SpacePtr& edges() const { return divergence->domain(); }
+    /// Whether the cells are primal ones, whole beside the sides.
+    [[nodiscard]] bool primal() const { return faces_.open != nullptr; }
+    /// The edges whose normal force comes from a cell beside an open side and the side itself, and those whose tangential force does:
+    /// 1 there, 0 on the others. With open sides only.
+    [[nodiscard]] std::array<declib::Form, 2> edges_at_sides() const;
 
 private:
     FaceGeometry faces_; // on primal cells
@@ -69,6 +80,9 @@ private:
 [[nodiscard]] declib::Form ones(const declib::SpacePtr& V);
 /// @p f as a constant of a graph.
 [[nodiscard]] declib::Expr constant(const declib::Form& f, const char* name);
+/// 0 on the half cells of @p C beside open sides (normal to @p axis, if it is not negative), 1 on the others; null if there are none
+/// of them. Such a half cell does not know what flows through its side, so the stress in it is taken as zero.
+[[nodiscard]] std::unique_ptr<declib::Form> whole_cells(const DecContext& ctx, const declib::SpacePtr& C, int axis = -1);
 /// The signs of the pairing of @p V with its dual, as a form of @p layout.
 [[nodiscard]] declib::Form pairing_signs(const declib::SpacePtr& V, const declib::SpacePtr& layout);
 /// The orientation (+1 or -1) of the edges of the flux space @p F that are normal to @p axis against it, 0 on the
@@ -80,7 +94,7 @@ private:
 /**
  * The tendency of the velocity of the curl form that belongs to a force on the volume fluxes: v on the edges and,
  * where there is one, v_wall, the velocity along the walls. The energy does not depend on v_wall; its tendency
- * leaves the vorticity on the wall as it is, which is that of a wall without stress.
+ * leaves the vorticity on the wall as it is, which is that of a wall without stress. Open sides have no stress either.
  */
 class CurlFormForce {
 public:

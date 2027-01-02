@@ -24,6 +24,7 @@
 #include "gibbs_duhem_face.hpp"
 #include "open_values.hpp"
 #include "open_waves.hpp"
+#include "../discrete/boundary_faces.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
@@ -1332,49 +1333,7 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         f.side = side;
         f.segment = seg.index;
         f.inflow = seg.type == BoundaryType::Inflow;
-        const auto P = declib::boundary_projection(
-            F_, {declib::BoundaryRegion::face(a, side == 0 ? declib::Side::Low : declib::Side::High)});
-        declib::Form ones = F_->zeros();
-        ones.fill(1);
-        f.mask = std::make_unique<declib::Form>(F_->zeros());
-        P->apply(ones, *f.mask);
-        VecAYPX(f.mask->global_vec(), -1.0, ones.global_vec()); // 1 - P 1: the faces of this side
-        // A face belongs to the first segment of its side whose box holds the face centre: the
-        // fraction of each face's area inside, rounded. With A_b the flux of e_b through the face and
-        // I_b the flux of e_b times the indicator, the fraction is sum_b I_b A_b / sum_b A_b^2 (exact
-        // for a plane face; on a rectilinear face only b = a contributes).
-        const auto side_segments = ctx_->segments(a, side);
-        if (side_segments.size() > 1 || seg.bounded) {
-            std::vector<declib::Form> inside;
-            for (int b = 0; b < n; ++b)
-                inside.push_back(F_->from_function(
-                    [&](std::span<const Real> x, std::span<Scalar> v) {
-                        const BoundarySegment* first = nullptr;
-                        for (const auto* s : side_segments)
-                            if (s->contains(x)) {
-                                first = s;
-                                break;
-                            }
-                        for (std::size_t k = 0; k < v.size(); ++k)
-                            v[k] = (static_cast<int>(k) == b && first == &seg) ? 1 : 0;
-                    },
-                    declib::FieldKind::NMinusOneForm));
-            std::vector<const declib::Form*> in{f.mask.get()};
-            for (const auto* list : {&std::as_const(inside), &oriented})
-                for (const auto& v : *list) in.push_back(&v);
-            *f.mask = detail::evaluated_form(in, [&](const std::vector<declib::Expr>& x) {
-                return detail::formula("faces of a segment", x, F_, [n](const std::vector<declib::StencilValue>& v) {
-                    namespace sm = declib::stencil_math;
-                    auto num = v[1] * v[1 + n], den = v[1 + n] * v[1 + n];
-                    for (int b = 1; b < n; ++b) {
-                        num += v[1 + b] * v[1 + n + b];
-                        den += v[1 + n + b] * v[1 + n + b];
-                    }
-                    const auto zero = v[0].stencil()->constant(0);
-                    return sm::select(-den, zero, sm::select(num - 0.5 * den, v[0], zero));
-                });
-            });
-        }
+        f.mask = std::make_unique<declib::Form>(detail::segment_faces(*ctx_, F_, seg));
         if (f.inflow) {
             f.ghost = std::make_unique<State>(vars.make_state());
             f.ghost_dH = std::make_unique<Gradient>(vars.make_gradient());
@@ -1397,8 +1356,7 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
                 return out;
             };
             declib::Form side_faces = F_->zeros(), product = F_->zeros();
-            P->apply(ones, side_faces);
-            VecAYPX(side_faces.global_vec(), -1.0, ones.global_vec());
+            for (const auto* s : ctx_->segments(a, side)) side_faces.axpy(1, detail::segment_faces(*ctx_, F_, *s));
             const declib::Form of_side = jump(side_faces), of_segment = jump(*f.mask);
             VecPointwiseMult(product.global_vec(), of_side.global_vec(), of_segment.global_vec());
             if (!entry_faces_) entry_faces_ = std::make_unique<declib::Form>(F_->zeros());
