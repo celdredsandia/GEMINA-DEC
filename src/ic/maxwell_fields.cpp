@@ -287,7 +287,8 @@ PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params
     const Real eps = positive(params, "epsilon");
     mu_ = positive(params, "mu");
     Real kk = dot(k_, k_), h_scale = 1;
-    if (params.get<bool>("discrete_wavenumber", false)) {
+    discrete_ = params.get<bool>("discrete_wavenumber", false);
+    if (discrete_) {
         const int c = coordinate_axis(p_);
         if (c < 0)
             throw ConfigError(params.path() + ".discrete_wavenumber", "needs a polarization along a coordinate axis");
@@ -324,7 +325,7 @@ PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params
         for (int f = 0; f < 6; ++f)
             if (name == DecContext::face_name(f / 2, f % 2)) leaves = f;
         if (leaves < 0 || !open_axis(*ctx, leaves / 2)) throw ConfigError(where, "must be an open face (x-low, ..., z-high)");
-        if (lambda_.real() != 0 || params.get<bool>("discrete_wavenumber", false)) throw ConfigError(where, "takes no damping and no discrete_wavenumber");
+        if (lambda_.real() != 0 || discrete_) throw ConfigError(where, "takes no damping and no discrete_wavenumber");
         reflect(leaves / 2, leaves % 2 == 0 ? -1 : 1, leaves % 2 == 0 ? 0 : ctx->lengths()[leaves / 2], where);
     }
     // Exact where each open face gets what enters there, or lets this wave through.
@@ -424,7 +425,8 @@ CavityMode::CavityMode(std::shared_ptr<const DecContext> ctx, const Config& para
     eps_ = positive(params, "epsilon");
     mu_ = positive(params, "mu");
     kk_ = dot(k_, k_);
-    if (params.get<bool>("discrete_wavenumber", false)) {
+    discrete_ = params.get<bool>("discrete_wavenumber", false);
+    if (discrete_) {
         const int c = coordinate_axis(p_);
         if (c < 0)
             throw ConfigError(params.path() + ".discrete_wavenumber", "needs a polarization along a coordinate axis");
@@ -620,7 +622,7 @@ CurrentDriven::CurrentDriven(std::shared_ptr<const DecContext> ctx, const Config
     temperature_ = read_temperature(params, *ctx);
     const int modes = params.get<int>("modes", 512);
     if (modes < 1) throw ConfigError(params.path() + ".modes", "must be positive");
-    const bool discrete = params.get<bool>("discrete_wavenumber", false);
+    const bool discrete = discrete_ = params.get<bool>("discrete_wavenumber", false);
     origin_ = ctx->origin()[axis_];
     const Real L = ctx->lengths()[axis_], dx = ctx->spacing(axis_);
 

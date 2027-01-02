@@ -151,6 +151,21 @@ TEST_F(Maxwell, InitialStatesAreDivergenceFree)
     }
 }
 
+TEST_F(Maxwell, DiscreteModesAreExactToRoundOff)
+{
+    // With `discrete_wavenumber` nothing but the time step is left, here far below round-off: no floor from quadrature.
+    for (const char* base : {kPlaneWave, kCavity}) {
+        Config c = Config::load_string(base);
+        c.set("initial-conditions.params", base == kCavity ? "{modes: [1, 1, 0], polarization: [0, 0, 1], discrete_wavenumber: true}"
+                                                           : "{wavenumbers: [1, 1, 0], polarization: [0, 0, 1], discrete_wavenumber: true}");
+        c.set("timestepping", "{method: composition, composition: {table: kahan-li8}, dt: 0.01, num_steps: 20}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        EXPECT_LT(sim.history().back().get("error_D"), 1e-11) << base;
+        EXPECT_LT(sim.history().back().get("error_B"), 1e-11) << base;
+    }
+}
+
 // ---------------------------------------------------------------- tables
 
 TEST(MaxwellTables, CollocationAndQuadrature)

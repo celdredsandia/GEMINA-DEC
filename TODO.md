@@ -117,7 +117,6 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
-| [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
 
 ### Prescribed advection and Hodge Laplacian
 
@@ -478,10 +477,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   On the vertex planes every star is second order: the edges and faces in the interface take the mean of the two sides.
   Order 4 across an interface needs one-sided stencils there. Neither the mean nor this holds on an `annulus` yet, where
   the stars other than the diagonal one sample the profile on one side.
-- <a id="x8"></a>**X8. The damped cavity's `error_B` stops falling at 2e-9**
-  <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
-  (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
-  against a run without `internal_energy`.
 
 - <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
   <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization
