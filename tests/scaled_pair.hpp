@@ -94,7 +94,9 @@ inline void expect_same_tendency(const Config& c, const std::string& scales, Rea
     sys.rhs(t, x2, f2);
     EXPECT_LT(distance(moved(g, sys), f, &hat), std::max(1e-11, 100 * distance(f2, f, &hat)));
     const Real c0 = sys.max_wavespeed(t, x), c1 = hat.max_wavespeed(that, y) * hat.variables().context().size(Unit::velocity());
-    EXPECT_NEAR(c1 / c0, 1, 1e-12);
+    // The speed of a grid with a mass matrix is a power iteration that stops early, from a rough field sin(1e4 x / L):
+    // the round-off of that phase, 1e4 times the one of x, stays in it.
+    EXPECT_NEAR(c1 / c0, 1, 1e-11);
 }
 
 /// The factors are constants of the expression graphs: every derivative keeps its quality, the adjoint is the
