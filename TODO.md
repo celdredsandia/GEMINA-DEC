@@ -166,7 +166,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [T7](#t7) | Shadow energies at the method's order, and for nonlinear partitioned systems | New | Later |  |
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
-| [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
 | [T12](#t12) | `leapfrog-ohmic` with the relaxation processes and heat conduction | New | Later |  |
 
 ### Speed and code structure
@@ -575,17 +574,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   staggered methods on nonlinear partitioned systems (modified Hamiltonians truncated at some order).
 - <a id="t9"></a>**T9. Compositions report only their last sub-step's solver statistics**
   <br>They should be summed over the step.
-- <a id="t10"></a>**T10. Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve**
-  <br>They assemble the linearization, which is dense there (`hodge_star` with a mass matrix M, or walls). Written in E
-  the step (M_eps + h^2 d^T M_mu d) E = ... is sparse and has no inner solve
-  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile, but takes about 30 times as long as `leapfrog-me4`
-  for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
-  stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
-  geometric multigrid method for the curl-curl operator.
 - <a id="t12"></a>**T12. `leapfrog-ohmic` with the relaxation processes and heat conduction**
   <br>The step takes conductivity alone, like `exact-ohmic`; the other processes of `dissipative-em` need an implicit method for the whole
   model, or a split group that loses the exact shadow energy. Polarization relaxation belongs to the step of B as conductivity does to that of D.
-  Magnetization relaxation makes the step of D a curl-curl solve, for which T10's preconditioner is needed. Also: with
+  Magnetization relaxation makes the step of D a curl-curl solve, for which `MaxwellStage` has the preconditioner. The implicit
+  Runge–Kutta methods take a star whose E is a solve for the fields alone, not with `dissipative-em`. Also: with
   coefficients that vary, a star with `sparse_side: dual` is refused; there the step would be a solve in D.
 
 ### Speed and code structure: details

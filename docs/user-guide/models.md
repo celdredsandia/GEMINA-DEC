@@ -914,8 +914,9 @@ What changes with another star than the diagonal one:
   shows as order 1.5 in `error_B`; the fields on either side are of second order.) Where the coefficient is smooth it is read at the point. The `galerkin` stars integrate it over each cell: put
   the interfaces on grid planes for them, and on `wavy` and other skewed meshes for all stars.
 - `mesh.grid_mapping` must be `straight-on-primal`.
-- The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
-  solve. The staggered and energy-conserving methods take every star.
+- The implicit Runge–Kutta methods solve each stage for $\mathsf E$ and take every star, without metric brackets
+  ([Time integration](time-integration.md)). With `dissipative-em` they need a sparse matrix, so they
+  refuse stars whose $\mathsf E$ is a solve. The staggered and energy-conserving methods take every star.
 - `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
   (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
@@ -1115,6 +1116,7 @@ at the configs' resolutions:
 | `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
 | `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
+| `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
 ## Dissipative electrodynamics

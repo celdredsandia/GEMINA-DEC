@@ -230,6 +230,48 @@ declib::Expr MaxwellHamiltonian::electric_field(const declib::Expr& D) const
     return projection_ ? (*projection_)(E) : E;
 }
 
+declib::HodgeOptions MaxwellHamiltonian::low_order_star() const
+{
+    declib::HodgeOptions star(ctx_->orthogonal() ? declib::HodgeScheme::Diagonal : declib::HodgeScheme::Galerkin);
+    star.sparse_from.fill(declib::Complex::Primal);
+    return star;
+}
+
+MaxwellHamiltonian::EdgeMass MaxwellHamiltonian::edge_mass(bool medium) const
+{
+    const declib::SpacePtr &flux = starE_->domain(), &edges = starE_->range();
+    const auto mass = [&](const declib::HodgeOptions& star) -> declib::OpPtr {
+        const declib::MaterialPtr eps = medium ? weight(eps_, star) : nullptr;
+        const Real factor = medium && !eps ? eps_.value : 1;
+        if (star.is_diagonal()) {
+            const auto inverse = declib::HodgeStar::create(flux, star, eps ? eps->reciprocal() : nullptr);
+            declib::Form ones = flux->zeros();
+            ones.fill(1);
+            return declib::diagonal(declib::valuewise::divide(factor, declib::valuewise::abs((*inverse)(ones))));
+        }
+        declib::HodgeOptions o = star;
+        o.collocation_variant = declib::CollocationVariant::Mass;
+        o.galerkin_variant = declib::GalerkinVariant::Mass;
+        return factor * mass_matrix_of(*declib::HodgeStar::create(edges, o, eps));
+    };
+    EdgeMass m;
+    m.low = mass(low_order_star());
+    if (stars_.electric.is_diagonal() || stars_.electric.sparse_from[1] == declib::Complex::Primal) m.mass = mass(stars_.electric);
+    else if (medium) m.inverse = starE_;
+    else m.inverse = constrained_star(flux, edges, stars_.electric, nullptr, ctx_->regions(BoundaryType::SlipWall));
+    return m;
+}
+
+MaxwellHamiltonian::FaceStar MaxwellHamiltonian::face_star(bool medium) const
+{
+    const declib::SpacePtr& faces = starH_->domain();
+    const auto star = [&](const declib::HodgeOptions& o) -> declib::OpPtr {
+        const declib::MaterialPtr mu = medium ? weight(mu_, o) : nullptr;
+        return (medium && !mu ? 1 / mu_.value : 1) * declib::OpPtr(declib::HodgeStar::create(faces, o, mu ? mu->reciprocal() : nullptr));
+    };
+    return {medium ? starH_ : star(stars_.magnetic), star(low_order_star())};
+}
+
 std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
 {
     namespace vw = declib::valuewise;
