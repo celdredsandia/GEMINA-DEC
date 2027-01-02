@@ -151,7 +151,7 @@ sections:
           resolution: timestepping.dt
           values: [error_D, error_B]
           min_order: {charge-relaxation: {error_D: 3.8}, uniform-current-conductor: {error_D: 3.8},
-                      damped-cavity: {error_D: 3.8, error_B: 3.5}, default: 3.8}
+                      default: 3.8}
 
       - name: maxwell-test-problems
         title: discrete properties of the other problems

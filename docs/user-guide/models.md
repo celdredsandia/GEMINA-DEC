@@ -1036,7 +1036,8 @@ single mode's $k^2$ becomes the Yee grid's
 $K_h^2 = \sum_a (2/\Delta x_a)^2 \sin^2(k_a\Delta x_a/2)$ and $\mathsf H$ is
 scaled by $\prod_{a\ne c}\mathrm{sinc}(k_a\Delta x_a/2)$: the fields are then
 the exact solution of the semi-discrete equations and only the time error
-remains.
+remains, down to round-off: these fields and the `current` forcing are integrated over
+the faces by 7-point Gauss quadrature.
 
 The initial fields are the face fluxes of $\varepsilon E$ and $\mu H$ in a
 uniform medium. Where `epsilon` (or `mu`) is a profile, $D$ is

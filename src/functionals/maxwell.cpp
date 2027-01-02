@@ -451,7 +451,7 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
     }
     if (electric_field && star_D_) {
         // The D whose discrete field is the edge integrals of E.
-        weighted_flux(star_D_, star_D_->domain()->from_vector_field(f, declib::FieldKind::OneForm), out);
+        weighted_flux(star_D_, star_D_->domain()->from_vector_field(f, declib::FieldKind::OneForm, {ic.quadrature_order()}), out);
         return true;
     }
     const Coefficient& c = electric_field ? eps_ : mu_;
@@ -461,7 +461,7 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
         // integral of eps E over a face that straddles a jump in eps would sample eps at the jump and
         // spoil the convergence near material interfaces (an O(1) error in one row of cells).
         const auto& star = electric_field ? starE_ : starH_;
-        declib::Form w = star->range()->from_vector_field(f, declib::FieldKind::OneForm);
+        declib::Form w = star->range()->from_vector_field(f, declib::FieldKind::OneForm, {ic.quadrature_order()});
         auto forward = declib::HodgeStar::create(star->range(), declib::HodgeScheme::Diagonal, material(c));
         forward->apply(w, out);
         return true;
@@ -472,7 +472,7 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
             const Real w = c(x);
             for (auto& vi : v) vi *= w;
         },
-        declib::FieldKind::NMinusOneForm);
+        declib::FieldKind::NMinusOneForm, {ic.quadrature_order()});
     out.fill(0).axpy(1, g);
     return true;
 }

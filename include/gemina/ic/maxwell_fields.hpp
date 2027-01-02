@@ -84,6 +84,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
     /// @brief Angular frequency w of the undamped wave.
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The complex rate lambda (-i w without damping).
@@ -99,6 +100,7 @@ private:
     Real amplitude_ = 1, phase_ = 0, mu_ = 1, omega_ = 0;
     std::complex<Real> lambda_{0, 0}, h_factor_{0, 0};
     std::unique_ptr<ScalarField> temperature_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -131,6 +133,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
     /// @brief Angular frequency w of the undamped mode (with K_h under `discrete_wavenumber`).
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The projection c of the driving current on the mode (0 without a current).
@@ -144,6 +147,7 @@ private:
     FieldDamping damping_;
     std::unique_ptr<CurrentSource> current_;
     std::unique_ptr<ScalarField> temperature_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -214,6 +218,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
 
 private:
     struct Term {
@@ -232,6 +237,7 @@ private:
     mutable std::mutex mutex_;
     mutable Real cached_t_ = -1;
     mutable std::vector<std::array<Real, 2>> cached_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
