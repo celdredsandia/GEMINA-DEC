@@ -97,8 +97,9 @@ public:
     ///         the first such message is kept there and NaN returned.
     [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
+    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const override;
+
 private:
-    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const;
     [[nodiscard]] declib::Expr inverse_volume() const; ///< 1 / |c|
     /// The gradient (g_rho, g_s, g_m) paired with a tendency cell by cell: times the pairing signs, in the layouts of
     /// the variables.

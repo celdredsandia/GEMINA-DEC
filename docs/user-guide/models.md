@@ -168,7 +168,7 @@ that kind; other combinations are refused.
 |---|---|
 | `inflow` | the form enters with the state of the segment (`state`, default the run's initial condition): its profile, or with `moving: true` its exact solution (see `stage_data` below) |
 | `transmissive` | an outflow face: nothing enters |
-| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built); the only type on mapped meshes |
+| `slip-wall` (default) | only where the velocity has no normal component (checked when the run is built) |
 
 ```yaml
 mesh:
@@ -203,10 +203,20 @@ The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:
 {shape: constant, value: 0}}}`) lets nothing in. With inflow data the
 tendency is affine, not linear, so the implicit methods run Newton's method
-(one iteration with an exact linearization). Open boundaries need a
-rectilinear mesh, and `moving` data a velocity whose flow map is known at all
-times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
+(one iteration with an exact linearization). `moving` data need a velocity
+whose flow map is known at all times. With WENO5 on forms below degree $n$, set `mesh.stencil_width: 4`;
 the model says so when the halo is too thin.
+
+Open boundaries work on [mapped meshes](#lp-mapped-meshes) too: the data beyond a face are the
+state at the images of the points there. Smooth forms keep the orders of the box
+on `wavy` grids and on a quarter annulus (WENO5, 32 to 64 cells: 0-forms 4 to 4.9, 1-forms and
+densities on the primal complex 3.2 to 4.8, in the $L^1$ norm). On `rough` grids the runs are
+stable, but only 0-forms converge, as without walls.
+
+The flux of `uniform`, `solid-body`, `vortex` and `deformation` is the exterior derivative of the
+velocity's stream function (in 3D, vector potential), so on every mesh its divergence is
+round-off, and a constant density stays constant (on mapped meshes with
+`geometric_carrier: true`): to $10^{-10}$ or better in `vortex` at $32^2$ cells. The bounds of densities rely on that.
 
 For a density ($n$-form) $\mathcal{L}_X q = d\, i_X q$ is a flux divergence,
 so on periodic grids the total $\sum q$ is conserved to round-off for every
@@ -245,8 +255,10 @@ The tests in `tests/test_advection.cpp` measure, with SSPRK(3,3) at CFL 0.4
 to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
 2D (both grid mappings and velocity representations) and 1.9 in 3D; 4.8 for
 `weno5` in 2D at CFL 0.2; 3.7 in a compressible 1D flow over one period;
-about 1.9 for tangent and cotangent forms in the smooth part of a vortex
-(the fiber term is second order).
+above 5 for tangent and cotangent forms in the smooth part of a vortex with `weno7-z` and
+SSPRK(10,4). The gradient of the velocity that turns their values (the fiber term) is fourth
+order when `velocity_order` is 4 or 6, else second order; so it is with a `flux` on a mapped
+mesh and in the adjoint fiber term (`fiber_term: adjoint`).
 
 Statistics, per variable: `mass_<q>` (degree $n$) and, on open grids,
 `mass_rate_<q>`, the rate at which it changes, which is the flow through the
@@ -1052,6 +1064,7 @@ model:
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
       heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      temperature: edges              # or vertices: the fields don't feel a T that varies, with any star
       # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
     type: maxwell
@@ -1105,10 +1118,22 @@ any coefficients and any state (see
   energy.
   - With the diagonal star the fields do not depend on $T$ when the `hat` coefficients are constant. With
     any other star they feel a temperature that varies in space, by $O(h^2)$, so orders above two hold
-    only where $T$ is nearly uniform. `hodge_star: {scheme: diagonal}` in the bracket keeps the
-    independence on orthogonal meshes, at second order.
+    only where $T$ is nearly uniform, unless `temperature: vertices` is set.
   - Polarization relaxation needs the inverse of the star's mass matrix, one more solve per evaluation
     where E is a solve.
+- **Where the temperature sits.** `temperature: edges` (the default) takes one mean temperature per edge and face.
+  `temperature: vertices` splits the star's mass matrix by vertices and gives each part the temperature of its vertex, which cancels
+  exactly: with `hat` coefficients and without the thermoelectric effect the fields don't depend on $T$, with any star. Use it with
+  a star of order 4 or 6.
+  - A step costs about the same with collocation stars on orthogonal meshes and about twice as much on others. With the Galerkin
+    stars it costs 10 to 20 times as much, because they integrate over the cells anew in every application. Second-order stars gain
+    little from it.
+  - Heat conduction stays of second order. By Fourier's law and where $T$ varies tenfold, it is up to 1.8 times less accurate
+    than with `edges`.
+  - It takes every star but `high-order` (use `collocation`), and `discrete-geometric` only where DecLib++ can split it, which
+    fails in 3D. On meshes that are not orthogonal the energy's collocation star enters with `metric_stencil: split`,
+    whatever stencil the energy has: another star of the same order, which DecLib++ can split on every mesh. The Galerkin stars need `mesh.stencil_width` of the order plus one.
+  - Polarization relaxation keeps the temperatures of the edges, so with it the fields still feel $T$ by $O(h^2)$.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
@@ -1276,6 +1301,7 @@ model:
       face_means: reconstruction                # or gibbs-duhem: exact total momentum, see below
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
+      open_condition: central                   # waves at open sides: central (default) | characteristic, see "Boundaries"
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
@@ -1378,8 +1404,9 @@ combine with `mixing_ratios: entropy-conserving` at open faces.
 
 Both options and both orders work with open faces: a uniform flow stays uniform to round-off, and steady flows through `inflow` faces converge at
 second order also on stretched and curved grids. With `inflow` faces take WENO5
-with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Behind `transmissive` faces take order 2: with order 4
-what they reflect can grow. `weno7-z` is not stable where the flow enters through a corner of the box.
+with `velocity_order: 4`: a steady jet then has a third of the error it has with order 2. Take
+[`open_condition: characteristic`](#lp-open-condition) where waves leave, and always behind `transmissive` faces with order 4: with the
+default condition what those reflect can grow.
 
 (moist-shallow-water)=
 ### Moist physics
@@ -2420,6 +2447,40 @@ The viscous regularization carries no diffusive flux through any boundary
 face; the entropy-variable dissipation dissipates at slip walls against the
 mirror state ([below](#entropy-variable-dissipation)).
 
+(lp-open-condition)=
+**Waves that leave: `open_condition`.** With the mean velocity and pressure of the two cells (`central`, the default) an open
+side sends back waves that should leave. An `inflow` side keeps all the energy of a wave in a fluid at rest, and a `transmissive` one
+amplifies the short waves that arrive from the other side.
+
+```yaml
+model:
+  poisson_brackets:
+    - {type: lie-poisson, open_condition: characteristic}
+```
+
+`characteristic` takes from outside only the waves that travel inward. With the undisturbed flow $r$ in the cell inside, the
+deviations $\delta u = (u_c - u_r)\cdot n$ and $\delta p = \sum_a a\,\delta B_a + m\cdot\delta u$, the speed $c$ of the waves (sound, or
+$\sqrt{hs}$ in shallow water) and $Z = \rho c$, the face has
+
+$$
+u_f = \tfrac12(u_c + u_g)\cdot n + \frac{\delta p}{2Z}, \qquad
+p_f = \tfrac12(p_c + p_g) + \tfrac12 Z\,\delta u
+$$
+
+for $|u\cdot n| < c$. A flow that leaves faster than $c$ takes both from inside, one that enters faster takes both from outside. For `inflow` the
+undisturbed flow is the exterior state in the cell itself, so a steady exterior flow passes whatever its gradients and the bottom.
+For `transmissive` it is the flow in the next cell inside. It works in shallow water and for the compressible Euler equations, on every grid,
+with segments and a moving inflow, and with both orders of the velocity; the budgets above close as before.
+
+Of a round hump of 10 m on 1000 m of water, 1.5 crossings after its start, the largest depth left in the box in metres ($64^2$ cells, WENO5):
+
+| Sides | `velocity_order` | `central` | `characteristic` |
+|---|---|---|---|
+| `transmissive` | 2 | 1.49 | 0.14 |
+| `transmissive` | 4 | grows (568) | 0.09 |
+
+The condition is exact for waves normal to the side; oblique ones reflect in part.
+
 Problems that use segments and moving inflow
 (`configs/compressible-euler/`, studies in the verification report):
 `double-mach-reflection.yaml` (segmented bottom face, moving top face),
@@ -2481,7 +2542,7 @@ position along axis $a$ relative to its length:
   and a `sheared` grid with a whole number for `shear`. With other shears the
   periodic copies are shifted along axis 0, and initial conditions must
   have that period.
-- Only `stretched` takes `inflow` faces, with the exterior state one width of the cells beside the face away. The
+- `prescribed-advection` takes `inflow` faces on all four; other models take them on `stretched` only, with the exterior state one width of the cells beside the face away. The
   `viscous-regularization` does not take `sheared`.
 
 `mesh.layout` places the cells along each axis with walls (one name, or one per

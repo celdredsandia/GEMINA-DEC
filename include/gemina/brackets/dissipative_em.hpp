@@ -104,6 +104,19 @@ namespace gemina {
  * wall edges (constrained_star()). `sparse_side: dual` matters only there: edges and faces always use the primal
  * mass matrix.
  *
+ * **Where the temperature sits.** `temperature: edges` (default) is the bracket above, with one temperature per edge
+ * and face. `temperature: vertices` gives every part of the star's mass matrix the temperature of one vertex instead:
+ * M = sum_v M_v with M_v positive semidefinite (DecLib++'s WeightedMass), and
+ *
+ *     (A, G) = sum_k sum_v C_k / T_v  (a_s,v F_k - T_v G_k(a))^T M_v (g_s,v F_k - T_v G_k(g)),
+ *
+ * with F = (dT, E, dE) and G(a) = (d a_s, a_D, d a_D). On the field equations T_v cancels vertex by vertex, so with
+ * `coefficients: hat` the current is J* = C_jj M E for any temperature and any star: the fields keep the order of the
+ * star. Symmetry, degeneracy, positivity and, vertex by vertex, a nonnegative heat F^T M_v F C_k hold to round-off.
+ * The heat goes to the vertices by the shares of WeightedMass. On meshes that are not orthogonal the
+ * energy's collocation star enters with the metric stencil `split`, a sum of squares on every mesh. Polarization relaxation, a solve on the dual faces, has
+ * no such form and keeps the temperatures of the edges. Fourier's weight is kappa / T_v^2.
+ *
  * Needs the `maxwell` Hamiltonian with an `internal_energy` (the entropy
  * density s and its temperature) and the `total-entropy` of s.
  *
@@ -140,7 +153,8 @@ public:
      * them at constant volume. So the energy is conserved to round-off for any dt, and two half steps are one step.
      * With the diagonal star every vertex is heated, so the entropy grows; with the others D E of one edge can be
      * negative, as in the bracket. At a varying T the step differs from the bracket by O(h^2): there the ends of an edge
-     * share its entropy production equally, not its heat, and with a star that is not diagonal the current feels T.
+     * share its entropy production equally, not its heat, and with a star that is not diagonal the current feels T
+     * (not with `temperature: vertices`).
      * @throws Error where a vertex would lose all its heat.
      */
     void advance(State& x, Real dt) const;
@@ -148,9 +162,13 @@ public:
 private:
     struct Ops;
 
+    /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
+    void vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& as, const declib::Expr& aD,
+                      std::vector<declib::Expr>& rs, std::vector<declib::Expr>& rD) const;
+
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool ottinger_ = false, fourier_ = false;
+    bool ottinger_ = false, fourier_ = false, vertices_ = false;
     Real Cqq_ = 0, Cqj_ = 0, Cjj_ = 0, CHH_ = 0, CEE_ = 0;
     std::optional<MaxwellStars> stars_; // the `hodge_star` block, else the energy's stars
     const Hamiltonian* H_ = nullptr;

@@ -22,6 +22,7 @@
 #include "gemina/system/point_nodes.hpp"
 #include "bracket_geometry.hpp"
 #include "gibbs_duhem_face.hpp"
+#include "open_waves.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/models/prescribed_advection.hpp"
 
@@ -193,6 +194,9 @@ struct LiePoissonBracket::OpenFace {
     std::unique_ptr<declib::Form> mask;            // 1 on the faces of this segment, 0 elsewhere (flux space)
     std::unique_ptr<State> ghost;                  // inflow: the exterior state (in the boundary cells)
     std::unique_ptr<Gradient> ghost_dH;            // and its energy gradient
+    std::unique_ptr<State> inside;                 // the same with `open_condition: characteristic`, the exterior state in the domain
+    std::unique_ptr<Gradient> inside_dH;
+    std::unique_ptr<detail::OpenWaves> waves;      // that condition
     // With face velocities of order 4 the part of the boundary term beside the side, for each density and for m.
     std::vector<std::shared_ptr<const declib::StencilOperator>> density_rest;
     std::shared_ptr<const declib::StencilOperator> momentum_rest;
@@ -217,7 +221,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys({"type", "transport", "per_variable", "momentum_advection", "coriolis", "density",
-                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells", "coriolis_force"});
+                       "mixing_ratios", "face_means", "expanding_faces", "point_jacobians", "step_limiter", "wall_cells", "coriolis_force", "open_condition"});
     config_ = block;
     const auto fm = block.get<std::string>("face_means", "reconstruction");
     if (fm == "gibbs-duhem") gibbs_duhem_ = true;
@@ -273,6 +277,14 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (cells != "corrected" && cells != "compatible")
             throw ConfigError(block.child("wall_cells").path(), "must be corrected or compatible");
         wall_cells_ = cells;
+    }
+    if (block.has("open_condition") && !block.child("open_condition").is_null()) {
+        const auto condition = block.get<std::string>("open_condition");
+        if (condition != "central" && condition != "characteristic")
+            throw ConfigError(block.child("open_condition").path(), "must be central or characteristic");
+        if (!ctx_->has_open_boundaries())
+            throw ConfigError(block.child("open_condition").path(), "needs a transmissive or an inflow side in mesh.boundaries");
+        characteristic_ = condition == "characteristic";
     }
 
     const int n = ctx_->dim();
@@ -448,6 +460,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         quantities_.push_back(std::move(q));
     }
     if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
+    if (characteristic_) build_open_waves();
     if (wall_cells_.empty()) {
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
@@ -858,6 +871,7 @@ void LiePoissonBracket::gibbs_duhem_expression(const StateExprs& x, const Gradie
 
 void LiePoissonBracket::bind_energy(const Hamiltonian& H)
 {
+    H_ = &H;
     if (!gibbs_duhem_) return;
     const auto* fluid = dynamic_cast<const FluidHamiltonian*>(&H);
     const bool shallow_water = dynamic_cast<const ThermalShallowWaterHamiltonian*>(&H) != nullptr;
@@ -1330,6 +1344,10 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         if (f.inflow) {
             f.ghost = std::make_unique<State>(vars.make_state());
             f.ghost_dH = std::make_unique<Gradient>(vars.make_gradient());
+            if (characteristic_) {
+                f.inside = std::make_unique<State>(vars.make_state());
+                f.inside_dH = std::make_unique<Gradient>(vars.make_gradient());
+            }
         }
         open_.push_back(std::move(f));
     }
@@ -1389,6 +1407,43 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
     open_graph_ = std::move(g);
 }
 
+std::shared_ptr<const declib::Form> LiePoissonBracket::normals_beside(const OpenFace& face) const
+{
+    const int n = ctx_->dim();
+    declib::Form f = F_->zeros();
+    std::vector<declib::Form> parts;
+    for (int b = 0; b < n; ++b) {
+        VecPointwiseMult(f.global_vec(), face.mask->global_vec(), open_graph_->orient->global_vec());
+        VecPointwiseMult(f.global_vec(), f.global_vec(), open_graph_->nrm[static_cast<std::size_t>(b)]->global_vec());
+        declib::Form cells = dF_->range()->zeros();
+        dF_->apply(f, cells);
+        parts.push_back(std::move(cells));
+    }
+    std::vector<const declib::Form*> in;
+    for (const auto& c : parts) in.push_back(&c);
+    auto unit = std::make_shared<declib::Form>(U_->zeros());
+    declib::StencilOperator::create(std::vector<declib::SpacePtr>(static_cast<std::size_t>(n), dF_->range()), U_, [n](declib::Stencil& s) {
+        for (const unsigned cell : s.range_strata())
+            for (int b = 0; b < n; ++b) s.assign(cell, s.read(b, cell), b);
+    }, "normals beside open sides")->apply(in, *unit);
+    return unit;
+}
+
+void LiePoissonBracket::build_open_waves()
+{
+    std::vector<declib::SpacePtr> densities, derivatives;
+    std::size_t mass = quantities_.size();
+    for (std::size_t i = 0; i < quantities_.size(); ++i) {
+        densities.push_back(vars_->space(quantities_[i].name));
+        derivatives.push_back(vars_->dual_space(quantities_[i].name));
+        if (quantities_[i].name == (vars_->contains("h") ? "h" : "rho")) mass = i;
+    }
+    if (mass == quantities_.size()) throw ConfigError(path_ + ".open_condition", "characteristic needs the density h or rho");
+    for (auto& face : open_)
+        face.waves = std::make_unique<detail::OpenWaves>(M_, densities, derivatives, mass, normals_beside(face), ctx_->cell_volumes(),
+                                                         face.axis, face.side == 0, face.inflow);
+}
+
 void LiePoissonBracket::build_first_faces()
 {
     // Across an open side the difference of w, counted inward, is that of order 4 with one more exterior value 2 w_g - w_0:
@@ -1402,25 +1457,7 @@ void LiePoissonBracket::build_first_faces()
     std::vector<std::shared_ptr<const declib::Form>> normals;
     std::vector<std::pair<int, int>> sides;
     for (const auto& face : open_) {
-        // The outward unit normal in the cells beside the open faces.
-        declib::Expr normal;
-        declib::Form f = F_->zeros();
-        std::vector<declib::Form> parts;
-        for (int b = 0; b < n; ++b) {
-            VecPointwiseMult(f.global_vec(), face.mask->global_vec(), open_graph_->orient->global_vec());
-            VecPointwiseMult(f.global_vec(), f.global_vec(), open_graph_->nrm[static_cast<std::size_t>(b)]->global_vec());
-            declib::Form cells = dF_->range()->zeros();
-            dF_->apply(f, cells);
-            parts.push_back(std::move(cells));
-        }
-        std::vector<const declib::Form*> in;
-        for (const auto& c : parts) in.push_back(&c);
-        auto unit = std::make_shared<declib::Form>(U_->zeros());
-        declib::StencilOperator::create(std::vector<declib::SpacePtr>(static_cast<std::size_t>(n), dF_->range()), U_, [n](declib::Stencil& s) {
-            for (const unsigned cell : s.range_strata())
-                for (int b = 0; b < n; ++b) s.assign(cell, s.read(b, cell), b);
-        }, "normals beside open sides")->apply(in, *unit);
-        normals.push_back(std::move(unit));
+        normals.push_back(normals_beside(face));
         sides.emplace_back(face.axis, face.side);
     }
     const auto map = [&](const declib::SpacePtr& space, bool adjoint) {
@@ -1473,7 +1510,7 @@ void LiePoissonBracket::build_first_faces()
         }, "faces of open sides over the cell")->apply(in, *normal);
         // Calls add(first, jump, k) for the first cell and for the second one: `first` leads to the first cell, jump(i, j, b) is
         // the difference (w_1 - w_0) / 16 or (w_g - w_0) / 16 of component b of argument i with the exterior values in argument j.
-        const auto rows = [axis = face.axis, side = face.side, inflow = face.inflow](declib::Stencil& s, unsigned cell, const auto& add) {
+        const auto rows = [axis = face.axis, side = face.side, inflow = face.inflow || face.waves](declib::Stencil& s, unsigned cell, const auto& add) {
             const auto at = [axis, side](int steps) {
                 std::array<int, 3> o{0, 0, 0};
                 o[static_cast<std::size_t>(axis)] = side == 0 ? steps : -steps;
@@ -1648,18 +1685,36 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
         q.push_back(x.at(qq.index));
         B.push_back(or_zero(frozen.at(qq.index), vars_->dual_space(qq.name)));
     }
-    const std::vector<declib::Expr> fi = faces_of(q, x.at(im_), or_zero(frozen.at(im_), U_), B);
-    // Exterior values: the interior ones on transmissive faces, the inflow state's on inflow faces.
-    std::vector<declib::Expr> fe = fi;
-    for (const auto& face : open_) {
-        if (!face.inflow) continue;
-        std::vector<declib::Expr> gq, gB;
+    const detail::OpenWaves::Flow inside{or_zero(frozen.at(im_), U_), x.at(im_), q, B};
+    const auto flow_of = [&](const State& g, const Gradient& dg, const std::string& name) {
+        detail::OpenWaves::Flow y{declib::Expr::parameter(dg[im_], name + " u"), declib::Expr::parameter(g[im_], name + " m"), {}, {}};
         for (const auto& qq : quantities_) {
-            gq.push_back(declib::Expr::parameter((*face.ghost)[qq.index], "inflow " + qq.name));
-            gB.push_back(declib::Expr::parameter((*face.ghost_dH)[qq.index], "inflow gradient of " + qq.name));
+            y.a.push_back(declib::Expr::parameter(g[qq.index], name + " " + qq.name));
+            y.B.push_back(declib::Expr::parameter(dg[qq.index], name + " gradient of " + qq.name));
         }
-        const auto fg = faces_of(gq, declib::Expr::parameter((*face.ghost)[im_], "inflow m"),
-                                 declib::Expr::parameter((*face.ghost_dH)[im_], "inflow u"), gB);
+        return y;
+    };
+    // The exterior cells of each side: those inside on transmissive faces, the inflow state's on inflow faces.
+    declib::Expr c;
+    if (characteristic_) {
+        c = H_ ? H_->sound_speed(x) : declib::Expr();
+        if (!c) throw ConfigError(path_ + ".open_condition", "characteristic needs a Hamiltonian with pressure waves (shallow water, compressible-euler)");
+    }
+    std::vector<detail::OpenWaves::Flow> beyond;
+    for (const auto& face : open_) {
+        beyond.push_back(face.inflow ? flow_of(*face.ghost, *face.ghost_dH, "inflow") : inside);
+        if (!face.waves) continue;
+        const auto [du, dB] = (*face.waves)(inside, face.inflow ? flow_of(*face.inside, *face.inside_dH, "inflow inside") : inside, c);
+        auto& g = beyond.back();
+        g.u = g.u + du;
+        g.B[face.waves->density()] = g.B[face.waves->density()] + dB;
+    }
+    const std::vector<declib::Expr> fi = faces_of(q, inside.m, inside.u, B);
+    std::vector<declib::Expr> fe = fi;
+    for (std::size_t i = 0; i < open_.size(); ++i) {
+        const auto& face = open_[i];
+        if (!face.inflow && !face.waves) continue;
+        const auto fg = faces_of(beyond[i].a, beyond[i].m, beyond[i].u, beyond[i].B);
         const declib::Expr fm = cst(*face.mask, "inflow faces");
         for (std::size_t k = 0; k < fe.size(); ++k) fe[k] = fe[k] + vw::multiply(fm, fg[k] - fi[k]);
     }
@@ -1704,20 +1759,32 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
         mdot = mdot ? mdot + t : t;
     }
     out[im_] = mdot;
-    for (const auto& face : open_) { // face velocities of order 4: see build_first_faces()
+    for (std::size_t k = 0; k < open_.size(); ++k) { // face velocities of order 4: see build_first_faces()
+        const auto& face = open_[k];
         if (!face.momentum_rest) continue;
-        const declib::Expr u = or_zero(frozen.at(im_), U_), ug = face.inflow ? declib::Expr::parameter((*face.ghost_dH)[im_], "inflow u") : u;
+        const declib::Expr &u = inside.u, &ug = beyond[k].u;
         std::vector<declib::Expr> args{x.at(im_), u, ug};
         for (std::size_t i = 0; i < nq; ++i) {
             const auto index = quantities_[i].index;
             out[index] = out[index] + (*face.density_rest[i])({x.at(index), u, ug});
             args.push_back(x.at(index));
             args.push_back(B[i]);
-            args.push_back(face.inflow ? declib::Expr::parameter((*face.ghost_dH)[index], "inflow gradient of " + quantities_[i].name) : B[i]);
+            args.push_back(beyond[k].B[i]);
         }
         out[im_] = out[im_] + (*face.momentum_rest)(args);
     }
     return out;
+}
+
+void LiePoissonBracket::set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
+                                          const Gradient& d_outer) const
+{
+    set_inflow_state(segment, outer, d_outer);
+    for (const auto& f : open_)
+        if (f.segment == segment && f.inside) {
+            f.inside->fill(0).axpy(1, inner);
+            f.inside_dH->fill(0).axpy(1, d_inner);
+        }
 }
 
 void LiePoissonBracket::set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const

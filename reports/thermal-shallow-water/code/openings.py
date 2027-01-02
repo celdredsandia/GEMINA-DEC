@@ -26,7 +26,7 @@ import grids
 from runs import cf, lp
 from stars import BEST, STARS, starred
 
-GRADIENT = dict(momentum_advection="velocity-gradient")
+GRADIENT, WAVES = dict(momentum_advection="velocity-gradient"), dict(open_condition="characteristic")
 SCHEMES = {
     "CF centred, q weno5": cf("centered", "ratio-of-means", "weno5"), "CF weno5, q weno5": cf(), "CF ratio": cf(*BEST),
     "CF ratio, dual cells": cf(*BEST, mapping="straight-on-primal"),
@@ -34,6 +34,8 @@ SCHEMES = {
     "LP weno5, order 4 velocity": lp("weno5", velocity_order=4), "LP weno5, order 4 velocity, velocity gradient": lp("weno5", GRADIENT, velocity_order=4),
     "LP weno5, order 4 velocity, star": starred(lp("weno5", velocity_order=4), density=STARS["collocation 4"]),
     "LP weno7-z, order 4 velocity": lp("weno7-z", velocity_order=4),
+    "LP weno5, characteristic": lp("weno5", WAVES), "LP weno5, order 4 velocity, characteristic": lp("weno5", WAVES, velocity_order=4),
+    "LP weno7-z, order 4 velocity, characteristic": lp("weno7-z", WAVES, velocity_order=4),
 }
 F, DAY = 1.0313e-4, 86400.0
 CHANNEL = dict(default="slip-wall", **{"x-low": "inflow", "x-high": "inflow"})

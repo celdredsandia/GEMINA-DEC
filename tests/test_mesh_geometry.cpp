@@ -395,6 +395,25 @@ TEST_F(MeshMaps, EulerConservesMassAndEnergyOnEveryMap)
     }
 }
 
+TEST_F(MeshMaps, PreimagesInvertTheMapsAlsoBeyondTheWalls)
+{
+    const std::string periodic = "[true, true]";
+    for (const std::string g : {"{type: stretched, amplitude: 0.1}", "{type: wavy, amplitude: 0.05}",
+                                "{type: wavy, amplitude: 0.1, shape: transverse}", "{type: sheared, shear: 0.5}",
+                                "{type: annulus, radii: [0.5, 1.5], center: [0.3, -0.2], angles: [20, 110]}"}) {
+        const bool annulus = g.find("annulus") != std::string::npos;
+        const auto ctx = context(box(2, annulus ? "false" : periodic, "geometry: " + g));
+        for (Real u : {-0.1, 0.0, 0.33, 0.8, 1.05})
+            for (Real v : {-0.05, 0.4, 1.0, 1.1}) {
+                const std::array<Real, 2> xi{1 + 2 * u, v};
+                const auto x = image<2>(*ctx, xi);
+                std::array<Real, 2> back{};
+                ctx->preimage(x, back);
+                for (int a = 0; a < 2; ++a) EXPECT_NEAR(back[a], xi[a], 1e-12) << g << " " << u << " " << v;
+            }
+    }
+}
+
 TEST_F(MeshMaps, ConfigurationErrors)
 {
     const auto fails = [](int n, const std::string& periodic, const std::string& extra) {
@@ -416,7 +435,6 @@ TEST_F(MeshMaps, ConfigurationErrors)
     fails(3, "true", "geometry: {type: rough, amplitude: 0.2}");
     fails(2, "true", "geometry: {type: rough, amplitude: 0.1, seed: -1}");
     fails(2, "true", "geometry: {type: rough, amplitude: 0.1, bogus: 1}");
-    fails(2, "false", "geometry: {type: wavy, amplitude: 0.05}, boundaries: {default: inflow}");
     fails(2, "false", "layout: bogus");
     fails(2, "false", "layout: [uniform-dual]");
     fails(2, "false", "geometry: {type: perturbed-line, amplitude: 0.1}, layout: uniform-dual");
@@ -428,5 +446,10 @@ TEST_F(MeshMaps, ConfigurationErrors)
                               "timestepping: {method: ssprk3, cfl: 0.3, num_steps: 1}\n";
     EXPECT_THROW(Simulation(PETSC_COMM_WORLD, Config::load_string("mesh: {dim: 2, cells: [16, 16], periodic: false, layout: "
                                                                   "uniform-dual}" + euler)),
+                 ConfigError);
+    // Their exterior states are taken one cell beyond the face, which these grids do not give.
+    EXPECT_THROW(Simulation(PETSC_COMM_WORLD,
+                            Config::load_string("mesh: {dim: 2, cells: [16, 16], periodic: false, geometry: {type: wavy, amplitude: "
+                                                "0.05}, boundaries: {default: inflow}}" + euler)),
                  ConfigError);
 }
