@@ -923,6 +923,29 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicSolvesTheBracket)
         }
 }
 
+TEST_F(DissipativeEMTest, AConductorThatEndsInsideACellKeepsSecondOrder)
+{
+    // A slab in 0.3 < x < 0.7, whose faces are at the same places in their cells on 16, 26 and 86 cells. A conductivity read at the
+    // midpoints leaves errors of 3.1 % and 2.5 % of the energy of E on the first two.
+    const auto energy = [](const std::string& star, int n) {
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string(
+            "mesh: {dim: 3, cells: [" + std::to_string(n) + ", 4, 4], lengths: [1, 0.25, 0.25], periodic: true, stencil_width: 3, grid_mapping: straight-on-primal}\n"
+            "model:\n  poisson_brackets: [{type: born-infeld}]\n"
+            "  metric_brackets: [{type: dissipative-em, conductivity: {shape: layers, axis: 0, interfaces: [0.3, 0.7], values: [0.0, 20.0, 0.0]}}]\n"
+            "  hamiltonian: {type: maxwell, internal_energy: {}" + star + "}\n  entropy: {type: total-entropy}\n"
+            "initial-conditions: {name: plane-wave, params: {wavenumbers: [1, 0, 0], polarization: [0, 1, 0]}}\n"
+            "timestepping: {method: leapfrog-ohmic, cfl: 0.5, final_time: 0.3}\n"));
+        sim.run();
+        return sim.history().back().get("electric_energy");
+    };
+    for (const std::string star : {"", ", hodge_star: {scheme: collocation}"}) {
+        const Real end = energy(star, 86), coarse = std::abs(energy(star, 16) - end), fine = std::abs(energy(star, 26) - end);
+        PetscPrintf(PETSC_COMM_WORLD, "  %.4e %.2e %.2e\n", end, coarse, fine);
+        EXPECT_LT(coarse, 0.03 * end) << star;
+        EXPECT_GT(std::log(coarse / fine) / std::log(26.0 / 16), 1.6) << star;
+    }
+}
+
 TEST_F(DissipativeEMTest, LeapfrogOhmicKeepsTheDiffusionInGoodConductors)
 {
     // The slow mode of a wave in a good conductor, B_t = curl curl B / (sigma mu), against small steps: sigma dt / eps

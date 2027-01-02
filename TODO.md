@@ -116,7 +116,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
 | [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
-| [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
+| [X7](#x7) | Material interfaces at an angle to the grid, and order 4 across an interface | Fix | Later |  |
 
 ### Prescribed advection and Hodge Laplacian
 
@@ -470,12 +470,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   reflect less at any angle. Also: faces that are open in part (a waveguide that ends in a wall), which need the boundary mass
   matrix of a part of a face from DecLib++; `inflow` on `wavy`, `sheared` and `rough` meshes (the normal at a point); waves
   that leave in a conductor.
-- <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
-  <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
-  (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
-  On the vertex planes every star is second order: the edges and faces in the interface take the mean of the two sides.
-  Order 4 across an interface needs one-sided stencils there. Neither the mean nor this holds on an `annulus` yet, where
-  the stars other than the diagonal one sample the profile on one side.
+- <a id="x7"></a>**X7. Material interfaces at an angle to the grid, and order 4 across an interface**
+  <br>An interface normal to a grid axis keeps second order wherever it is (`CellAverage`). One at an angle, or a curved one, is first
+  order: the average over a cell is then a tensor with entries off the diagonal (Farjadpour et al., 2006), which the diagonal star
+  cannot take. Order 4 across an interface needs one-sided stencils there. The `galerkin` stars and every star on a skewed mesh still need
+  interfaces on grid planes, and so does the admittance of an open face that an interface meets.
 
 - <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
   <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization

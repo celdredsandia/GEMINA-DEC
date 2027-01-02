@@ -86,11 +86,16 @@ MaxwellHamiltonian::~MaxwellHamiltonian()
 {
 }
 
-declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, InterfaceMean mean, Real& factor) const
+declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, const declib::HodgeOptions& star) const
 {
-    factor = c.profile ? 1 : c.value;
     if (!c.profile) return nullptr;
-    return sampled_material(*ctx_, std::cref(*c.profile), mean);
+    const bool electric = &c == &eps_;
+    if (!CellAverage::applies(*ctx_, star))
+        return star.is_diagonal() ? material(c)
+                                  : sampled_material(*ctx_, std::cref(*c.profile), electric ? InterfaceMean::Arithmetic : InterfaceMean::Harmonic);
+    const CellAverage cells(*ctx_);
+    return cells.material([cells, f = c.profile.get()](std::span<const Real> x, std::span<Real> v) { cells.layered(std::cref(*f), x, v); },
+                          electric ? declib::FieldKind::OneForm : declib::FieldKind::NMinusOneForm);
 }
 
 std::vector<std::string> MaxwellHamiltonian::required_variables() const
@@ -135,16 +140,15 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
 {
     iD_ = vars.index("D");
     iB_ = vars.index("B");
-    auto eps = material(eps_);
-    auto mu = material(mu_);
-    if (stars_.electric.is_diagonal()) starE_ = declib::HodgeStar::create(vars.space("D"), declib::HodgeScheme::Diagonal, eps->reciprocal());
+    const declib::MaterialPtr eps = weight(eps_, stars_.electric), mu = weight(mu_, stars_.magnetic);
+    if (stars_.electric.is_diagonal())
+        starE_ = declib::HodgeStar::create(vars.space("D"), declib::HodgeScheme::Diagonal, (eps ? eps : material(eps_))->reciprocal());
     if (stars_.magnetic.is_diagonal()) {
-        starH_ = declib::HodgeStar::create(vars.space("B"), declib::HodgeScheme::Diagonal, mu->reciprocal());
+        starH_ = declib::HodgeStar::create(vars.space("B"), declib::HodgeScheme::Diagonal, (mu ? mu : material(mu_))->reciprocal());
     } else {
-        Real factor = 1;
-        const auto w = weight(mu_, InterfaceMean::Harmonic, factor);
+        const Real factor = mu ? 1 : mu_.value;
         try {
-            starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), stars_.magnetic, w ? w->reciprocal() : nullptr));
+            starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), stars_.magnetic, mu ? mu->reciprocal() : nullptr));
         } catch (const declib::Error& e) {
             throw ConfigError(path_ + ".hodge_star", e.what());
         }
@@ -176,13 +180,12 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         wall_mask_D_ = declib::diagonal(std::move(mD));
     }
     if (!stars_.electric.is_diagonal()) {
-        Real factor = 1;
-        const auto w = weight(eps_, InterfaceMean::Arithmetic, factor);
+        const Real factor = eps ? 1 : eps_.value;
         const auto& sE = vars.dual_space("D");
         try {
-            starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, stars_.electric, w, walls);
+            starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, stars_.electric, eps, walls);
             star_J_ = declib::HodgeStar::create(sE, stars_.electric);
-            star_D_ = w ? declib::OpPtr(declib::HodgeStar::create(sE, stars_.electric, w)) : factor * star_J_;
+            star_D_ = eps ? declib::OpPtr(declib::HodgeStar::create(sE, stars_.electric, eps)) : factor * star_J_;
         } catch (const declib::Error& e) {
             throw ConfigError(path_ + ".hodge_star", e.what());
         }
@@ -462,7 +465,7 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
         // spoil the convergence near material interfaces (an O(1) error in one row of cells).
         const auto& star = electric_field ? starE_ : starH_;
         declib::Form w = star->range()->from_vector_field(f, declib::FieldKind::OneForm, {ic.quadrature_order()});
-        auto forward = declib::HodgeStar::create(star->range(), declib::HodgeScheme::Diagonal, material(c));
+        auto forward = declib::HodgeStar::create(star->range(), declib::HodgeScheme::Diagonal, weight(c, declib::HodgeOptions(declib::HodgeScheme::Diagonal)));
         forward->apply(w, out);
         return true;
     }

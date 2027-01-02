@@ -90,11 +90,10 @@ sections:
           are relative L2 errors of the final state.
 
           In a medium with a profile the initial D is the Hodge star ⋆_ε of the edge integrals of E (the
-          dual-face flux of εE samples ε at the jump and converges at order 1/2 there). The diagonal stars
-          take ε at the edge midpoints and μ at the face centres. Every interface lies on a vertex plane
-          and the scheme stays second order across the jump; with the matched slab's interfaces off the
-          vertex planes (0.4 < x < 0.6) the error is first order with an erratic constant (8.7e-2,
-          1.3e-2, 2.2e-2 at 256, 512, 1024 cells).
+          dual-face flux of εE samples ε at the jump and converges at order 1/2 there). Where
+          ε or μ jumps, the star averages it over the box of an edge and its dual face, so the scheme stays
+          second order wherever the interfaces are: with the matched slab at 0.4 < x < 0.6, off the vertex
+          planes, the errors are 6.5e-2, 1.6e-2, 3.9e-3 at 256, 512, 1024 cells.
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [256, 4, 4]}, {mesh.cells: [512, 4, 4]}, {mesh.cells: [1024, 4, 4]}, {mesh.cells: [2048, 4, 4]}]

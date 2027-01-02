@@ -906,8 +906,13 @@ What changes with another star than the diagonal one:
 - **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
-- **Jumps of the material** belong on grid planes. The edges and faces that lie in the interface then take the mean of the two sides
-  (of `epsilon` for $\mathsf E$, of `1/mu` for $B$), except on an `annulus`. That gives about second order, also with the high-order stars.
+- **Jumps of the material** can lie anywhere with the `diagonal`, `metric-averaged` and `collocation` stars on boxes, `stretched`
+  meshes and the `annulus`. An edge and its dual face span a box one cell wide; where a coefficient jumps in it, the star takes the average of
+  layers there, harmonic along the edge of the arithmetic means across it, with the exact fraction of each side (for `mu` a face and its
+  dual edge). An interface normal to a grid axis then keeps second order, also with the high-order stars; one at an angle
+  to the axes is first order. (Where a field has a kink inside a cell, its mean over the cell is $O(h)$ from its value in the middle, which
+  shows as order 1.5 in `error_B`; the fields on either side are of second order.) Where the coefficient is smooth it is read at the point. The `galerkin` stars integrate it over each cell: put
+  the interfaces on grid planes for them, and on `wavy` and other skewed meshes for all stars.
 - `mesh.grid_mapping` must be `straight-on-primal`.
 - The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
   solve. The staggered and energy-conserving methods take every star.
@@ -1019,7 +1024,9 @@ without error columns.
   $X'' + (\varepsilon\omega^2 - k_y^2)X = 0$ in each layer, $X$ and $X'$
   continuous. `root` (1) picks the frequency in increasing order (root 1 is
   the fundamental, evanescent in the low-$\varepsilon$ layer when the contrast
-  is large), `mode_y` (1), `amplitude`.
+  is large), `mode_y` (1), `amplitude`. With `polarization: te` and a periodic $z$ axis the magnetic field is along $z$,
+  $\mathsf H_z = Y(x)\cos(k_y y)\cos\omega t$, and $E$ crosses the interface, where $Y'/\varepsilon$ is continuous. If the
+  interface is off the grid planes, look at `error_B`: the exact $E$ of the edges across it is not integrated exactly.
 - `annulus-mode` (`geometry: annulus`): a standing wave between two conducting cylinders,
   built from $u = R(r)\,g(\nu(\theta - \theta_0))$ with $R$ a combination of the Bessel functions
   $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
@@ -1175,7 +1182,8 @@ any coefficients and any state (see
   $C_{qj}^2 \le C_{qq}C_{jj}$.
 - **Conductivity that varies in space.** `conductivity` takes a number or a profile block (the shapes of `epsilon`), which may be zero in
   places, such as `{shape: layers, axis: 0, interfaces: [0.25, 0.75], values: [0, 600, 0]}` for a slab in vacuum. The profile is a weight inside the star, so
-  the current keeps the order of the star where it is smooth. Edges in an interface take the mean of the two sides. With `ottinger` the profile is $C_{jj}$. It
+  the current keeps the order of the star where it is smooth. The conductor can end inside a cell, as for
+  `epsilon`: an edge takes the mean of the profile over its dual face. With `ottinger` the profile is $C_{jj}$. It
   does not combine with `thermoelectric`. On non-orthogonal meshes a jump needs `galerkin` or collocation with
   `metric_stencil: split`; the averaged stencils refuse it, because they are no sums of squares there.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is

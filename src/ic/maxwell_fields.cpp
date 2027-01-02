@@ -961,9 +961,12 @@ bool LayeredPulse::vector_field(const std::string& name, Real t, VectorFunction&
 LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config& params)
 {
     on_box_ = ctx->keeps_box();
-    params.expect_keys({"epsilon", "root", "mode_y", "amplitude"});
+    params.expect_keys({"epsilon", "root", "mode_y", "amplitude", "polarization"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "layered-cavity needs dim 3");
-    need_walls(*ctx, params, "layered-cavity");
+    te_ = params.get<std::string>("polarization", "tm") == "te";
+    if (!te_) need_walls(*ctx, params, "layered-cavity");
+    else if (ctx->periodic()[0] || ctx->periodic()[1] || !ctx->periodic()[2])
+        throw ConfigError(params.path(), "layered-cavity with polarization te needs walls along x and y and a periodic z axis (B is along z)");
     if (!params.has("epsilon")) throw ConfigError(params.path() + ".epsilon", "is required (a step profile)");
     const Layers l = read_layers(params.child("epsilon"), *ctx, 0);
     for (int a = 0; a < 3; ++a) origin_[a] = ctx->origin()[a];
@@ -987,6 +990,8 @@ LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config
     const int root = params.get<int>("root", 1);
     if (root < 1) throw ConfigError(params.path() + ".root", "must be 1 or more");
     amp_ = params.get<Real>("amplitude", 1.0);
+    const auto polarization = params.get<std::string>("polarization", "tm");
+    if (polarization != "tm" && polarization != "te") throw ConfigError(params.path() + ".polarization", "must be tm (E along z) or te (H along z)");
     // X'' + q2 X = 0 in each layer with q2 = eps w^2 - ky^2, which is negative (evanescent) below the
     // layer's cutoff. sn(q2, x) = sin(qx)/q (or sinh), cs(q2, x) = cos(qx) (or cosh): smooth through q2 = 0.
     // X = sn_l(x) for x < d and C sn_r(L - x) beyond; X and X' continuous give
@@ -995,6 +1000,7 @@ LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config
     er_ = er;
     auto F = [&](Real w) {
         const Real ql = el * w * w - ky_ * ky_, qr = er * w * w - ky_ * ky_;
+        if (te_) return ql / el * sn(ql, d_) * cs(qr, lx_ - d_) + qr / er * sn(qr, lx_ - d_) * cs(ql, d_);
         return sn(ql, d_) * cs(qr, lx_ - d_) + cs(ql, d_) * sn(qr, lx_ - d_);
     };
     // Below the smaller cutoff both layers are evanescent and F > 0: scan up from there, then bisect.
@@ -1025,6 +1031,8 @@ LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config
     const Real sr = sn(qr, lx_ - d_), cr = cs(qr, lx_ - d_);
     // X continuous: sn_l(d) = C sn_r(L - d); X' continuous: cs_l(d) = -C cs_r(L - d).
     c_ = std::abs(sr) * std::sqrt(std::abs(qr) + 1) > std::abs(cr) ? sn(ql, d_) / sr : -cs(ql, d_) / cr;
+    // Y continuous: cs_l(d) = C cs_r(L - d); Y' / eps continuous: -ql sn_l(d) / el = C qr sn_r(L - d) / er.
+    if (te_) c_ = std::abs(cr) > std::abs(sr) * std::sqrt(std::abs(qr)) ? cs(ql, d_) / cr : -(ql / el * sn(ql, d_)) / (qr / er * sr);
     alpha_ = ql;
     beta_ = qr;
 }
@@ -1045,6 +1053,10 @@ Real LayeredCavity::cs(Real q2, Real x)
 std::array<Real, 2> LayeredCavity::profile(Real x) const
 {
     // alpha_, beta_ hold q2 of the two layers; X' = cs since d sn / dx = cs and d cs / dx = -q2 sn.
+    if (te_) {
+        if (x <= d_) return {cs(alpha_, x), -alpha_ * sn(alpha_, x)};
+        return {c_ * cs(beta_, lx_ - x), c_ * beta_ * sn(beta_, lx_ - x)};
+    }
     if (x <= d_) return {sn(alpha_, x), cs(alpha_, x)};
     return {c_ * sn(beta_, lx_ - x), -c_ * cs(beta_, lx_ - x)};
 }
@@ -1053,10 +1065,18 @@ bool LayeredCavity::vector_field(const std::string& name, Real t, VectorFunction
 {
     if (name != "E" && name != "H") return false;
     const bool electric = name == "E";
-    const Real time = electric ? amp_ * std::cos(omega_ * t) : -amp_ * std::sin(omega_ * t) / omega_;
+    const Real cosine = amp_ * std::cos(omega_ * t), sine = amp_ * std::sin(omega_ * t) / omega_;
+    const Real time = te_ ? (electric ? sine : cosine) : electric ? cosine : -sine;
     f = [this, time, electric](std::span<const Real> x, std::span<Scalar> v) {
         const auto X = profile(x[0] - origin_[0]);
         const Real y = x[1] - origin_[1];
+        if (te_) {
+            const Real eps = x[0] - origin_[0] <= d_ ? el_ : er_;
+            v[0] = electric ? -time / eps * ky_ * X[0] * std::sin(ky_ * y) : 0;
+            v[1] = electric ? -time / eps * X[1] * std::cos(ky_ * y) : 0;
+            v[2] = electric ? 0 : time * X[0] * std::cos(ky_ * y);
+            return;
+        }
         if (electric) {
             v[0] = v[1] = 0;
             v[2] = time * X[0] * std::sin(ky_ * y);
