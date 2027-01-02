@@ -954,6 +954,18 @@ bool DecContext::on_face(int axis, int side, std::span<const Real> x) const
            1e-6 * std::abs(g.angles[1] - g.angles[0]) / static_cast<Real>(cells_[1]);
 }
 
+Real DecContext::distance_to_face(int axis, int side, std::span<const Real> x) const
+{
+    if (geometry_.type != MeshGeometry::Type::Annulus || axis > 1) return std::abs(x[axis] - origin_[axis] - side * lengths_[axis]);
+    const auto& g = geometry_;
+    const Real dx = x[0] - g.center[0], dy = x[1] - g.center[1], r = std::hypot(dx, dy);
+    if (axis == 0) return std::abs(r - g.radii[side]);
+    const Real c = std::cos(g.angles[side]), s = std::sin(g.angles[side]), into = side == 0 ? 1 : -1;
+    Real angle = into * std::atan2(c * dy - s * dx, c * dx + s * dy);
+    if (angle < -1e-9) angle += 2 * std::numbers::pi; // a sector of more than half a circle
+    return r * std::abs(angle);
+}
+
 declib::Orientation parse_orientation(const Config& value)
 {
     const auto s = value.as<std::string>();

@@ -15,6 +15,7 @@
 #include "gemina/brackets/viscous_regularization.hpp"
 #include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/forcings/rain_formation.hpp"
+#include "gemina/forcings/sponge.hpp"
 #include "gemina/functionals/shallow_water.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
@@ -229,6 +230,12 @@ void register_builtin_components()
             return std::make_unique<RainFormation>(std::move(ctx), b);
         },
         "cloud above a threshold turns into rain at a fixed rate (conserves water, energy and entropy)");
+    ForcingRegistry::instance().add(
+        "sponge",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<Sponge>(std::move(ctx), b);
+        },
+        "relaxation towards an exterior state in strips along open sides");
     InitialConditionRegistry::instance().add(
         "double-vortex",
         [](std::shared_ptr<const DecContext> ctx, const Config& params) {

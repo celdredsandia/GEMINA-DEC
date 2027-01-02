@@ -28,6 +28,7 @@ add_executable(gemina-tests
   test_scales_maxwell.cpp
   test_curl_form.cpp
   test_curl_form_open.cpp
+  test_sponge.cpp
   test_curl_form_energy.cpp
   test_curl_form_options.cpp
   test_curl_form_mapped.cpp

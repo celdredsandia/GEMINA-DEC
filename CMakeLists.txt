@@ -133,6 +133,7 @@ add_library(gemina
   src/forcings/current.cpp
   src/forcings/current_source.cpp
   src/forcings/rain_formation.cpp
+  src/forcings/sponge.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp
   src/ic/maxwell_fields.cpp

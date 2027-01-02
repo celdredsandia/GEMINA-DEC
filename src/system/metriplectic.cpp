@@ -855,7 +855,17 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
     inflow_time_ = 0;
     stages_.clear(); // the bounds of a step_limiter may be those of the initial state
     for (const auto& b : poisson_) b->initialized(x);
-    for (const auto& f : forcings_) f->initialized(x);
+    for (const auto& f : forcings_) {
+        if (const Config state = f->reference_state(); state.is_null()) {
+            f->set_reference(x);
+        } else {
+            State reference = vars_.make_state();
+            const auto source = make_initial_condition(state.get<std::string>("name"), state.child("name").path(), ctx_, state.child_or_empty("params"));
+            discretize_state(*source, reference);
+            f->set_reference(reference);
+        }
+        f->initialized(x);
+    }
     H0_ = energy(x);
     have_H0_ = true;
 }
