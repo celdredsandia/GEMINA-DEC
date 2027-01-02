@@ -874,6 +874,70 @@ maxwell/heat-conduction-box.yaml/model/D:
 maxwell/heat-conduction-box.yaml/model/s:
   - 0.037146250457954166
   - 0.02035660805813546
+maxwell/open-dipole.yaml/current/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/current/D:
+  - 1.2241709836418647e-05
+  - -3.9018037914333162e-06
+maxwell/open-dipole.yaml/current/Q_J:
+  - 1.2241709836418647e-05
+  - 9.7663105264306715e-05
+maxwell/open-dipole.yaml/current/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy:
+  - 0
+maxwell/open-dipole.yaml/energy gradient/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/D:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/Q_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model+current/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model+current/D:
+  - 1.2241709836418647e-05
+  - -3.9018037914333162e-06
+maxwell/open-dipole.yaml/model+current/Q_J:
+  - 1.2241709836418647e-05
+  - 9.7663105264306715e-05
+maxwell/open-dipole.yaml/model+current/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/D:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/Q_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/W_J:
+  - 0
+  - 0
+maxwell/open-oblique-wave.yaml/energy:
+  - 0.064030892916717236
+maxwell/open-oblique-wave.yaml/energy gradient/B:
+  - 1.4297732400846932
+  - 16.255869386389843
+maxwell/open-oblique-wave.yaml/energy gradient/D:
+  - 1.4467126987310206
+  - -3.950525055768388
+maxwell/open-oblique-wave.yaml/model/B:
+  - 0.39514605189797641
+  - -0.71871410054293117
+maxwell/open-oblique-wave.yaml/model/D:
+  - 0.45018087600164619
+  - 6.7132244964156973
 maxwell/overdamped-plane-wave.yaml/energy:
   - 1.0236631016223638
 maxwell/overdamped-plane-wave.yaml/energy gradient/B:
