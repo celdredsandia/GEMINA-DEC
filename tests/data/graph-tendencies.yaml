@@ -858,7 +858,7 @@ maxwell/driven-damped-cavity.yaml/model/s:
   - 0
   - 0
 maxwell/heat-conduction-box.yaml/energy:
-  - 1.0439528645538092
+  - 1.0444498467333252
 maxwell/heat-conduction-box.yaml/energy gradient/B:
   - 0
   - 0
@@ -866,10 +866,10 @@ maxwell/heat-conduction-box.yaml/energy gradient/D:
   - 0
   - 0
 maxwell/heat-conduction-box.yaml/energy gradient/s:
-  - 27.953252211724401
-  - -2.2667028796001447
+  - 27.976300397115242
+  - -2.3917522236188464
 maxwell/heat-conduction-box.yaml/entropy:
-  - 0.038576274067138955
+  - 0.038534086116875171
 maxwell/heat-conduction-box.yaml/entropy gradient/B:
   - 0
   - 0
@@ -886,8 +886,8 @@ maxwell/heat-conduction-box.yaml/model/D:
   - 0
   - 0
 maxwell/heat-conduction-box.yaml/model/s:
-  - 0.037146250457954166
-  - 0.02035660805813546
+  - 0.041129153182092953
+  - 0.020394319322587205
 maxwell/open-dipole.yaml/current/B:
   - 0
   - 0
