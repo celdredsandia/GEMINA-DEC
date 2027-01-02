@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "gemina/discrete/conduction_factors.hpp"
+#include "gemina/functionals/hall_current.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/functionals/transport_coefficient.hpp"
 #include "gemina/system/bracket.hpp"
@@ -102,6 +103,12 @@ class AbsorbingBoundary;
  * **Coefficients.** Each of the four, without `thermoelectric`, is a number, a profile or a tensor (TransportCoefficient); the
  * last two are weights inside the stars.
  *
+ * **Hall current.** `hall_conductivity` adds J = h x E to the current, h along a strong magnetic field (HallConductivity). In
+ * Öttinger's theory it is the antisymmetric part of the coefficient between the forces of the edges (Onsager-Casimir), which
+ * makes no entropy and no heat. Where every vertex has its own temperature this part of the bracket with the total entropy is
+ * -a_D^T K E, whatever T, with K the skew matrix of h x; that is how it enters, for both values of `temperature`, with zero on the
+ * edges of the walls. It needs `coefficients: hat`.
+ *
  * **Heat law.** With a constant C_qq the heat flux is -C_qq T dT. `heat_law: fourier` (default: `coefficients`)
  * reads `heat_conduction` as the conductivity kappa of Fourier's law, heat flux -kappa dT, instead: the weight on an
  * edge with the end temperatures T_1 and T_2 is |star| kappa / (T_1 T_2) in place of |star| C_qq / Tbar. With the
@@ -172,7 +179,7 @@ public:
      * @brief Solve the losses of D together with a constant source over @p dt, D' = a - J + d H*, while the lost field energy
      *        heats the medium and the heat is conducted. For the integrators `exact-ohmic` (a = 0) and `leapfrog-ohmic`.
      *
-     * The step of D is an ElectricStep with Ohmic conduction and magnetization relaxation. Without the latter, and with the
+     * The step of D is an ElectricStep with Ohmic conduction, magnetization relaxation and the Hall current. Without the last two, and with the
      * diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and the step is
      * exact or a midpoint rule (conduction_factors()). Else the midpoint rule is a solve for the mean E of the ends, and there is
      * no exact step.
@@ -236,6 +243,7 @@ private:
     ScalarNodes stats_; // the entropy production as a scalar graph
     // The coefficients. One that is no number is a weight inside the stars, and C.._ is 1.
     TransportCoefficient heat_, sigma_, magnetization_, polarization_;
+    HallConductivity hall_;
     std::vector<declib::BoundaryRegion> walls_;
     std::size_t variables_ = 0;            // the number of variables
     std::vector<declib::SpacePtr> spaces_;   // their spaces

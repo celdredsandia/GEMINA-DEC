@@ -1,5 +1,6 @@
 #include "gemina/functionals/implicit_field.hpp"
 
+#include <petscksp.h>
 #include <petscvec.h>
 
 #include "gemina/core/errors.hpp"
@@ -35,14 +36,17 @@ ImplicitField::ImplicitField(const MaxwellHamiltonian& H, const MaxwellHamiltoni
         const declib::OpPtr walls = declib::identity(edges) - keep;
         return keep * A * keep + walls * mass.low * walls;
     };
-    const declib::OpPtr near = auxiliary_space_inverse(apart(mass.low + rest.low), prefix + "space_", mass.low);
+    const declib::OpPtr near = auxiliary_space_inverse(apart(rest.low ? mass.low + rest.low : mass.low), prefix + "space_", mass.low);
+    const declib::OpPtr more = rest.skew ? rest.op ? rest.op + rest.skew : rest.skew : rest.op;
+    if (rest.skew)
+        transposed_ = [&H, mass, rest, prefix] { return std::make_unique<ImplicitField>(H, mass, Part{rest.op, rest.low, -1.0 * rest.skew}, prefix); };
     declib::LinearProblemPtr problem;
     if (mass.mass) {
-        problem = declib::LinearProblem::create(apart(mass.mass + rest.op), edges->zeros());
+        problem = declib::LinearProblem::create(apart(mass.mass + more), edges->zeros());
         problem->set_approximate_inverse(near);
     } else {
         inverse_ = keep ? keep * mass.inverse * H.flux_mask() : mass.inverse;
-        const declib::OpPtr Q = to_flux * (keep ? keep * rest.op : rest.op);
+        const declib::OpPtr Q = to_flux * (keep ? keep * more : more);
         problem = declib::LinearProblem::create(declib::identity(flux) + Q * inverse_, flux->zeros());
         problem->set_approximate_inverse(to_flux * apart(mass.low) * near * to_edges);
     }
@@ -58,10 +62,12 @@ ImplicitField::ImplicitField(const MaxwellHamiltonian& H, const MaxwellHamiltoni
                                                                .essential_conditions = false,
                                                                .mat_type = {},
                                                                .pc_type = {},
-                                                               .ksp_type = mass.mass ? KSPCG : KSPGMRES,
+                                                               .ksp_type = mass.mass && !rest.skew ? KSPCG : KSPGMRES,
                                                                .field_splits = {},
                                                            });
     krylov_->set_problem(problem);
+    // The skew part takes some tens of iterations, which must not start anew.
+    if (rest.skew) PetscCallAbort(comm, KSPGMRESSetRestart(krylov_->ksp(), 200));
 }
 
 declib::SolveResult ImplicitField::solve(const declib::Form& r, declib::Form& E) const
@@ -84,9 +90,10 @@ void ImplicitField::apply(const declib::Form& r, declib::Form& E) const
 
 void ImplicitField::apply_transpose(const declib::Form& y, declib::Form& x) const
 {
-    // The operator is A^-1 T with T the map to the edges, orthogonal, and A symmetric.
+    // The operator is A^-1 T with T the map to the edges, orthogonal, and A symmetric but for the skew part.
+    if (transposed_ && !mirror_) mirror_ = transposed_();
     declib::Form E = maps_.edges->zeros();
-    apply((*maps_.to_flux)(y), E);
+    (mirror_ ? *mirror_ : *this).apply((*maps_.to_flux)(y), E);
     maps_.to_edges->apply_transpose(E, x);
 }
 

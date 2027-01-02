@@ -12,6 +12,7 @@
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/hodge_options.hpp"
+#include "gemina/functionals/implicit_field.hpp"
 #include "gemina/ic/maxwell_fields.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -82,6 +83,8 @@ State random_state(const MetriplecticSystem& sys, unsigned seed)
     x[is].scale(1.0 / 512);
     return x;
 }
+
+Real relative_difference(const State& x, const State& y, std::size_t i);
 
 class DissipativeEMTest : public ::testing::Test {
 protected:
@@ -940,6 +943,115 @@ TEST_F(DissipativeEMTest, ATensorTurnsTheCurrent)
     }
 }
 
+namespace {
+
+/// The fluxes of a vector field through the faces of the space of @p like.
+template <class F>
+declib::Form flux_of(const declib::Form& like, F f)
+{
+    return like.space().from_vector_field([f](std::span<const Real> x, std::span<Scalar> v) { f(x, v); }, declib::FieldKind::NMinusOneForm);
+}
+
+} // namespace
+
+TEST_F(DissipativeEMTest, AHallCurrentDoesNoWorkAndMakesNoEntropy)
+{
+    // The matrix is skew for every star and mesh, so the energy and the entropy keep their rates whatever the state.
+    for (const auto& [star, grid, walls] :
+         {std::tuple{"{scheme: diagonal}", "box", true}, std::tuple{kCollocation, "box", false}, std::tuple{kCollocation, "wavy", true},
+          std::tuple{kAveraged, "wavy", false}, std::tuple{kWhitney, "rough", true}, std::tuple{"{scheme: high-order, order: 4}", "box", false}}) {
+        const std::string what = std::string(star) + " " + grid + (walls ? " walls" : "");
+        Config c = star_config(star, grid, walls, 10);
+        if (std::string(grid) == "rough") c.set("mesh.geometry", "{type: rough, amplitude: 0.1}");
+        c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1.0}");
+        const auto current = [&](const std::string& losses) {
+            c.set("model.metric_brackets", "[{type: dissipative-em, " + losses + "}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const State x = random_state(sys, 7);
+            State xdot = x.copy();
+            Gradient dH = sys.variables().make_gradient(), dS = dH.copy();
+            sys.energy_gradient(x, dH);
+            sys.entropy_gradient(x, dS);
+            sys.rhs(0, x, xdot);
+            return std::tuple{xdot.copy(), metric_bilinear(sys, x, dH, dS), metric_bilinear(sys, x, dS, dS)};
+        };
+        const auto [with, work, growth] = current("conductivity: 1.0, hall_conductivity: {value: -3.0, direction: [1, 2, 2], profile: {shape: sine, wavenumbers: [0, 1, 0]}}");
+        const auto [without, none, same] = current("conductivity: 1.0");
+        EXPECT_LT(std::abs(work), 1e-10 * std::abs(growth)) << what;
+        EXPECT_NEAR(growth / same, 1, 1e-12) << what;
+        EXPECT_GT(relative_difference(with, without, 0), 1e-2) << what;
+        EXPECT_LT(relative_difference(with, without, 2), 1e-13) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, AHallCurrentIsNormalToTheFieldAndTheAxis)
+{
+    // A uniform field D: D_t = -h x D, exactly on a box and to second order on a curved mesh.
+    for (const auto& [star, grid] : {std::pair{"{scheme: diagonal}", "box"}, std::pair{kCollocation, "box"}, std::pair{kWhitney, "wavy"}, std::pair{kAveraged, "wavy"}}) {
+        Real error[2];
+        for (int r = 0; r < 2; ++r) {
+            Config c = star_config(star, grid, false, 8 << r);
+            c.set("model.metric_brackets", "[{type: dissipative-em, hall_conductivity: {value: 3.0, direction: [1, 2, 2]}}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            State x = sys.variables().make_state(), xdot = x.copy();
+            x[0].fill(0).axpy(1, flux_of(x[0], [](auto, auto v) { v[0] = 1, v[1] = 0, v[2] = 2; }));
+            sys.rhs(0, x, xdot);
+            declib::Form exact = flux_of(x[0], [](auto, auto v) { v[0] = -4, v[1] = 0, v[2] = 2; }); // -(1, 2, 2) x (1, 0, 2)
+            const Real size = exact.norm2();
+            exact.axpy(-1, xdot[0]);
+            error[r] = exact.norm2() / size;
+        }
+        if (std::string(grid) == "box") EXPECT_LT(error[1], 1e-9) << star;
+        else EXPECT_GT(std::log2(error[0] / error[1]), 1.8) << star << error[0] << " " << error[1];
+    }
+}
+
+TEST_F(DissipativeEMTest, TheExtraordinaryWaveConvergesAtTheOrderOfTheStar)
+{
+    // A wave along x that is polarized across the axis z of h: E_x' = s E_y, E_y' = -s E_x - dB_z/dx, B_z' = -dE_y/dx. From
+    // E_y = B_z = cos qx it has the frequency w^2 = q^2 + s^2.
+    const Real q = 2 * M_PI, s = 5, w = std::hypot(q, s), t = 0.25;
+    using C = std::complex<Real>;
+    const C i(0, 1), rate = -i * q, sum = std::sin(w * t) / w + rate * (1 - std::cos(w * t)) / (w * w);
+    const C ey = std::cos(w * t) + rate * std::sin(w * t) / w, ex = s * sum, bz = 1.0 - i * q * sum;
+    for (const auto& [star, grid, order] : {std::tuple{"{scheme: diagonal}", "box", 2}, std::tuple{"{scheme: metric-averaged, sparse_side: primal}", "box", 2}, std::tuple{kWhitney, "wavy", 2},
+                                            std::tuple{kCollocation, "box", 4}, std::tuple{kCollocation, "wavy", 4}}) {
+        Real error[2];
+        for (int r = 0; r < 2; ++r) {
+            const int n = 8 << r;
+            Config c = star_config(star, grid, false, n);
+            c.set("model.metric_brackets", "[{type: dissipative-em, hall_conductivity: {value: 5.0, direction: [0, 0, 1]}}]");
+            const int steps = (order == 4 ? 15 : 10) << r;
+            c.set("timestepping", "{method: rk4, dt: " + std::to_string(t / steps) + ", num_steps: " + std::to_string(steps) + "}");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            State& x = sim.state();
+            // D is the star of the edge integrals of E, and E is compared there.
+            const auto& H = dynamic_cast<const MaxwellHamiltonian&>(metriplectic(sim).hamiltonian());
+            const auto edges = H.electric_star()->range();
+            const auto E = [&](C a, C b) {
+                return edges->from_vector_field([=](std::span<const Real> p, std::span<Scalar> v) {
+                    const C e = std::exp(i * q * p[0]);
+                    v[0] = (a * e).real(), v[1] = (b * e).real(), v[2] = 0;
+                }, declib::FieldKind::OneForm);
+            };
+            x[0].fill(0).axpy(1, (*ImplicitField::Maps(H).to_flux)((*H.edge_mass().mass)(E(0, 1))));
+            x[1].fill(0).axpy(1, flux_of(x[1], [q](auto p, auto v) { v[0] = v[1] = 0, v[2] = std::cos(q * p[0]); }));
+            sim.run();
+            Gradient dH = metriplectic(sim).variables().make_gradient();
+            metriplectic(sim).energy_gradient(x, dH);
+            declib::Form e = E(ex, ey), B = flux_of(x[1], [&](auto p, auto v) { v[0] = v[1] = 0, v[2] = (bz * std::exp(i * q * p[0])).real(); });
+            const Real se = e.norm2(), sb = B.norm2();
+            e.axpy(-1, dH[0]);
+            B.axpy(-1, x[1]);
+            error[r] = std::hypot(e.norm2() / se, B.norm2() / sb);
+        }
+        PetscPrintf(PETSC_COMM_WORLD, "  %-50s %-5s order %.2f  %.2e\n", star, grid, std::log2(error[0] / error[1]), error[1]);
+        EXPECT_GT(std::log2(error[0] / error[1]), order - 0.4) << star << grid << error[0] << " " << error[1];
+    }
+}
+
 TEST_F(DissipativeEMTest, ConductivityProfileIsAWeightInsideTheStar)
 {
     // With E of a uniform medium the current M_sigma E is the D of a medium with sigma in the place of epsilon.
@@ -1085,6 +1197,7 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicTakesTheOtherLosses)
     const std::string varying = std::string("magnetization_relaxation: ") + kSmooth + ", conductivity: {tensor: [30.0, 0.0, 1.0], profile: " + kSmooth +
                                 "}, heat_conduction: " + kSlab;
     const std::string turned = "conductivity: {parallel: 40.0, perpendicular: 1.0, direction: [1, 1, 1]}, heat_conduction: {parallel: 5.0, perpendicular: 0.1, direction: [0, 1, 1]}";
+    const std::string hall = "conductivity: 1.0, magnetization_relaxation: 0.01, hall_conductivity: {value: 40.0, direction: [1, 1, 1]}";
     const std::string relaxation = std::string("polarization_relaxation: ") + kSmooth;
     for (const auto& [star, walls, losses] :
          {Case{diagonal, true, "magnetization_relaxation: 2.0"}, Case{diagonal, false, "magnetization_relaxation: 0.1, conductivity: 40.0, heat_conduction: 5.0"},
@@ -1093,7 +1206,8 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicTakesTheOtherLosses)
           Case{collocation, true, "polarization_relaxation: 0.1, heat_conduction: 5.0, heat_law: fourier"}, Case{dual, true, "polarization_relaxation: 2.0"},
           Case{whitney, false, "polarization_relaxation: 0.1, temperature: vertices"}, Case{collocation, false, "heat_conduction: 5.0, conductivity: 2.0"},
           Case{diagonal, false, "heat_conduction: 5.0, coefficients: ottinger"}, Case{diagonal, true, varying.c_str()}, Case{collocation, true, varying.c_str()},
-          Case{whitney, false, turned.c_str()}, Case{dual, true, relaxation.c_str()}}) {
+          Case{whitney, false, turned.c_str()}, Case{dual, true, relaxation.c_str()},
+          Case{diagonal, true, hall.c_str()}, Case{collocation, false, hall.c_str()}, Case{dual, true, hall.c_str()}}) {
         const std::string what = std::string(star) + (walls ? " walls " : " ") + losses;
         Config c = conductor(star, walls, "1.0", kSmooth, "midpoint", 0.03, 8);
         c.set("model.metric_brackets", std::string("[{type: dissipative-em, ") + losses + "}]");
@@ -1123,6 +1237,8 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicSolvesTheBracketWithTheOtherLosses)
           Case{"{scheme: diagonal}", "heat_conduction: 0.05", false, 2}, Case{"{scheme: diagonal}", "heat_conduction: 0.05, heat_law: fourier", false, 2},
           Case{kCollocation, "heat_conduction: 0.05, heat_form: potential", false, 2},
           Case{kCollocation, "magnetization_relaxation: {shape: sine, background: 0.01, amplitude: 0.008, wavenumbers: [1, 0, 0]}", false, 0},
+          Case{"{scheme: diagonal}", "hall_conductivity: {value: 5.0, direction: [0, 1, 1]}", false, 0},
+          Case{kCollocation, "conductivity: 1.0, hall_conductivity: {value: -5.0, direction: [0, 1, 1], profile: {shape: sine, background: 1.0, amplitude: 0.5, wavenumbers: [1, 0, 0]}}", true, 0},
           Case{kWhitney, "conductivity: {parallel: 3.0, perpendicular: 0.5, direction: [1, 1, 1]}", true, 0},
           Case{"{scheme: diagonal}", "polarization_relaxation: {shape: sine, background: 0.02, amplitude: 0.01, wavenumbers: [0, 1, 0]}", true, 1},
           Case{kCollocation, "heat_form: potential, heat_law: fourier, heat_conduction: {tensor: [0.05, 0.01, 0.0], profile: {shape: sine, background: 1.0, amplitude: 0.5, wavenumbers: [1, 0, 0]}}", false, 2}}) {
@@ -1257,4 +1373,11 @@ TEST_F(DissipativeEMTest, SplitStepsRefuseWhatTheyDoNotCover)
     c = conductor("{scheme: diagonal}", false, kSmooth, "1.0", "midpoint", 0.01, 1);
     c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 1.0, thermoelectric: 0.1, conductivity: ") + kSmooth + "}]");
     refuses(c, "constant conductivity");
+    c = conducting("{scheme: diagonal}", false, "{method: leapfrog-ohmic, leapfrog-ohmic: {conduction: exact}, dt: 0.01, num_steps: 1}");
+    c.set("model.metric_brackets", "[{type: dissipative-em, hall_conductivity: {value: 1.0, direction: [0, 0, 1]}}]");
+    refuses(c, "no exact step");
+    c.set("model.metric_brackets", "[{type: dissipative-em, coefficients: ottinger, hall_conductivity: {value: 1.0, direction: [0, 0, 1]}}]");
+    refuses(c, "coefficients: hat");
+    c.set("model.metric_brackets", "[{type: dissipative-em, hall_conductivity: {value: 1.0, direction: [0, 0, 0]}}]");
+    refuses(c, "not all zero");
 }

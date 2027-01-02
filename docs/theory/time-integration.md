@@ -606,6 +606,9 @@ the faces, is one more loss of the step of $D$. The midpoint rule solves
 $(M_\varepsilon + \tfrac{\Delta t}{2}(M_\sigma + C_{HH} C^T M_f C))\,\bar{\mathsf E} = D^n + \tfrac{\Delta t}{2} a$, and the heat of a face,
 $\Delta t\,C_{HH}\,(C\bar{\mathsf E})\,(M_f C\bar{\mathsf E})$, goes to its four corners. The energy above is conserved as before.
 
+**A Hall current** adds its skew matrix $K$ to $M_\sigma$ in the same place. It makes no heat, $\bar{\mathsf E}^TK\bar{\mathsf E} = 0$, so the energy above stays as it
+is. The matrix is then not symmetric but still has a positive definite symmetric part, so the step exists for every $\Delta t$.
+
 **Polarization relaxation** is a loss of $B$: $B' = -C(\mathsf E + \mathsf E^*)$ with $M\mathsf E^* = C_{EE}\,C^T M_\mu B$. With the roles
 of the fields swapped, half steps of $D$ around one of $B$, the midpoint rule for $B$ with $b = -C\mathsf E^{n+1/2}$ is
 

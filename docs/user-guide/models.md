@@ -1118,6 +1118,7 @@ at the configs' resolutions:
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
 | `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
 | `magnetized-conductor.yaml` | a plane wave in a medium that conducts current and heat along one oblique direction | shadow energy to 1e-12 |
+| `hall-conductor.yaml` | a wave along a strong magnetic field: the Hall current turns its polarization | shadow energy to 1e-12 |
 | `heat-conduction-high-order.yaml` | heat conduction alone, `heat_form: potential` with a fourth-order star | internal energy to 1e-12 |
 | `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
@@ -1202,6 +1203,12 @@ any coefficients and any state (see
     number, because the inverse star has its inverse.
   - A jump of `heat_conduction` inside a cell is averaged as for `epsilon`. The two relaxations expect smooth profiles.
   - They do not combine with `thermoelectric`. `leapfrog-ohmic` takes all of them. Example: `configs/maxwell/magnetized-conductor.yaml`.
+- **Hall current.** `hall_conductivity: {value: 3.0, direction: [0, 0, 1]}` adds the current $\sigma_H\,b\times E$ of a medium in a strong
+  magnetic field along $b$ (`direction`, of any length); an optional `profile` block multiplies it, and `value` has either sign. The matrix of
+  this current is skew to round-off for every star and mesh, so it takes no energy from the fields and makes no entropy. The field $b$ is given; it is not the $B$ of the state.
+  - With the `metric-averaged`, `galerkin` and `collocation` stars the current has the order of the star, also on curved meshes. With the other stars, and on
+    `rough` and `perturbed-line` meshes, it is second order.
+  - `leapfrog-ohmic` solves it together with the other losses of $D$ (not with `conduction: exact`). It needs `coefficients: hat`. Example: `configs/maxwell/hall-conductor.yaml`.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
   $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
   Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It

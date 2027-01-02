@@ -68,6 +68,7 @@ struct DissipativeEM::Ops {
     std::unique_ptr<declib::Form> wall; // 0 on wall edges, 1 elsewhere
     std::unique_ptr<declib::Form> ones1, ones2;
     std::unique_ptr<declib::Form> dS; // the gradient of the total entropy (the pairing signs of s), for statistics
+    declib::OpPtr hall;      // K of the Hall current, zero on the edges of the walls, or null
     declib::OpPtr stiffness; // `heat_form: potential`: d0^T M d0 with M the mass matrix of the edges
     declib::OpPtr fieldE;    // `temperature: vertices`: a form of the dual faces, in the edge layout -> the E that has it as its D
     std::shared_ptr<const declib::WeightedMass> vertexE; // the edges' matrix that fieldE inverts
@@ -97,7 +98,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
     : ctx_(std::move(ctx)), path_(block.path())
 {
     block.expect_keys(
-        {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "magnetization_relaxation",
+        {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "hall_conductivity", "magnetization_relaxation",
          "polarization_relaxation", "hodge_star", "heat_law", "heat_form", "temperature"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "dissipative-em needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
@@ -124,6 +125,8 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
     const Unit T = Unit::temperature(), T1 = ottinger_ ? T : Unit::one(), T2 = T1 * T1;
     heat_ = TransportCoefficient::read(block, "heat_conduction", *ctx_, entropy_flux * L / T * (fourier_ ? T : T1 * T2));
     sigma_ = TransportCoefficient::read(block, "conductivity", *ctx_, J / E * T1);
+    hall_ = HallConductivity::read(block, "hall_conductivity", *ctx_, J / E);
+    if (!hall_.zero() && ottinger_) throw ConfigError(block.path() + ".hall_conductivity", "needs coefficients: hat");
     magnetization_ = TransportCoefficient::read(block, "magnetization_relaxation", *ctx_, H * L / E * T1);
     polarization_ = TransportCoefficient::read(block, "polarization_relaxation", *ctx_, E * L / H * T1);
     Cqq_ = heat_.value();
@@ -230,6 +233,13 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
                 check(VecCopy(o.sign_D, signs.global_vec()));
                 o.massE = declib::diagonal(std::move(signs)) * constrained_star(o.T2, o.S1, stars.electric, resistance, walls) *
                           declib::layout_identity(o.S1, o.T2);
+            }
+        }
+        if (!hall_.zero()) {
+            o.hall = hall_.matrix(*ctx_, o.S1, stars.electric);
+            if (!walls.empty()) {
+                const declib::OpPtr inside = declib::diagonal(o.wall->copy());
+                o.hall = inside * o.hall * inside;
             }
         }
         if (stars.magnetic.is_diagonal()) o.star2 = star_weights(o.S2, magnetization);
@@ -362,7 +372,7 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
     auto& o = *ops_;
     if (!dH.at(is_) || !dH.at(iD_) || !dS.at(is_)) return {};
     StateExprs out(x.size());
-    if (!o.heat && !o.ohmic && !o.magnetic && !o.polarization) return out;
+    if (!o.heat && !o.ohmic && !o.magnetic && !o.polarization && !o.hall) return out;
     // The processes with one temperature per edge and face.
     const bool heat = o.heat && !vertices_ && !potential_, ohmic = o.ohmic && !vertices_, magnetic = o.magnetic && !vertices_;
     const bool edges = heat || ohmic;
@@ -505,8 +515,8 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
         for (std::size_t k = 1; k < t.size(); ++k) r = r + t[k];
         return r;
     };
-    if (rs.empty()) return out;
-    out[is_] = (*o.sigma_s)((*o.S0_to_s)(sum(rs)));
+    if (o.hall) rD.push_back(-(*o.hall)((*o.w01)(as, E))); // a_s is 1 for the total entropy
+    if (!rs.empty()) out[is_] = (*o.sigma_s)((*o.S0_to_s)(sum(rs)));
     if (!rD.empty()) out[iD_] = (*o.sigma_D)((*o.S1_to_T2)(sum(rD)));
     if (rB) out[iB_] = rB;
     return out;
@@ -514,26 +524,26 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
 
 std::string DissipativeEM::conduction_obstacle(Conduction how) const
 {
-    if (!(Cjj_ > 0) || Cqq_ > 0 || CHH_ > 0 || CEE_ > 0) return "it covers conductivity alone, without another coefficient";
+    if (!(Cjj_ > 0) || Cqq_ > 0 || CHH_ > 0 || CEE_ > 0 || !hall_.zero()) return "it covers conductivity alone, without another coefficient";
     return step_obstacle(how, ctx_->has_open_boundaries());
 }
 
 std::string DissipativeEM::step_obstacle(Conduction how, bool open) const
 {
-    const bool electric = Cjj_ > 0 || CHH_ > 0, fields = electric || CEE_ > 0;
+    const bool electric = Cjj_ > 0 || CHH_ > 0 || !hall_.zero(), fields = electric || CEE_ > 0;
     if (!fields && !(Cqq_ > 0)) return "the bracket has no coefficient";
     if (Cqj_ != 0) return "it takes no thermoelectric coefficient, which couples the field to the temperature";
     if (fields && ottinger_) return "it needs coefficients: hat (with ottinger the rate depends on the temperature)";
     if (CEE_ > 0 && (electric || open))
         return std::string("polarization_relaxation is a loss of B, and the step solves the losses of one field: it does not go with ") +
-               (electric ? "conductivity or magnetization_relaxation" : "open boundaries");
+               (electric ? "conductivity, hall_conductivity or magnetization_relaxation" : "open boundaries");
     if (CEE_ > 0 && how == Conduction::Exact) return "polarization_relaxation has no exact step: use conduction: midpoint";
     const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(H_);
     if (!maxwell || !maxwell->has_internal_energy()) return "it needs the maxwell Hamiltonian with internal_energy";
     if (fields && stars_ && !(maxwell->stars().diagonal() && stars_->diagonal()))
         return "the bracket has a hodge_star of its own, so the field does not decay at one rate";
     if (electric || open)
-        if (const std::string why = ElectricStep::obstacle(*maxwell, how, sigma_.uniform(), open, CHH_ > 0); !why.empty()) return why;
+        if (const std::string why = ElectricStep::obstacle(*maxwell, how, sigma_.uniform(), open, CHH_ > 0, !hall_.zero()); !why.empty()) return why;
     try {
         if (Cjj_ > 0 && !maxwell->stars().electric.is_diagonal()) (void)energy_mass();
         if (Cqq_ > 0) (void)heat_mass();
@@ -644,7 +654,7 @@ void DissipativeEM::advance_electric(State& x, const declib::Form* source, Real 
             throw Error("dissipative-em: no step: " + why);
         step_ = std::make_unique<Step>();
     }
-    if (!lossy && !open) { // heat conduction alone
+    if (!lossy && !open && !o.hall) { // heat conduction alone
         if (source) x[iD_].axpy(dt, *source);
         take_up(x, spaces_[is_]->zeros(), dt);
         return;
@@ -664,7 +674,7 @@ void DissipativeEM::advance_electric(State& x, const declib::Form* source, Real 
             medium->sigma = [this](std::span<const Real> p) { return sigma_.at(p); };
         }
         step_->field = std::make_unique<ElectricStep>(*ctx_, maxwell, how, std::move(medium), open, CHH_, magnetization_.weight(*ctx_, declib::FieldKind::NMinusOneForm),
-                                                      magnetization_.diagonal_weight(*ctx_, declib::FieldKind::NMinusOneForm));
+                                                      magnetization_.diagonal_weight(*ctx_, declib::FieldKind::NMinusOneForm), o.hall);
     }
     // The graph ends with s where the heat stays where it arises, else with the heats.
     const bool stays = lossy && !(Cqq_ > 0);

@@ -293,7 +293,8 @@ timestepping:
   ([Theory](../theory/time-integration.md#the-other-losses)). `magnetization_relaxation` joins the step of $D$ and makes it
   a solve for $\mathsf E$ with the curl-curl operator. `polarization_relaxation` is a loss of $B$: then $D$ takes the half steps and $B$ the whole one,
   with the same kind of solve, and it does not go with the losses of $D$ or with open boundaries. Both need `midpoint`. `heat_conduction` is a step of the temperatures with
-  the heat of the losses as its source, by `sdirk2`, and goes with each of them. There is no `thermoelectric` coefficient.
+  the heat of the losses as its source, by `sdirk2`, and goes with each of them. `hall_conductivity` joins the step of $D$ too; its matrix is skew, so GMRES takes the place of
+  conjugate gradients, with more iterations the larger $\sigma_H\Delta t/\varepsilon$ is. There is no `thermoelectric` coefficient.
   PETSc options of the solves: prefixes `electric_step_`, `magnetic_step_` and `heat_step_`, with `space_` after them for the preconditioners.
 - Forcings that depend on the time alone, such as `current`, may join.
 - With [open boundaries](models.md#maxwell-open-boundaries) the step of $D$ also solves the waves that leave, at the mean of its two ends, and takes the

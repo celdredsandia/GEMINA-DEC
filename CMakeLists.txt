@@ -129,6 +129,7 @@ add_library(gemina
   src/functionals/maxwell.cpp
   src/functionals/electric_step.cpp
   src/functionals/transport_coefficient.cpp
+  src/functionals/hall_current.cpp
   src/functionals/heat_step.cpp
   src/functionals/implicit_field.cpp
   src/functionals/shallow_water.cpp

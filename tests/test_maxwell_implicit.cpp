@@ -10,6 +10,8 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/hall_current.hpp"
+#include "gemina/functionals/implicit_field.hpp"
 #include "gemina/io/statistics.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -117,5 +119,40 @@ TEST_F(MaxwellStageSolver, IterationsDependNeitherOnTheGridNorOnTheStep)
         EXPECT_LT(fine, 1.35 * coarse + 2) << star;
         EXPECT_LT(large, 1.35 * coarse + 2) << star;
         EXPECT_LT(fine, 50) << star;
+    }
+}
+
+TEST_F(MaxwellStageSolver, ASkewPartKeepsTheSolveAndItsTranspose)
+{
+    // (M + Q + K) E = r with the matrix K of a Hall current: <y, A^-1 r> = <A^-T y, r>, for both unknowns (E, and D where the inverse star is sparse).
+    for (const Case& c : {Case{"", "{scheme: collocation, order: 4}", "periodic: true", kPlaneWave}, Case{"", "{scheme: metric-averaged}", kWavy}}) {
+        Simulation sim(PETSC_COMM_WORLD, config(c, 10, "method: rk4, dt: 0.01, num_steps: 1"));
+        const auto& sys = dynamic_cast<const MetriplecticSystem&>(sim.system());
+        const auto& H = dynamic_cast<const MaxwellHamiltonian&>(sys.hamiltonian());
+        const DecContext& ctx = sys.variables().context();
+        const ImplicitField::Maps maps(H);
+        declib::OpPtr K = HallConductivity::read(Config::load_string("{hall: {value: 20.0, direction: [1, 2, -1]}}"), "hall", ctx, Unit::one())
+                              .matrix(ctx, maps.edges, H.stars().electric);
+        if (maps.keep) K = maps.keep * K * maps.keep;
+        const auto waves = maps.curl_curl(H.face_star());
+        const ImplicitField solve(H, H.edge_mass(), {0.01 * waves.op, 0.01 * waves.low, 0.1 * K}, "skew_");
+        PetscRandom random;
+        PetscRandomCreate(PETSC_COMM_WORLD, &random);
+        PetscRandomSetSeed(random, 3);
+        PetscRandomSeed(random);
+        declib::Form r = maps.flux->zeros(), y = maps.edges->zeros(), E = y.copy(), x = r.copy();
+        VecSetRandom(r.global_vec(), random);
+        VecSetRandom(y.global_vec(), random);
+        PetscRandomDestroy(&random);
+        if (maps.keep) y = (*maps.keep)(y);
+        // The skew part is twice the mass matrix: the eigenvalues lie on a segment of length 4 across the real axis, times those of the waves.
+        EXPECT_LT(solve.solve(r, E).iterations, 150) << c.star;
+        solve.apply_transpose(y, x);
+        PetscScalar left = 0, right = 0, skew = 0;
+        VecTDot(y.global_vec(), E.global_vec(), &left);
+        VecTDot(x.global_vec(), r.global_vec(), &right);
+        VecTDot(E.global_vec(), (*K)(E).global_vec(), &skew);
+        EXPECT_NEAR(PetscRealPart(left / right), 1, 1e-8) << c.star;
+        EXPECT_LT(std::abs(PetscRealPart(skew)), 1e-12 * E.norm2() * (*K)(E).norm2()) << c.star;
     }
 }

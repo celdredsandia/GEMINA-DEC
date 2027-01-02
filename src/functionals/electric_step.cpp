@@ -21,9 +21,10 @@ declib::Form diagonal_entries(const declib::OpPtr& A)
 
 } // namespace
 
-std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open, bool magnetization)
+std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open, bool magnetization, bool hall)
 {
     if (how == Conduction::Midpoint) return "";
+    if (hall) return "a Hall current has no exact step: use conduction: midpoint";
     if (magnetization) return "magnetization relaxation has no exact step: use conduction: midpoint";
     if (H.stars().electric.is_diagonal() || (uniform_sigma && H.uniform_permittivity() && !open)) return "";
     return open ? "with another star than the diagonal one and open boundaries there is no exact step: use conduction: midpoint"
@@ -31,13 +32,14 @@ std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, 
 }
 
 ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, Conduction how, std::optional<Conductor> conductor,
-                           const AbsorbingBoundary* open, Real magnetization, declib::MaterialPtr relaxation, declib::MaterialPtr relaxation_low)
+                           const AbsorbingBoundary* open, Real magnetization, declib::MaterialPtr relaxation, declib::MaterialPtr relaxation_low,
+                           declib::OpPtr hall)
     : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), magnetization_(magnetization), relaxation_(std::move(relaxation)),
-      relaxation_low_(std::move(relaxation_low)), flux_(H.electric_star()->domain()),
+      relaxation_low_(std::move(relaxation_low)), hall_(std::move(hall)), flux_(H.electric_star()->domain()),
       edges_(H.electric_star()->range())
 {
     namespace vw = declib::valuewise;
-    if (const std::string why = obstacle(H, how, !conductor_ || conductor_->uniform, open != nullptr, magnetization > 0); !why.empty()) throw Error(why);
+    if (const std::string why = obstacle(H, how, !conductor_ || conductor_->uniform, open != nullptr, magnetization > 0, hall_ != nullptr); !why.empty()) throw Error(why);
     declib::Form signs = flux_->zeros();
     Vec s = declib::TopologicalPairing::signs(*flux_);
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(s, signs.global_vec()));
@@ -56,6 +58,8 @@ ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, C
         PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&b));
         curl_ = declib::ExteriorDerivative::create(edges_);
         face_mass_ = declib::diagonal(std::move(sb)) * declib::layout_identity(star->range(), faces) * star;
+    } else if (hall_) {
+        // a solve
     } else if (H.stars().electric.is_diagonal()) {
         // E = S D with S diagonal, so that the rate is S (M_sigma + K).
         const declib::Form S = vw::abs(diagonal_entries(H.electric_star() * declib::layout_identity(edges_, flux_)));
@@ -86,7 +90,7 @@ bool ElectricStep::prepare(Real h)
             for (declib::Form* f : {&factors_->dd, &factors_->da, &factors_->aa}) *f = declib::valuewise::multiply(*f, *heating_);
         return false;
     }
-    if (magnetization_ > 0 || (conductor_ && conductor_->tensor) || H_->stars().electric.sparse_from[1] == declib::Complex::Dual) {
+    if (magnetization_ > 0 || hall_ || (conductor_ && conductor_->tensor) || H_->stars().electric.sparse_from[1] == declib::Complex::Dual) {
         ImplicitField::Part rest;
         const auto add = [&rest](const declib::OpPtr& op, const declib::OpPtr& low) {
             rest = rest.op ? ImplicitField::Part{rest.op + op, rest.low + low} : ImplicitField::Part{op, low};
@@ -97,6 +101,7 @@ bool ElectricStep::prepare(Real h)
             const auto curls = ImplicitField::Maps(*H_).curl_curl(H_->face_star_of(relaxation_, relaxation_low_));
             add((h / 2 * magnetization_) * curls.op, (h / 2 * magnetization_) * curls.low);
         }
+        if (hall_) rest.skew = (h / 2) * hall_;
         solve_ = std::make_shared<ImplicitField>(*H_, H_->edge_mass(), rest, "electric_step_");
         return true;
     }
@@ -143,6 +148,10 @@ ElectricStep::Result ElectricStep::expressions(declib::Expr D, declib::Expr impu
             r.face_heat = vw::multiply(flux, dE);
             const Expr back = (*declib::transpose(curl_))(flux);
             lost = lost ? lost + back : back;
+        }
+        if (hall_) {
+            const Expr across = h_ * (*hall_)(E);
+            lost = lost ? lost + across : across;
         }
         const Expr flux = (*to_flux_)(lost);
         r.D = r.D - (H_->flux_mask() ? (*H_->flux_mask())(flux) : flux);

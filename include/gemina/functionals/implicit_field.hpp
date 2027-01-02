@@ -4,6 +4,7 @@
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <string>
 
@@ -20,6 +21,8 @@ namespace gemina {
  * r is a flux like D, taken as a covector on the edges, and E is zero on the conducting walls. The matrix is symmetric, and so is
  * the operator in the pairing of the two spaces.
  *
+ * A skew part (Part::skew) makes the matrix nonsymmetric; then the solver is GMRES.
+ *
  * - Where M is sparse (MaxwellHamiltonian::EdgeMass::mass) the system is solved for E by conjugate gradients.
  * - Where its inverse S is (`sparse_side: dual`), it is solved for D = M E, in (1 + Q S) D = r, by GMRES.
  *
@@ -32,6 +35,7 @@ public:
     /// @brief A symmetric operator from the edge values of E to covectors on them, and a sparse one that is equivalent to it.
     struct Part {
         declib::OpPtr op, low;
+        declib::OpPtr skew = nullptr; ///< A skew operator besides, such as that of a Hall current, or null. The preconditioner leaves it out.
     };
 
     /**
@@ -71,6 +75,8 @@ private:
     Maps maps_;
     declib::OpPtr inverse_; // S off the walls, where the unknown is D
     mutable std::unique_ptr<declib::LinearSolver> krylov_;
+    std::function<std::unique_ptr<ImplicitField>()> transposed_; // builds the operator with the other sign of the skew part; null without one
+    mutable std::unique_ptr<ImplicitField> mirror_;
 };
 
 } // namespace gemina

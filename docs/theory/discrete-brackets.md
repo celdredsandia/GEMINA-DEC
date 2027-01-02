@@ -755,6 +755,22 @@ matter: they differ between the directions of the edges, which $M_1$ couples on 
 place of $\int\alpha\cdot\beta\,dx$, for the edges or the faces. For polarization relaxation it is $f^TM_{1/c}^{-1}f$ with $1/c$ inside $M$. The
 matrices stay symmetric and positive semidefinite, so the structure does not change.
 
+**Hall current.** The current $J = h\times E$ across a strong magnetic field is the antisymmetric part of Öttinger's matrix (the Onsager–Casimir
+relations). On the edges it is $KE$ with $a^TKE = \int a\cdot(h\times E)\,dx$ and $K^T = -K$. With the forces $a_sE - T a_D$ of Ohmic conduction and one
+temperature $T_v$ for each part $K_v$ of $K$,
+
+$$
+(A,G)_H = \sum_v \frac1{T_v}(a_{s,v}E - T_va_D)^T K_v\,(g_{s,v}E - T_vg_D),
+$$
+
+which for the entropy, $g = (1, 0)$, is $-a_D^TKE$: the temperatures cancel, and $E^TK_vE = 0$ leaves no heat. So $D_t$ gains $-KE$, the energy changes by
+$-E^TKE = 0$, and the entropy does not feel it. There are two matrices:
+
+- On edge values the form is $\int h\wedge E\wedge a$, without a metric. The cup product gives $B$ with $a^TBE = \sum (h\cup E)\cup a$, and $K = (B - B^T)/2$: second
+  order on every mesh.
+- With a star that takes full tensors, let $S$ be symmetric with the entries of $h\times$ above its diagonal, in the directions of the grid. Its mass matrix $M$ has
+  a block $M_{ij}$ for each pair of axes, and $K_{ij} = \pm M_{ij}$, with the plus sign for $i<j$: skew because $M$ is symmetric, and of the order of the star.
+
 **Fourier's law.** With the diagonal star, $a_s = 1$ and the edge weight $w_e$, the heat that an edge $e = (1, 2)$ brings to
 its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
 $\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore
