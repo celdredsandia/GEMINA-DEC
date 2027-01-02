@@ -315,11 +315,12 @@ Real MaxwellHamiltonian::max_wavespeed(const State&) const
 
 Real MaxwellHamiltonian::largest_frequency() const
 {
-    // w^2 = max <B', star_mu^-1 B'> / <D, E>, with B' = -d E. The start is a fixed rough field, the same on any number
-    // of ranks; the quotient rises to its limit from below.
+    // w^2 = max <B', star_mu^-1 B'> / <D, E>, with B' = -d E. The start is a fixed rough field, the same on any number of
+    // ranks and in any units; the quotient rises to its limit from below.
+    const Real k = 1e4 / ctx_->scaled(1, Unit::length());
     declib::Form D = starE_->domain()->from_vector_field(
-        [](std::span<const Real> x, std::span<Scalar> v) {
-            for (int a = 0; a < 3; ++a) v[a] = std::sin(1e4 * (x[0] * (a + 1) + 1.7 * x[1] + 2.9 * x[2]) + a);
+        [k](std::span<const Real> x, std::span<Scalar> v) {
+            for (int a = 0; a < 3; ++a) v[a] = std::sin(k * (x[0] * (a + 1) + 1.7 * x[1] + 2.9 * x[2]) + a);
         },
         declib::FieldKind::NMinusOneForm);
     const auto pair_D = declib::TopologicalPairing::create(starE_->domain());
