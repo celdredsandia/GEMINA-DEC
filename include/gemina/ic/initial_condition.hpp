@@ -94,6 +94,14 @@ public:
     [[nodiscard]] virtual bool exact_in_medium() const { return false; }
 
     /**
+     * @brief The polynomial degree that the integrals of the fields over cells are exact for. The default is that of
+     *        DecLib++; fields that solve the discrete equations exactly ask for kExactIntegrals.
+     */
+    [[nodiscard]] virtual int quadrature_order() const { return declib::Quadrature{}.order; }
+    /// @brief Gauss points enough for round-off with a few cells per wavelength.
+    static constexpr int kExactIntegrals = 12;
+
+    /**
      * @brief The exact steady \f$k\f$-form of a Hodge Laplacian problem in the mesh's box (its
      *        traces are the boundary data and its Laplacian the source), or nothing if this IC
      *        has none for @p degree.

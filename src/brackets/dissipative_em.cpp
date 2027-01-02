@@ -210,7 +210,7 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     spaces_.clear();
     for (std::size_t i = 0; i < vars.size(); ++i) spaces_.push_back(vars.space(vars[i].name));
     // The conductivity as a weight inside the star, or null.
-    const declib::MaterialPtr sigma = conductivity_weight();
+    const declib::MaterialPtr sigma = conductivity_weight(stars.electric);
     try {
         if (stars.electric.is_diagonal()) {
             o.star1 = star_weights(o.S1);
@@ -503,12 +503,20 @@ const declib::OpPtr& DissipativeEM::energy_mass() const
     if (o.massJ) return o.energy_massJ = o.massJ; // conduct() refuses another star in the bracket
     declib::HodgeOptions primal = dynamic_cast<const MaxwellHamiltonian&>(*H_).stars().electric;
     primal.sparse_from.fill(declib::Complex::Primal);
-    return o.energy_massJ = mass_matrix(o.S1, primal, conductivity_weight());
+    return o.energy_massJ = mass_matrix(o.S1, primal, conductivity_weight(primal));
 }
 
-declib::MaterialPtr DissipativeEM::conductivity_weight() const
+declib::MaterialPtr DissipativeEM::conductivity_weight(const declib::HodgeOptions& star) const
 {
     if (!sigma_) return nullptr;
+    const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(H_);
+    if (maxwell && CellAverage::applies(*ctx_, star)) {
+        const CellAverage cells(*ctx_);
+        return cells.material([this, cells, maxwell](std::span<const Real> x, std::span<Real> v) {
+            cells.conduction([this](std::span<const Real> y) { return conductivity(y); },
+                             [maxwell](std::span<const Real> y) { return maxwell->permittivity(y); }, x, v);
+        }, declib::FieldKind::OneForm);
+    }
     return sampled_material(*ctx_, [this](std::span<const Real> x) { return conductivity(x); }, InterfaceMean::Arithmetic);
 }
 

@@ -80,8 +80,21 @@ bool ElectricStep::prepare(Real h)
         return false;
     }
     // E is the field of the flux D + h a / 2 in a medium of permittivity eps + h/2 sigma, with h/2 K added on the open faces.
-    const auto medium = sampled_material(*ctx_, [this, h](std::span<const Real> x) { return H_->permittivity(x) + (conductor_ ? h / 2 * conductor_->sigma(x) : 0); },
-                                         InterfaceMean::Arithmetic);
+    const PointFunction eps = [this](std::span<const Real> x) { return H_->permittivity(x); };
+    declib::MaterialPtr medium;
+    if (CellAverage::applies(*ctx_, H_->stars().electric)) {
+        const CellAverage cells(*ctx_);
+        medium = cells.material([=, this](std::span<const Real> x, std::span<Real> v) {
+            cells.layered(eps, x, v);
+            if (!conductor_) return;
+            std::array<Real, 3> s{};
+            cells.conduction(conductor_->sigma, eps, x, s);
+            for (int a = 0; a < 3; ++a) v[a] += h / 2 * s[a];
+        }, declib::FieldKind::OneForm);
+    } else {
+        medium = sampled_material(*ctx_, [this, h, eps](std::span<const Real> x) { return eps(x) + (conductor_ ? h / 2 * conductor_->sigma(x) : 0); },
+                                  InterfaceMean::Arithmetic);
+    }
     solve_ = constrained_star(flux_, edges_, H_->stars().electric, medium, ctx_->regions(BoundaryType::SlipWall),
                               open_ ? (h / 2) * open_->admittance() : nullptr);
     return true;

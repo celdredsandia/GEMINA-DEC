@@ -180,9 +180,9 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
-    /// c.value or its profile as a weight for the stars that sample it at points: null, with the number in @p factor, when it
-    /// is constant.
-    declib::MaterialPtr weight(const Coefficient& c, InterfaceMean mean, Real& factor) const;
+    /// The profile of @p c (epsilon between E and D, mu between H and B) as the weight of @p star, averaged where it jumps;
+    /// null when it is constant.
+    declib::MaterialPtr weight(const Coefficient& c, const declib::HodgeOptions& star) const;
     /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
     void weighted_flux(const declib::OpPtr& star, const declib::Form& E, declib::Form& out) const;
     /// The largest frequency of the discrete equations, by power iteration.
