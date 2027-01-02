@@ -90,11 +90,10 @@ sections:
           are relative L2 errors of the final state.
 
           In a medium with a profile the initial D is the Hodge star ⋆_ε of the edge integrals of E (the
-          dual-face flux of εE samples ε at the jump and converges at order 1/2 there). The diagonal stars
-          take ε at the edge midpoints and μ at the face centres. Every interface lies on a vertex plane
-          and the scheme stays second order across the jump; with the matched slab's interfaces off the
-          vertex planes (0.4 < x < 0.6) the error is first order with an erratic constant (8.7e-2,
-          1.3e-2, 2.2e-2 at 256, 512, 1024 cells).
+          dual-face flux of εE samples ε at the jump and converges at order 1/2 there). Where
+          ε or μ jumps, the star averages it over the box of an edge and its dual face, so the scheme stays
+          second order wherever the interfaces are: with the matched slab at 0.4 < x < 0.6, off the vertex
+          planes, the errors are 6.5e-2, 1.6e-2, 3.9e-3 at 256, 512, 1024 cells.
         levels:
           full:
             tied_parameter_sets: [{mesh.cells: [256, 4, 4]}, {mesh.cells: [512, 4, 4]}, {mesh.cells: [1024, 4, 4]}, {mesh.cells: [2048, 4, 4]}]
@@ -151,7 +150,40 @@ sections:
           resolution: timestepping.dt
           values: [error_D, error_B]
           min_order: {charge-relaxation: {error_D: 3.8}, uniform-current-conductor: {error_D: 3.8},
-                      damped-cavity: {error_D: 3.8, error_B: 3.5}, default: 3.8}
+                      default: 3.8}
+
+      - name: maxwell-dipole
+        title: radiation of a Gaussian current
+        sweep: maxwell-dipole.yaml
+        text: |
+          A Gaussian blob of current (width 0.2) with a Gaussian pulse in time radiates in a conducting box
+          [-1, 1]^3, up to t = 2, when the walls have sent the pulse back to the centre. The exact fields are the
+          retarded potential of the blob, summed over its images in the walls, with the static dipole that the
+          current leaves behind (`gemina_workflows.maxwell`). `off-centre` has the current along x, off the
+          centre, in a box that is periodic in y. The errors are relative L2 errors of the last output; the Yee
+          scheme stores B half a step later than D, so B is compared at that time.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [16, 16, 16]}, {mesh.cells: [32, 32, 32]}, {mesh.cells: [64, 64, 64]}, {mesh.cells: [128, 128, 128]}]
+        analysis: {type: convergence, resolution: mesh.cells.0, values: ["exact:D", "exact:B"], min_order: 1.8}
+
+      - name: maxwell-heat
+        title: heat conduction and the Seebeck field
+        sweep: maxwell-heat.yaml
+        text: |
+          Small changes of the temperature (amplitude 1e-3 on a background of 1), for which the equations are
+          linear up to that size. `thermoelectric` is a temperature wave along x and y in a periodic conductor: the
+          Seebeck field builds up within eps / C_jj and the wave decays with about C_qq - C_qj^2 / C_jj.
+          `hot-spot` is a Gaussian spot in a box with adiabatic walls. The exact solutions are in
+          `gemina_workflows.maxwell`; `exact:T` is relative to the change of the temperature.
+        levels:
+          full:
+            tied_parameter_sets: [{mesh.cells: [8, 8, 8]}, {mesh.cells: [16, 16, 16]}, {mesh.cells: [24, 24, 24]}, {mesh.cells: [32, 32, 32]}]
+        analysis:
+          type: convergence
+          resolution: mesh.cells.0
+          values: ["exact:T", "exact:D"]
+          min_order: {thermoelectric: 1.8, hot-spot: {"exact:T": 1.8}}
 
       - name: maxwell-test-problems
         title: discrete properties of the other problems

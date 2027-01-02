@@ -1,0 +1,40 @@
+# A plane wave in a medium that conducts current and heat along the direction (1, 1, 0) and hardly across
+# it, as a strongly magnetized plasma does. Such a tensor needs a star that couples the directions
+# of the grid, here the metric-averaged one. The fields parallel to (1, 1, 0) decay, the others live on, and the
+# heat spreads along the same direction. `momentum` shows what the medium takes from the fields.
+mesh:
+  dim: 3
+  cells: [12, 12, 12]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - type: dissipative-em
+      conductivity: {parallel: 20.0, perpendicular: 0.01, direction: [1, 1, 0]}
+      heat_conduction: {parallel: 0.1, perpendicular: 0.001, direction: [1, 1, 0]}
+      heat_law: fourier
+  hamiltonian:
+    type: maxwell
+    momentum: true
+    hodge_star: {scheme: metric-averaged, sparse_side: primal}
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: plane-wave
+  params:
+    wavenumbers: [0, 0, 1]
+    polarization: [1, 0, 0]
+    temperature: {shape: gaussian, center: [0.5, 0.5, 0.5], width: 0.15, amplitude: 1.0, background: 1.0}
+
+timestepping:
+  method: leapfrog-ohmic
+  dt: 0.02
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-magnetized-conductor
+  stats_every: 10

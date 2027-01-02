@@ -1,0 +1,7 @@
+group,mesh.cells.0,status,exact:T,exact:D
+thermoelectric,8.0,completed,0.03493408193631254,0.03214434536323713
+thermoelectric,12.0,completed,0.015543235528866016,0.014272637608634535
+thermoelectric,16.0,completed,0.008747357642203768,0.00802701751104793
+hot-spot,8.0,completed,0.03723264667494379,nan
+hot-spot,12.0,completed,0.016691102856467622,nan
+hot-spot,16.0,completed,0.009377860578893176,nan

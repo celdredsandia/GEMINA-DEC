@@ -1,7 +1,7 @@
 # A temperature wave in a conductor with thermoelectric coupling, no fields at the start: the
 # thermoelectric current builds the Seebeck field -(C_qj / C_jj) dT/dx within eps / C_jj, then
-# T decays with the reduced conductivity C_qq - C_qj^2 / C_jj. The linearized solution of the
-# references (workflows) is exact to O(theta^2) with theta = 1e-3.
+# T decays with the reduced conductivity C_qq - C_qj^2 / C_jj. The linearized solution of
+# `python -m gemina_workflows.maxwell error <run>` is exact to O(theta^2) with theta = 1e-3.
 mesh:
   dim: 3
   cells: [32, 4, 4]

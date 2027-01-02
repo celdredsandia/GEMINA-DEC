@@ -131,6 +131,7 @@ from the model's linearization $J$:
 - a linear model (`centered` or `upwind` transport) solves
   $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
   and reuses the matrix and its preconditioner while $h$ is unchanged;
+- Maxwell's equations without metric brackets are one solve for the electric field (below);
 - otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
   Newton's method: with the assembled matrix for an exact linearization
   (matrix-free, preconditioned by the sparse approximate linearization,
@@ -167,6 +168,27 @@ stops the run with the solver's reasons. The statistics add
 `nonlinear_iterations` and `linear_iterations`, summed over the stages of
 the last step. Other models fail when the run is built with a message that
 names the components without an expression graph.
+
+**Maxwell's equations.** Without metric brackets a stage of the `maxwell` model is the system
+
+$$(M_\varepsilon + h^2 C^T M_\mu C + h K)\, \mathsf E = R_D + h\, C^T M_\mu R_B$$
+
+for the edge values of $\mathsf E$ alone, with $C$ the curl, $M_\varepsilon$ and $M_\mu$ the mass matrices of the two
+Hodge stars and $K$ the admittance of the open faces. $B$ and $D$ follow from their own equations, so
+$\mathrm{div}\, B$ and the charge stay at round-off. Every star, wall, open face and `current` forcing is allowed, and
+no step needs the $\mathsf E$ of a $D$, which is a solve of its own for many stars. Conjugate gradients solve the system
+(GMRES for $D$ where the star has `sparse_side: dual`) to a relative tolerance of $10^{-12}$. The preconditioner is the
+same system with the diagonal star, or with Whitney forms on skewed meshes: one cycle of hypre's AMS method for the
+curl-curl operator (Hiptmair and Xu 2007; Kolev and Vassilevski 2009) at large steps, and the diagonal at small ones,
+where that is cheaper. The iterations then depend neither on the grid nor on the step: on a stretched box with walls and
+a contrast of 10 in $\varepsilon$ a stage takes 13 to 15 with the diagonal star and 23 or 24 with collocation of order
+4, on $10^3$ and $20^3$ cells at 50 times the explicit step and on $10^3$ cells at 1000 times. Options: `-time_ksp_*`
+for the solver, `-time_space_pc_*` for the preconditioner.
+
+`implicit-midpoint` conserves the energy, and it takes a fifth of the time of `energy-conserving` with one stage for the
+same numbers (collocation 4, $24^3$ cells, CFL 2). Explicit methods stay cheaper where the waves have to be resolved;
+implicit steps pay where small cells or a fast medium limit the step and the waves there do not matter. Example:
+`configs/maxwell/cavity-implicit.yaml`.
 
 Measured temporal orders (tests in `tests/test_implicit.cpp`): $y' = -y^3$
 gives 2.00 for the three second-order methods and 2.99 for `sdirk3`; centered
@@ -248,10 +270,10 @@ limit on $\omega\Delta t$ from 5.69 to 3.23 and lets it damp the fastest waves; 
 it is stable but wrong: the electric field is gone after each step, so the magnetic field no longer diffuses. Resolve
 $\sigma\Delta t/\varepsilon$, or use `leapfrog-ohmic` there.
 
-`leapfrog-ohmic` is Störmer–Verlet for `maxwell` with `dissipative-em` in one group, with `conductivity` alone. Its step of $D$ solves
+`leapfrog-ohmic` is Störmer–Verlet for `maxwell` with `dissipative-em` in one group. Its step of $D$ solves
 the conduction together with the curl of $\mathsf H$, so $B$ diffuses in a good conductor
-([Theory](../theory/time-integration.md#conduction-in-the-step-of-d)). It is explicit, stable for $\omega\Delta t < 2$ whatever
-$\sigma\Delta t/\varepsilon$ is, and second order.
+([Theory](../theory/time-integration.md#conduction-in-the-step-of-d)). The waves are explicit, and the step is stable for $\omega\Delta t < 2$ whatever
+the losses are, and second order.
 
 ```yaml
 timestepping:
@@ -265,15 +287,21 @@ timestepping:
   $\sigma\Delta t/\varepsilon > 2$, a field that starts far from $\mathsf E = d\mathsf H/\sigma$ oscillates in sign while it decays.
 - `conduction: exact` solves the conduction exactly at a frozen $\mathsf H$. The field never oscillates, but in good conductors $B$ diffuses with an error
   of first order in $\Delta t$.
-- It needs what `exact-ohmic` needs, but with `midpoint` a star that is not diagonal also takes an `epsilon` or `conductivity` that varies in space, by
-  one more solve per step. Such a star needs `sparse_side: primal`.
-- Forcings that depend on the time alone, such as `current`, may join. The other processes of `dissipative-em` may not: use an implicit method for them.
-
+- With `midpoint` a star that is not diagonal also takes an `epsilon` or `conductivity` that varies in space, by
+  one more solve per step. The bracket uses the energy's own Hodge star and `coefficients: hat`.
+- The other losses are implicit too, and `shadow_energy` stays at round-off with them
+  ([Theory](../theory/time-integration.md#the-other-losses)). `magnetization_relaxation` joins the step of $D$ and makes it
+  a solve for $\mathsf E$ with the curl-curl operator. `polarization_relaxation` is a loss of $B$: then $D$ takes the half steps and $B$ the whole one,
+  with the same kind of solve, and it does not go with the losses of $D$ or with open boundaries. Both need `midpoint`. `heat_conduction` is a step of the temperatures with
+  the heat of the losses as its source, by `sdirk2`, and goes with each of them. `hall_conductivity` joins the step of $D$ too; its matrix is skew, so GMRES takes the place of
+  conjugate gradients, with more iterations the larger $\sigma_H\Delta t/\varepsilon$ is. There is no `thermoelectric` coefficient.
+  PETSc options of the solves: prefixes `electric_step_`, `magnetic_step_` and `heat_step_`, with `space_` after them for the preconditioners.
+- Forcings that depend on the time alone, such as `current`, may join.
 - With [open boundaries](models.md#maxwell-open-boundaries) the step of $D$ also solves the waves that leave, at the mean of its two ends, and takes the
   waves that enter at the middle of the step. It then needs no metric bracket. A star that is not diagonal costs one more solve per step, and takes
-  `conduction: midpoint` and `sparse_side: primal` only. `shadow_energy` falls by what leaves.
+  `conduction: midpoint` only. `shadow_energy` falls by what leaves.
 
-Examples: `configs/maxwell/conducting-slab.yaml` and `configs/maxwell/open-dipole.yaml`.
+Examples: `configs/maxwell/conducting-slab.yaml`, `configs/maxwell/open-dipole.yaml` and, with three losses, `configs/maxwell/lossy-cavity.yaml`.
 
 ## Staggered methods
 
