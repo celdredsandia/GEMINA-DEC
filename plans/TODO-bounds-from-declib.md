@@ -1,12 +1,12 @@
 # Plan: the bounds of DecLib++ that GEMINA-DEC does not use yet
 
-Written 2027-01-02. **Status: proposed; the questions of section F wait for Chris.** This file is a plan, not
+Written 2027-01-02. **Status: decided on 2027-01-02 (section F); each pull request starts on Chris's go.** This file is a plan, not
 documentation. DecLib++'s plan for local bounds (`plans/TODO-local-bounds-limiting.md` there, question 15) left the move of
 GEMINA-DEC to its bounds to a plan of its own. This is that plan. Read against GEMINA-DEC `05f0443` and DecLib++ `bbf5d36`
 plus five branches that are not merged yet (section B, last column).
 
 Contents: A. Summary. B. What exists on both sides. C. What changes by itself. D. What to add. E. Order of work.
-F. Questions. G. Not in this plan.
+F. Decisions. G. Not in this plan.
 
 ## A. Summary
 
@@ -57,7 +57,7 @@ requests #275 to #279). The verification report was not run, so recorded numbers
 
 ### D.1 Thin layers in rotation (curl form)
 
-`vorticity.depth_ratio` (0, the default: no cap; else at least 1). Each coefficient of the energy-conserving `TriskQ` is multiplied by
+`vorticity.depth_ratio` (0, the default: no cap; else at least 1, recommended 2). Each coefficient of the energy-conserving `TriskQ` is multiplied by
 
     min(1, kappa max(|eta_e|, |eta_e'|) / (max(h_e, h_e') max(|q_e|, |q_e'|)))
 
@@ -76,7 +76,7 @@ requests #275 to #279). The verification report was not run, so recorded numbers
 
 ### D.2 The thickness (curl form)
 
-`transport.depth_bound: none | positive | local` sets `MassFluxRatioOptions::bound`.
+`transport.depth_bound: none | positive | local` (`none` is the default) sets `MassFluxRatioOptions::bound`.
 
 - `positive` keeps `h >= 0` in every SSP stage for a sum of outgoing volume fluxes of at most half the cell; `local` keeps it in
   the range of its neighbours too, up to compression. Energy stays exact, since the same ratio multiplies the gradient.
@@ -92,7 +92,7 @@ requests #275 to #279). The verification report was not run, so recorded numbers
   state, as `step_limiter`'s `global` does (`initialized()`), and works after a restart. This is the open half of the
   transport part of [E2](../TODO.md#e2).
 - `ratio_neighbourhood` and `density_bounds.neighbourhood` default to `axis`, chosen when that was DecLib++'s default. DecLib++ has used `star`
-  since: 9 to 11 % less error in its studies, same guarantee and time step, 1.15 times the cost of `axis` in 2D and 1.3 times in 3D.
+  since: 9 to 11 % less error in its studies, same guarantee and time step, 1.15 times the cost of `axis` in 2D and 1.3 times in 3D. The default becomes `star`.
 - A check of [S12](../TODO.md#s12): with `mixing_ratios: {S: {carrier: h}}` a uniform buoyancy gives `S_f = s0 h_f`, which is
   what variant a needs. If it is balanced, the item shrinks to the other variants.
 
@@ -126,15 +126,16 @@ that the comparison used.
 2 and 4 can start today. Every new key gets a test of its refusals, of its bound to round-off on 1, 2 and 4 ranks, of energy and
 mass, and a Taylor and an adjoint test.
 
-## F. Questions
+## F. Decisions
 
-1. **Should the thickness bound be on by default?** Recommended: no for existing configurations; `positive` in the examples and studies with thin layers.
-   It changes nothing in cells far from empty, but each edge then costs a little more.
-2. **Should the cap of the Coriolis term be on by default?** Recommended: no, and 2 where it is used. A result that depends on a cap should say so.
-3. **Should `ratio_neighbourhood` and `density_bounds.neighbourhood` change to `star`?** Recommended: yes. It changes the results of
-   configurations with local bounds slightly, and the studies that name `axis` keep it by writing it out.
-4. **Should `lower: initial` mean the initial state of the run or of the first run after restarts?** Recommended: the first run; the two numbers
-   go into the checkpoint.
+Chris, 2027-01-02: as recommended for all four.
+
+1. **The thickness bound is off by default.** The examples and studies with thin layers set `positive`. It changes nothing in
+   cells far from empty, but each edge then costs a little more.
+2. **The cap of the Coriolis term is off by default**, and 2 where it is used. A result that depends on a cap should say so.
+3. **`ratio_neighbourhood` and `density_bounds.neighbourhood` change to `star`.** This changes the results of configurations with
+   local bounds slightly. Studies that should keep `axis` write it out.
+4. **`lower: initial` and `upper: initial` mean the initial state of the first run**, also after restarts: the two numbers go into the checkpoint.
 
 ## G. Not in this plan
 
