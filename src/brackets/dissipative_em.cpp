@@ -25,13 +25,6 @@ void check(PetscErrorCode ierr)
     if (ierr) throw Error("dissipative-em: PETSc error");
 }
 
-Real nonnegative(const Config& block, const std::string& key)
-{
-    const Real v = block.get<Real>(key, 0.0);
-    if (!(v >= 0)) throw ConfigError(block.path() + "." + key, "must be nonnegative");
-    return v;
-}
-
 /// |diag(star)|: the star of a diagonal scheme with the weight @p material (null: 1) applied to ones, made positive.
 std::unique_ptr<declib::Form> star_weights(const declib::SpacePtr& space, declib::MaterialPtr material = nullptr)
 {
@@ -60,7 +53,7 @@ struct DissipativeEM::Ops {
     declib::BilinearPtr w01T, w02T;
     declib::OpPtr T2_to_S1, S1_to_T2, T1_to_S2, S0_to_s, sigma_s, sigma_D, sigma_B;
     // Diagonal stars: |star| on the edges, on the faces and, in the edge layout, on the dual faces.
-    std::unique_ptr<declib::Form> star1, star2, starE;
+    std::unique_ptr<declib::Form> star1, starQ, star2, starE; // starQ: with the weight of heat conduction
     // The same for Ohmic conduction, where the conductivity is a weight inside the star if it varies in space (else the star
     // of the edges again). energy_massJ is that matrix of the energy's star, for advance_electric(),
     // built by energy_mass().
@@ -69,9 +62,9 @@ struct DissipativeEM::Ops {
     std::shared_ptr<const declib::WeightedMass> vertexJ;
     // Other stars: their mass matrices on the edges and faces, and on the dual faces, in the edge layout, the
     // inverse of the edges' matrix with the wall edges left out, between the signs of the pairing.
-    declib::OpPtr mass1, mass2, massE;
+    declib::OpPtr mass1, massQ, mass2, massE;
     // `temperature: vertices`: the mass matrices of the edges and faces with a weight at every vertex.
-    std::shared_ptr<const declib::WeightedMass> vertex1, vertex2;
+    std::shared_ptr<const declib::WeightedMass> vertex1, vertexQ, vertex2;
     std::unique_ptr<declib::Form> wall; // 0 on wall edges, 1 elsewhere
     std::unique_ptr<declib::Form> ones1, ones2;
     std::unique_ptr<declib::Form> dS; // the gradient of the total entropy (the pairing signs of s), for statistics
@@ -124,50 +117,36 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
     if (place != "edges" && place != "vertices")
         throw ConfigError(block.child("temperature").path(), "unknown temperature '" + place + "' (known: edges, vertices)");
     vertices_ = place == "vertices";
-    Cqq_ = nonnegative(block, "heat_conduction");
-    if (block.has("conductivity") && block.child("conductivity").is_map()) {
-        // Ottinger's coefficients are over a power of the temperature more.
-        const Unit unit = Unit::value("D") / (Unit::time() * Unit::value("E"));
-        sigma_ = make_coefficient_field(block.child("conductivity"), *ctx_, ottinger_ ? unit * Unit::temperature() : unit);
-    } else {
-        Cjj_ = nonnegative(block, "conductivity");
-    }
-    CHH_ = nonnegative(block, "magnetization_relaxation");
-    CEE_ = nonnegative(block, "polarization_relaxation");
+    // Each coefficient is a flux over its force: J / E, J / grad T, (entropy flux) / grad T, H / curl E, E / curl H.
+    // Ottinger's are over a power of the temperature more.
+    const Unit L = Unit::length(), J = Unit::value("D") / Unit::time(), E = Unit::value("E"), H = Unit::value("H");
+    const Unit entropy_flux = Unit::value("s") * L / Unit::time();
+    const Unit T = Unit::temperature(), T1 = ottinger_ ? T : Unit::one(), T2 = T1 * T1;
+    heat_ = TransportCoefficient::read(block, "heat_conduction", *ctx_, entropy_flux * L / T * (fourier_ ? T : T1 * T2));
+    sigma_ = TransportCoefficient::read(block, "conductivity", *ctx_, J / E * T1);
+    magnetization_ = TransportCoefficient::read(block, "magnetization_relaxation", *ctx_, H * L / E * T1);
+    polarization_ = TransportCoefficient::read(block, "polarization_relaxation", *ctx_, E * L / H * T1);
+    Cqq_ = heat_.value();
+    Cjj_ = sigma_.value();
+    CHH_ = magnetization_.value();
+    CEE_ = polarization_.value();
     Cqj_ = block.get<Real>("thermoelectric", 0.0);
     if (!std::isfinite(Cqj_)) throw ConfigError(block.path() + ".thermoelectric", "must be finite");
     if (fourier_ && Cqj_ != 0)
         throw ConfigError(block.path() + ".thermoelectric", "does not apply with heat_law: fourier");
     if (potential_ && Cqj_ != 0)
         throw ConfigError(block.path() + ".thermoelectric", "does not apply with heat_form: potential");
-    if (sigma_ && Cqj_ != 0)
-        throw ConfigError(block.path() + ".thermoelectric", "needs a constant conductivity");
+    Cqj_ = ctx_->scaled(Cqj_, J * L / T * T2);
+    if (Cqj_ != 0 && !(heat_.uniform() && sigma_.uniform()))
+        throw ConfigError(block.path() + ".thermoelectric", "needs a constant conductivity and heat_conduction, as numbers");
     if (Cqj_ * Cqj_ > Cqq_ * Cjj_)
         throw ConfigError(block.path() + ".thermoelectric",
                           "needs thermoelectric^2 <= heat_conduction * conductivity (a positive semidefinite "
                           "coefficient matrix)");
     if (block.has("hodge_star")) stars_ = read_maxwell_stars(block.child("hodge_star"), *ctx_);
-    // Each coefficient is a flux over its force: J / E, J / grad T, (entropy flux) / grad T, H / curl E, E / curl H.
-    // Ottinger's are over a power of the temperature more.
-    const Unit L = Unit::length(), J = Unit::value("D") / Unit::time(), E = Unit::value("E"), H = Unit::value("H");
-    const Unit entropy_flux = Unit::value("s") * L / Unit::time();
-    const Unit T = Unit::temperature(), T1 = ottinger_ ? T : Unit::one(), T2 = T1 * T1;
-    Cqq_ = ctx_->scaled(Cqq_, entropy_flux * L / T * (fourier_ ? T : T1 * T2));
-    Cqj_ = ctx_->scaled(Cqj_, J * L / T * T2);
-    Cjj_ = sigma_ ? 1 : ctx_->scaled(Cjj_, J / E * T1); // a profile is inside the star
-    CHH_ = ctx_->scaled(CHH_, H * L / E * T1);
-    CEE_ = ctx_->scaled(CEE_, E * L / H * T1);
 }
 
 DissipativeEM::~DissipativeEM() = default;
-
-Real DissipativeEM::conductivity(std::span<const Real> x) const
-{
-    if (!sigma_) return Cjj_;
-    const Real v = (*sigma_)(x);
-    if (!(v >= 0)) throw Error(path_ + ".conductivity: must be nonnegative, got " + std::to_string(v));
-    return std::max(v, Real(1e-100)); // the stars take positive weights only
-}
 
 void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
 {
@@ -228,31 +207,33 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     spaces_.clear();
     for (std::size_t i = 0; i < vars.size(); ++i) spaces_.push_back(vars.space(vars[i].name));
     // The conductivity as a weight inside the star, or null.
-    const declib::MaterialPtr sigma = conductivity_weight(stars.electric);
     try {
+        const declib::MaterialPtr sigma = conductivity_weight(stars.electric), heat = heat_weight(stars.electric),
+                                  magnetization = magnetization_.weight(*ctx_, declib::FieldKind::NMinusOneForm),
+                                  resistance = polarization_.weight(*ctx_, declib::FieldKind::OneForm, true); // 1 / C_EE
         if (stars.electric.is_diagonal()) {
             o.star1 = star_weights(o.S1);
             o.starJ = star_weights(o.S1, sigma);
-            auto wE = star_weights(o.T2);
-            o.starE = make(o.S1);
-            check(VecCopy(wE->global_vec(), o.starE->global_vec()));
+            o.starQ = star_weights(o.S1, heat);
+            o.starE = std::make_unique<declib::Form>(declib::valuewise::divide(1, *star_weights(o.S1, resistance)));
         } else {
             declib::HodgeOptions primal = stars.electric;
             primal.sparse_from.fill(declib::Complex::Primal);
             if (!vertices_) {
                 o.mass1 = mass_matrix(o.S1, primal);
                 o.massJ = sigma ? mass_matrix(o.S1, primal, sigma) : o.mass1;
+                o.massQ = heat ? mass_matrix(o.S1, primal, heat) : o.mass1;
             }
             if (CEE_ > 0 && !vertices_) {
                 // f^T W f = <f, star f> for the dual faces' form f: constrained_star() after the signs of the pairing.
                 declib::Form signs = o.S1->zeros();
                 check(VecCopy(o.sign_D, signs.global_vec()));
-                o.massE = declib::diagonal(std::move(signs)) * constrained_star(o.T2, o.S1, stars.electric, nullptr, walls) *
+                o.massE = declib::diagonal(std::move(signs)) * constrained_star(o.T2, o.S1, stars.electric, resistance, walls) *
                           declib::layout_identity(o.S1, o.T2);
             }
         }
-        if (stars.magnetic.is_diagonal()) o.star2 = star_weights(o.S2);
-        else if (!vertices_) o.mass2 = mass_matrix(o.S2, stars.magnetic);
+        if (stars.magnetic.is_diagonal()) o.star2 = star_weights(o.S2, magnetization);
+        else if (!vertices_) o.mass2 = mass_matrix(o.S2, stars.magnetic, magnetization);
         if (vertices_) {
             // On a mesh that is not orthogonal the energy's collocation star enters with the `split` metric stencil, a sum of
             // squares on every mesh; its `averaged` stencil is one only where the mesh is little skewed.
@@ -261,15 +242,16 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
                 if (!stars_ && skewed && star.scheme == declib::HodgeScheme::Collocation) star.metric_stencil = declib::MetricStencil::Split;
                 return star;
             };
-            if (Cqq_ > 0 || (Cjj_ > 0 && !sigma)) o.vertex1 = declib::WeightedMass::create(o.S1, weights(stars.electric));
+            if ((Cqq_ > 0 && !heat) || (Cjj_ > 0 && !sigma)) o.vertex1 = declib::WeightedMass::create(o.S1, weights(stars.electric));
             if (Cjj_ > 0) o.vertexJ = sigma ? declib::WeightedMass::create(o.S1, weights(stars.electric), sigma) : o.vertex1;
-            if (CHH_ > 0) o.vertex2 = declib::WeightedMass::create(o.S2, weights(stars.magnetic));
+            if (Cqq_ > 0) o.vertexQ = heat ? declib::WeightedMass::create(o.S1, weights(stars.electric), heat) : o.vertex1;
+            if (CHH_ > 0) o.vertex2 = declib::WeightedMass::create(o.S2, weights(stars.magnetic), magnetization);
             if (CEE_ > 0) {
                 // The same matrix on both sides, so that the temperatures cancel in the field equations.
                 declib::HodgeOptions primal = weights(stars.electric);
                 primal.sparse_from.fill(declib::Complex::Primal);
-                o.vertexE = o.vertex1 ? o.vertex1 : declib::WeightedMass::create(o.S1, weights(stars.electric));
-                o.fieldE = constrained_star(o.T2, o.S1, primal, nullptr, walls) * declib::layout_identity(o.S1, o.T2);
+                o.vertexE = o.vertex1 && !resistance ? o.vertex1 : declib::WeightedMass::create(o.S1, weights(stars.electric), resistance);
+                o.fieldE = constrained_star(o.T2, o.S1, primal, resistance, walls) * declib::layout_identity(o.S1, o.T2);
             }
         }
         if (Cqq_ > 0 && potential_) o.stiffness = declib::transpose(o.d0) * heat_mass().first * o.d0;
@@ -347,7 +329,7 @@ void DissipativeEM::vertex_terms(const declib::Expr& T, const declib::Expr& E, c
             if (aD) j.G = vw::multiply(wall, aD);
         }
         std::vector<Expr> yq, yj;
-        if (heat) couple(*o.vertex1, q, q, Cqq_, fourier_ ? 2 : ottinger_ ? 4 : 1, yq);
+        if (heat) couple(*o.vertexQ, q, q, Cqq_, fourier_ ? 2 : ottinger_ ? 4 : 1, yq);
         if (o.ohmic) couple(*o.vertexJ, j, j, Cjj_, ottinger_ ? 2 : 1, yj);
         if (Cqj_ != 0) {
             const Real C = ottinger_ ? -Cqj_ : Cqj_;
@@ -445,23 +427,24 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
                 const Expr q = Cq != 0 ? Cq * vw::multiply(pq, fq) : Expr(), j = Cj != 0 ? Cj * vw::multiply(pj, fj) : Expr();
                 return (*M)(q && j ? q + j : q ? q : j);
             };
-            if (heat) yq = vw::multiply(pq, row(o.mass1, Cqq_, cross));
+            if (heat) yq = vw::multiply(pq, row(o.massQ, Cqq_, cross));
             if (ohmic) yj = vw::multiply(pj, row(o.massJ, cross, Cjj_));
         } else {
             const Expr s1 = vw::divide(cst(*o.star1, "|star1|"), A1); // |star| / T on the edges
-            const Expr sJ = sigma_ ? vw::divide(cst(*o.starJ, "|star1 sigma|"), A1) : s1;
+            const Expr sQ = heat_.uniform() ? s1 : vw::divide(cst(*o.starQ, "|star1 C_qq|"), A1);
+            const Expr sJ = !sigma_.uniform() ? vw::divide(cst(*o.starJ, "|star1 sigma|"), A1) : s1;
             Expr kqq, kqj, kjj;
             if (ottinger_) {
                 const Expr T2e = vw::multiply(A1, A1);
-                kqq = vw::multiply(s1, vw::divide(Cqq_, vw::multiply(T2e, A1)));
+                kqq = vw::multiply(sQ, vw::divide(Cqq_, vw::multiply(T2e, A1)));
                 kqj = vw::multiply(vw::multiply(s1, vw::divide(-Cqj_, T2e)), wall);
                 kjj = vw::multiply(vw::multiply(sJ, vw::divide(Cjj_, A1)), wall);
             } else {
-                kqq = Cqq_ * s1;
+                kqq = Cqq_ * sQ;
                 kqj = vw::multiply(Cqj_ * s1, wall);
                 kjj = vw::multiply(Cjj_ * sJ, wall);
             }
-            if (ends) kqq = Cqq_ * vw::divide(cst(*o.star1, "|star1|"), ends);
+            if (ends) kqq = Cqq_ * vw::divide(cst(*o.starQ, "|star1 C_qq|"), ends);
             std::vector<Expr> yq_terms, yj_terms;
             if (fq) {
                 yq_terms.push_back(vw::multiply(kqq, fq));
@@ -550,7 +533,7 @@ std::string DissipativeEM::step_obstacle(Conduction how, bool open) const
     if (fields && stars_ && !(maxwell->stars().diagonal() && stars_->diagonal()))
         return "the bracket has a hodge_star of its own, so the field does not decay at one rate";
     if (electric || open)
-        if (const std::string why = ElectricStep::obstacle(*maxwell, how, !sigma_, open, CHH_ > 0); !why.empty()) return why;
+        if (const std::string why = ElectricStep::obstacle(*maxwell, how, sigma_.uniform(), open, CHH_ > 0); !why.empty()) return why;
     try {
         if (Cjj_ > 0 && !maxwell->stars().electric.is_diagonal()) (void)energy_mass();
         if (Cqq_ > 0) (void)heat_mass();
@@ -564,12 +547,13 @@ std::pair<declib::OpPtr, declib::OpPtr> DissipativeEM::heat_mass() const
 {
     const auto& o = *ops_;
     const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
-    const declib::OpPtr low = mass_matrix(o.S1, maxwell.low_order_star());
-    if (o.star1) return {declib::diagonal(o.star1->copy()), low};
-    if (o.mass1) return {o.mass1, low};
+    const declib::HodgeOptions sparse = maxwell.low_order_star();
+    const declib::OpPtr low = mass_matrix(o.S1, sparse, heat_.tensor() ? heat_.diagonal_weight(*ctx_) : heat_weight(sparse));
+    if (o.starQ) return {declib::diagonal(o.starQ->copy()), low};
+    if (o.massQ) return {o.massQ, low};
     declib::HodgeOptions primal = stars_ ? stars_->electric : maxwell.stars().electric;
     primal.sparse_from.fill(declib::Complex::Primal);
-    return {mass_matrix(o.S1, primal), low};
+    return {mass_matrix(o.S1, primal, heat_weight(primal)), low};
 }
 
 const declib::OpPtr& DissipativeEM::energy_mass() const
@@ -584,16 +568,23 @@ const declib::OpPtr& DissipativeEM::energy_mass() const
 
 declib::MaterialPtr DissipativeEM::conductivity_weight(const declib::HodgeOptions& star) const
 {
-    if (!sigma_) return nullptr;
     const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(H_);
-    if (maxwell && CellAverage::applies(*ctx_, star)) {
-        const CellAverage cells(*ctx_);
-        return cells.material([this, cells, maxwell](std::span<const Real> x, std::span<Real> v) {
-            cells.conduction([this](std::span<const Real> y) { return conductivity(y); },
-                             [maxwell](std::span<const Real> y) { return maxwell->permittivity(y); }, x, v);
-        }, declib::FieldKind::OneForm);
-    }
-    return sampled_material(*ctx_, [this](std::span<const Real> x) { return conductivity(x); }, InterfaceMean::Arithmetic);
+    if (sigma_.uniform() || sigma_.tensor() || !maxwell || !CellAverage::applies(*ctx_, star)) return sigma_.weight(*ctx_);
+    const CellAverage cells(*ctx_);
+    return cells.material([this, cells, maxwell](std::span<const Real> x, std::span<Real> v) {
+        cells.conduction([this](std::span<const Real> y) { return sigma_.at(y); },
+                         [maxwell](std::span<const Real> y) { return maxwell->permittivity(y); }, x, v);
+    }, declib::FieldKind::OneForm);
+}
+
+declib::MaterialPtr DissipativeEM::heat_weight(const declib::HodgeOptions& star) const
+{
+    if (heat_.uniform() || heat_.tensor() || !CellAverage::applies(*ctx_, star)) return heat_.weight(*ctx_);
+    // The heat flux through an interface is continuous, as D is: layers in series along an edge.
+    const CellAverage cells(*ctx_);
+    return cells.material([this, cells](std::span<const Real> x, std::span<Real> v) {
+        cells.layered([this](std::span<const Real> y) { return heat_.at(y); }, x, v);
+    }, declib::FieldKind::OneForm);
 }
 
 void DissipativeEM::advance(State& x, Real dt) const { advance_electric(x, nullptr, dt, Conduction::Exact); }
@@ -664,14 +655,16 @@ void DissipativeEM::advance_electric(State& x, const declib::Form* source, Real 
             medium.emplace();
             medium->mass = maxwell.stars().electric.is_diagonal() ? declib::diagonal(o.starJ->copy()) : energy_mass();
             const declib::HodgeOptions low = maxwell.low_order_star();
-            medium->low = Cjj_ * mass_matrix(o.S1, low, conductivity_weight(low));
-            if (!sigma_) {
+            medium->low = Cjj_ * mass_matrix(o.S1, low, sigma_.tensor() ? sigma_.diagonal_weight(*ctx_) : conductivity_weight(low));
+            medium->tensor = sigma_.tensor();
+            if (sigma_.uniform()) {
                 medium->mass = Cjj_ * medium->mass;
                 medium->uniform = Cjj_;
             }
-            medium->sigma = [this](std::span<const Real> p) { return conductivity(p); };
+            medium->sigma = [this](std::span<const Real> p) { return sigma_.at(p); };
         }
-        step_->field = std::make_unique<ElectricStep>(*ctx_, maxwell, how, std::move(medium), open, CHH_);
+        step_->field = std::make_unique<ElectricStep>(*ctx_, maxwell, how, std::move(medium), open, CHH_, magnetization_.weight(*ctx_, declib::FieldKind::NMinusOneForm),
+                                                      magnetization_.diagonal_weight(*ctx_, declib::FieldKind::NMinusOneForm));
     }
     // The graph ends with s where the heat stays where it arises, else with the heats.
     const bool stays = lossy && !(Cqq_ > 0);
@@ -721,7 +714,7 @@ void DissipativeEM::advance_magnetic(State& x, const declib::Form& source, Real 
     if (!step_->relaxation || step_->h != dt) {
         step_->h = dt;
         const ImplicitField::Maps maps(maxwell);
-        auto mass = maxwell.edge_mass(false);
+        auto mass = maxwell.edge_mass_of(polarization_.weight(*ctx_, declib::FieldKind::OneForm, true), polarization_.diagonal_weight(*ctx_, declib::FieldKind::OneForm, true));
         for (declib::OpPtr* m : {&mass.mass, &mass.low})
             if (*m) *m = (1 / CEE_) * *m;
         if (mass.inverse) mass.inverse = CEE_ * mass.inverse;

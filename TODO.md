@@ -114,7 +114,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
 | [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
-| [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
+| [X5](#x5) | Dissipative electrodynamics: Hall conductivity, and ports for heat at the walls | New | Later |  |
 | [X7](#x7) | Material interfaces at an angle to the grid, and order 4 across an interface | Fix | Later |  |
 
 ### Prescribed advection and Hodge Laplacian
@@ -455,12 +455,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 
 ### Maxwell and dissipative electrodynamics: details
 
-- <a id="x5"></a>**X5. Dissipative electrodynamics: more physics (relaxation force on any layout, tensor
-  coefficients, Ohm's law)**
-  <br>Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the polarization-relaxation
-  force a_s ^ dH (it identifies dual faces with primal edges, which only the Yee layout allows); tensor
-  (anisotropic) and spatially varying coefficients; port-Hamiltonian boundaries; the electromagnetic momentum
-  balance; a current that depends on the state (Ohm's law outside the bracket) in staggered methods.
+- <a id="x5"></a>**X5. Dissipative electrodynamics: Hall conductivity, and ports for heat at the walls**
+  <br>A current across a magnetic field (Hall effect) is skew, so it belongs in an antisymmetric bracket, and in the implicit step of D of
+  `leapfrog-ohmic`, whose matrix is then not symmetric. The walls are adiabatic: a wall with a given temperature or heat flux, as the
+  `transmissive` and `inflow` faces are for the waves. On a mesh other than straight-on-primal the relaxation force of polarization needs a
+  DecLib++ wedge of a straight and a twisted form with one value per edge.
 - <a id="x13"></a>**X13. Open boundaries of `maxwell` that reflect less, and ports in a wall**
   <br>The `transmissive` and `inflow` faces have the first-order (Silver–Müller) condition, which reflects
   (1 - cos θ) / (1 + cos θ) of a wave at the angle θ. An absorbing layer (PML, with its memory variables as further states, or a

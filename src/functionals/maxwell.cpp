@@ -54,7 +54,8 @@ MaxwellStars read_maxwell_stars(const Config& block, const DecContext& ctx)
 MaxwellHamiltonian::MaxwellHamiltonian(std::shared_ptr<const DecContext> ctx, const Config& block)
     : ctx_(std::move(ctx)), path_(block.path())
 {
-    block.expect_keys({"type", "epsilon", "mu", "internal_energy", "hodge_star"});
+    block.expect_keys({"type", "epsilon", "mu", "internal_energy", "hodge_star", "momentum"});
+    momentum_ = block.get<bool>("momentum", false);
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "maxwell needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
     // In scaled variables mu holds the factor (velocity scale / light speed)^2 of the magnetic energy.
@@ -239,12 +240,26 @@ declib::HodgeOptions MaxwellHamiltonian::low_order_star() const
 
 MaxwellHamiltonian::EdgeMass MaxwellHamiltonian::edge_mass(bool medium) const
 {
+    if (!medium) return edge_mass_of(nullptr, nullptr);
+    const Real factor = eps_.profile ? 1 : eps_.value;
+    EdgeMass m = edge_masses(weight(eps_, stars_.electric), weight(eps_, low_order_star()), factor);
+    if (!m.mass) m.inverse = starE_;
+    return m;
+}
+
+MaxwellHamiltonian::EdgeMass MaxwellHamiltonian::edge_mass_of(const declib::MaterialPtr& weight, const declib::MaterialPtr& low) const
+{
+    EdgeMass m = edge_masses(weight, low, 1);
+    if (!m.mass) m.inverse = constrained_star(starE_->domain(), starE_->range(), stars_.electric, weight, ctx_->regions(BoundaryType::SlipWall));
+    return m;
+}
+
+MaxwellHamiltonian::EdgeMass MaxwellHamiltonian::edge_masses(const declib::MaterialPtr& weight, const declib::MaterialPtr& low, Real factor) const
+{
     const declib::SpacePtr &flux = starE_->domain(), &edges = starE_->range();
-    const auto mass = [&](const declib::HodgeOptions& star) -> declib::OpPtr {
-        const declib::MaterialPtr eps = medium ? weight(eps_, star) : nullptr;
-        const Real factor = medium && !eps ? eps_.value : 1;
+    const auto mass = [&](const declib::HodgeOptions& star, const declib::MaterialPtr& w) -> declib::OpPtr {
         if (star.is_diagonal()) {
-            const auto inverse = declib::HodgeStar::create(flux, star, eps ? eps->reciprocal() : nullptr);
+            const auto inverse = declib::HodgeStar::create(flux, star, w ? w->reciprocal() : nullptr);
             declib::Form ones = flux->zeros();
             ones.fill(1);
             return declib::diagonal(declib::valuewise::divide(factor, declib::valuewise::abs((*inverse)(ones))));
@@ -252,24 +267,26 @@ MaxwellHamiltonian::EdgeMass MaxwellHamiltonian::edge_mass(bool medium) const
         declib::HodgeOptions o = star;
         o.collocation_variant = declib::CollocationVariant::Mass;
         o.galerkin_variant = declib::GalerkinVariant::Mass;
-        return factor * mass_matrix_of(*declib::HodgeStar::create(edges, o, eps));
+        return factor * mass_matrix_of(*declib::HodgeStar::create(edges, o, w));
     };
     EdgeMass m;
-    m.low = mass(low_order_star());
-    if (stars_.electric.is_diagonal() || stars_.electric.sparse_from[1] == declib::Complex::Primal) m.mass = mass(stars_.electric);
-    else if (medium) m.inverse = starE_;
-    else m.inverse = constrained_star(flux, edges, stars_.electric, nullptr, ctx_->regions(BoundaryType::SlipWall));
+    m.low = mass(low_order_star(), low);
+    if (stars_.electric.is_diagonal() || stars_.electric.sparse_from[1] == declib::Complex::Primal) m.mass = mass(stars_.electric, weight);
     return m;
 }
 
 MaxwellHamiltonian::FaceStar MaxwellHamiltonian::face_star(bool medium) const
 {
-    const declib::SpacePtr& faces = starH_->domain();
-    const auto star = [&](const declib::HodgeOptions& o) -> declib::OpPtr {
-        const declib::MaterialPtr mu = medium ? weight(mu_, o) : nullptr;
-        return (medium && !mu ? 1 / mu_.value : 1) * declib::OpPtr(declib::HodgeStar::create(faces, o, mu ? mu->reciprocal() : nullptr));
-    };
-    return {medium ? starH_ : star(stars_.magnetic), star(low_order_star())};
+    if (!medium) return face_star_of(nullptr, nullptr);
+    const declib::HodgeOptions low = low_order_star();
+    const declib::MaterialPtr mu = weight(mu_, low);
+    return {starH_, (mu ? 1 : 1 / mu_.value) * declib::OpPtr(declib::HodgeStar::create(starH_->domain(), low, mu ? mu->reciprocal() : nullptr))};
+}
+
+MaxwellHamiltonian::FaceStar MaxwellHamiltonian::face_star_of(const declib::MaterialPtr& weight, const declib::MaterialPtr& low) const
+{
+    const auto star = [&](const declib::HodgeOptions& o, const declib::MaterialPtr& w) { return declib::OpPtr(declib::HodgeStar::create(starH_->domain(), o, w)); };
+    return {star(stars_.magnetic, weight), star(low_order_star(), low)};
 }
 
 std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
@@ -364,6 +381,17 @@ void MaxwellHamiltonian::statistics(const State& x, StatsRow& row) const
     row.add("electric_energy", stats_(x, "electric energy", [this](const StateExprs& v) {
         return 0.5 * declib::pair(v[iD_], electric_field(v[iD_]));
     }), Unit::energy());
+    if (momentum_)
+        // P . a = int D x B . a = <D, i_a B>, for the constant fields a.
+        for (std::size_t a = 0; a < 3; ++a)
+            row.add(std::string("momentum_") + "xyz"[a], stats_(x, std::string("momentum ") + "xyz"[a], [this, a](const StateExprs& v) {
+                const auto contract = declib::InteriorProduct::create(starE_->domain(), starH_->domain(), declib::ExtrusionScheme::centered());
+                declib::Form along = starE_->domain()->from_vector_field([a](std::span<const Real>, std::span<Scalar> u) {
+                    std::fill(u.begin(), u.end(), 0);
+                    u[a] = 1;
+                }, declib::FieldKind::NMinusOneForm);
+                return declib::pair(v[iD_], (*contract)(declib::Expr::constant(std::move(along), "a"), v[iB_]));
+            }), Unit::energy() * Unit::time() / Unit::length());
     row.add("magnetic_energy", stats_(x, "magnetic energy", [this](const StateExprs& v) {
         return 0.5 * declib::pair(v[iB_], (*starH_)(v[iB_]));
     }), Unit::energy());

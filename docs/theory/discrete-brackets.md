@@ -751,6 +751,10 @@ For $\Lambda_E$ the star of the dual faces is the inverse of the edges' matrix. 
 $\sigma P(PM_1P)^{-1}P\sigma$, where $P$ drops the wall edges and $\sigma$ are the signs of the pairing of the dual faces. The signs
 matter: they differ between the directions of the edges, which $M_1$ couples on non-orthogonal grids.
 
+**Coefficients that vary.** A coefficient $c(x)$, a number or a symmetric tensor, goes into the matrix of its process: $\int \alpha\cdot c\,\beta\,dx$ in the
+place of $\int\alpha\cdot\beta\,dx$, for the edges or the faces. For polarization relaxation it is $f^TM_{1/c}^{-1}f$ with $1/c$ inside $M$. The
+matrices stay symmetric and positive semidefinite, so the structure does not change.
+
 **Fourier's law.** With the diagonal star, $a_s = 1$ and the edge weight $w_e$, the heat that an edge $e = (1, 2)$ brings to
 its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
 $\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore

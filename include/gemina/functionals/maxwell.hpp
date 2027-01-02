@@ -80,6 +80,12 @@ struct MaxwellStars {
  *
  * Statistics: `electric_energy`, `magnetic_energy`, and with an internal
  * energy `internal_energy`, `min_T`, `max_T`.
+ *
+ * **Momentum.** `momentum: true` adds `momentum_x`, `momentum_y` and `momentum_z`, the components of int D x B dx, as <D, i_a B>
+ * with the contraction by the unit vectors a (centered extrusion). In a uniform medium without losses and sources they are
+ * constant on a periodic box of equal cells, to round-off in space, for every star, as translation is a symmetry of the grid.
+ * What the fields lose to conduction there is the momentum that the medium gains, int (rho E + J x B) dx dt; a wall takes up its
+ * pressure, and a medium that varies in space its share.
  */
 class MaxwellHamiltonian final : public Hamiltonian {
 public:
@@ -157,12 +163,16 @@ public:
     };
     /// @brief The mass matrix with the weight epsilon (@p medium), or 1.
     [[nodiscard]] EdgeMass edge_mass(bool medium = true) const;
+    /// @brief That with @p weight in the place of epsilon (null: 1), and @p low for the sparse one.
+    [[nodiscard]] EdgeMass edge_mass_of(const declib::MaterialPtr& weight, const declib::MaterialPtr& low) const;
     /// @brief The map from a B to an H with the magnetic star, and that of the star with the fewest neighbours.
     struct FaceStar {
         declib::OpPtr star, low;
     };
     /// @brief The magnetic star with the weight 1 / mu (@p medium), or 1.
     [[nodiscard]] FaceStar face_star(bool medium = true) const;
+    /// @brief That with @p weight in the place of 1 / mu (null: 1), and @p low for the sparse one.
+    [[nodiscard]] FaceStar face_star_of(const declib::MaterialPtr& weight, const declib::MaterialPtr& low) const;
     /// @brief The star of EdgeMass::low and FaceStar::low.
     [[nodiscard]] declib::HodgeOptions low_order_star() const;
     /**
@@ -196,6 +206,9 @@ public:
     [[nodiscard]] std::optional<declib::ScalarExpr> expression(const StateExprs& x) const override;
 
 private:
+    /// The mass matrices of edge_mass() with the weight @p weight, and @p low for the sparse one, times @p factor; no inverse.
+    [[nodiscard]] EdgeMass edge_masses(const declib::MaterialPtr& weight, const declib::MaterialPtr& low, Real factor) const;
+
     struct Coefficient {
         Real value = 1;
         std::unique_ptr<ScalarField> profile;
@@ -227,6 +240,7 @@ private:
     declib::OpPtr wall_mask_D_;               // the mask as a diagonal operator on the space of D
     std::unique_ptr<declib::Form> abs_volume_, inv_cV_; // |V_i| and 1 / (c V_i) in the layout of s
     MaxwellStars stars_;
+    bool momentum_ = false;
     declib::OpPtr star_D_, star_J_; // D = eps star E and its version without eps (electric stars but the diagonal)
     declib::OpPtr curl_, dual_curl_; // d on E and on H, for largest_frequency()
     Real speed_ = 1;

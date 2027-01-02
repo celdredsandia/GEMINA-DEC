@@ -31,8 +31,9 @@ std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, 
 }
 
 ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, Conduction how, std::optional<Conductor> conductor,
-                           const AbsorbingBoundary* open, Real magnetization)
-    : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), magnetization_(magnetization), flux_(H.electric_star()->domain()),
+                           const AbsorbingBoundary* open, Real magnetization, declib::MaterialPtr relaxation, declib::MaterialPtr relaxation_low)
+    : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), magnetization_(magnetization), relaxation_(std::move(relaxation)),
+      relaxation_low_(std::move(relaxation_low)), flux_(H.electric_star()->domain()),
       edges_(H.electric_star()->range())
 {
     namespace vw = declib::valuewise;
@@ -47,7 +48,7 @@ ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, C
 
     if (magnetization_ > 0) {
         // The pairing of H with a dE, whose signs are those of B.
-        const declib::OpPtr star = H.face_star(false).star;
+        const declib::OpPtr star = H.face_star_of(relaxation_, relaxation_low_).star;
         const declib::SpacePtr& faces = star->domain();
         declib::Form sb = faces->zeros();
         Vec b = declib::TopologicalPairing::signs(*faces);
@@ -85,7 +86,7 @@ bool ElectricStep::prepare(Real h)
             for (declib::Form* f : {&factors_->dd, &factors_->da, &factors_->aa}) *f = declib::valuewise::multiply(*f, *heating_);
         return false;
     }
-    if (magnetization_ > 0 || H_->stars().electric.sparse_from[1] == declib::Complex::Dual) {
+    if (magnetization_ > 0 || (conductor_ && conductor_->tensor) || H_->stars().electric.sparse_from[1] == declib::Complex::Dual) {
         ImplicitField::Part rest;
         const auto add = [&rest](const declib::OpPtr& op, const declib::OpPtr& low) {
             rest = rest.op ? ImplicitField::Part{rest.op + op, rest.low + low} : ImplicitField::Part{op, low};
@@ -93,7 +94,7 @@ bool ElectricStep::prepare(Real h)
         if (conductor_) add((h / 2) * conductor_->mass, (h / 2) * conductor_->low);
         if (open_) add((h / 2) * open_->admittance(), (h / 2) * open_->admittance());
         if (magnetization_ > 0) {
-            const auto curls = ImplicitField::Maps(*H_).curl_curl(H_->face_star(false));
+            const auto curls = ImplicitField::Maps(*H_).curl_curl(H_->face_star_of(relaxation_, relaxation_low_));
             add((h / 2 * magnetization_) * curls.op, (h / 2 * magnetization_) * curls.low);
         }
         solve_ = std::make_shared<ImplicitField>(*H_, H_->edge_mass(), rest, "electric_step_");

@@ -12,6 +12,7 @@
 
 #include "gemina/discrete/conduction_factors.hpp"
 #include "gemina/functionals/maxwell.hpp"
+#include "gemina/functionals/transport_coefficient.hpp"
 #include "gemina/system/bracket.hpp"
 
 namespace gemina {
@@ -97,6 +98,9 @@ class AbsorbingBoundary;
  *   electrodynamics notes, used as given.
  * - `ottinger`: Öttinger's coefficients, hatted with the local temperature:
  *   C_qq / T^3, -C_qj / T^2, C_jj / T, C_HH / T, C_EE / T.
+ *
+ * **Coefficients.** Each of the four, without `thermoelectric`, is a number, a profile or a tensor (TransportCoefficient); the
+ * last two are weights inside the stars.
  *
  * **Heat law.** With a constant C_qq the heat flux is -C_qq T dT. `heat_law: fourier` (default: `coefficients`)
  * reads `heat_conduction` as the conductivity kappa of Fourier's law, heat flux -kappa dT, instead: the weight on an
@@ -207,13 +211,13 @@ private:
     void take_up(State& x, const declib::Form& q, Real dt) const;
     /// The heats of edges and faces (either may be empty) as those of the vertices, in the layout of s.
     [[nodiscard]] declib::Expr share(const declib::Expr& edges, const declib::Expr& faces) const;
-    /// The mass matrix of the edges without a weight, and a sparse equivalent, for heat conduction.
+    /// The mass matrix of the edges with the weight of heat conduction, and a sparse equivalent, for heat conduction.
     [[nodiscard]] std::pair<declib::OpPtr, declib::OpPtr> heat_mass() const;
 
-    /// The conductivity at a point, in the solver's variables (Cjj_, or its profile, at least 1e-100).
-    [[nodiscard]] Real conductivity(std::span<const Real> x) const;
-    /// The conductivity's profile as a weight for the stars, or null.
+    /// The conductivity as a weight for the star @p star, or null for a number.
     [[nodiscard]] declib::MaterialPtr conductivity_weight(const declib::HodgeOptions& star) const;
+    /// That of heat conduction.
+    [[nodiscard]] declib::MaterialPtr heat_weight(const declib::HodgeOptions& star) const;
     /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
     [[nodiscard]] const declib::OpPtr& energy_mass() const;
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
@@ -230,7 +234,8 @@ private:
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
     ScalarNodes stats_; // the entropy production as a scalar graph
-    std::unique_ptr<ScalarField> sigma_; // the conductivity where it varies in space; it is inside the star then, and Cjj_ is 1
+    // The coefficients. One that is no number is a weight inside the stars, and C.._ is 1.
+    TransportCoefficient heat_, sigma_, magnetization_, polarization_;
     std::vector<declib::BoundaryRegion> walls_;
     std::size_t variables_ = 0;            // the number of variables
     std::vector<declib::SpacePtr> spaces_;   // their spaces

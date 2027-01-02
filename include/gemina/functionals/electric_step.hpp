@@ -44,6 +44,7 @@ public:
         declib::OpPtr low;                                 ///< That of MaxwellHamiltonian::low_order_star(), for a preconditioner.
         std::function<Real(std::span<const Real>)> sigma;  ///< At a point, for the solve; must outlive the step.
         std::optional<Real> uniform;                       ///< sigma where it is constant.
+        bool tensor = false;                               ///< sigma is a tensor, which only the matrices have.
     };
 
     /**
@@ -52,10 +53,12 @@ public:
      * @param how  Exact or midpoint.
      * @param conductor The medium, or nothing.
      * @param open The open faces, or null. Must outlive the step, as @p ctx and @p H must.
-     * @param magnetization The coefficient c of magnetization relaxation.
+     * @param magnetization The coefficient c of magnetization relaxation, a number.
+     * @param relaxation A weight inside the star M of magnetization relaxation, or null.
+     * @param relaxation_low That for the sparse star of the preconditioner.
      */
     ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, Conduction how, std::optional<Conductor> conductor, const AbsorbingBoundary* open,
-                 Real magnetization = 0);
+                 Real magnetization = 0, declib::MaterialPtr relaxation = nullptr, declib::MaterialPtr relaxation_low = nullptr);
 
     /// @brief Why there is no step for these losses, or empty. @p uniform_sigma: no conductor, or a constant sigma.
     [[nodiscard]] static std::string obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open, bool magnetization = false);
@@ -82,6 +85,7 @@ private:
     std::optional<Conductor> conductor_;
     const AbsorbingBoundary* open_;
     Real magnetization_;
+    declib::MaterialPtr relaxation_, relaxation_low_;
     declib::OpPtr curl_, face_mass_;       // E -> dE, and M on the faces in their layout
     declib::SpacePtr flux_, edges_;
     declib::OpPtr to_edges_, to_flux_;     // D as a covector on the edges, and back

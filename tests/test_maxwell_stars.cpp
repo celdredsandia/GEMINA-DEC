@@ -171,6 +171,41 @@ TEST_F(MaxwellStars, OrdersAgainstExactModes)
     }
 }
 
+TEST_F(MaxwellStars, TheMomentumOfTheFieldsIsConstantOnAPeriodicBox)
+{
+    for (const char* star : {"{scheme: diagonal}", "{scheme: collocation, order: 4, tolerance: 1e-13}", "{scheme: galerkin, tolerance: 1e-13}"}) {
+        // A plane wave carries its energy over c along k.
+        Config c = Config::load_string(config(star, 12, "box", false, "method: rk4, dt: 0.01, num_steps: 1", ", epsilon: 4.0, momentum: true"));
+        c.set("initial-conditions.params.epsilon", "4.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = dynamic_cast<const MetriplecticSystem&>(sim.system());
+        const auto momentum = [&](const State& x) {
+            StatsRow row;
+            sys.statistics(0, x, row);
+            return std::array<Real, 4>{row.get("momentum_x"), row.get("momentum_y"), row.get("momentum_z"), row.get("energy")};
+        };
+        const auto wave = momentum(sim.state());
+        const Real size = wave[3] * 2; // U / c with c = 1 / 2
+        EXPECT_NEAR(wave[0] / size, std::sqrt(0.5), 0.06) << star;
+        EXPECT_NEAR(wave[1] / size, std::sqrt(0.5), 0.06) << star;
+        EXPECT_NEAR(wave[2] / size, 0, 1e-12) << star;
+        // Rough fields without charge: P is bilinear, so that its rate is half of P(x + v) - P(x - v) for the tendency v.
+        const std::size_t iD = sys.variables().index("D"), iB = sys.variables().index("B");
+        State x = sim.state().copy(), v = x.copy();
+        const auto curl_H = declib::ExteriorDerivative::create(sys.variables().dual_space("B")), curl_E = declib::ExteriorDerivative::create(sys.variables().dual_space("D"));
+        Gradient potentials = sys.variables().make_gradient(); // in D a 1-form for B, in B one for D
+        randomize(potentials, 3);
+        x[iD].axpy(1, (*curl_H)(potentials[iB]));
+        x[iB].axpy(1, (*curl_E)(potentials[iD]));
+        sys.rhs(0, x, v);
+        State up = x.copy(), down = x.copy();
+        up.axpy(1, v);
+        down.axpy(-1, v);
+        const auto P = momentum(up), Q = momentum(down);
+        for (int a = 0; a < 3; ++a) EXPECT_LT(std::abs(P[a] - Q[a]), 1e-9 * (P[3] + Q[3])) << star << a;
+    }
+}
+
 TEST_F(MaxwellStars, AJumpOfTheMaterialOnAGridPlaneIsAveraged)
 {
     // A cavity half filled with a dielectric. Without the mean of eps on the edges in the interface the metric-averaged and

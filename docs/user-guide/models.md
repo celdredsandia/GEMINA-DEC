@@ -1117,6 +1117,7 @@ at the configs' resolutions:
 | `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
 | `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
+| `magnetized-conductor.yaml` | a plane wave in a medium that conducts current and heat along one oblique direction | shadow energy to 1e-12 |
 | `heat-conduction-high-order.yaml` | heat conduction alone, `heat_form: potential` with a fourth-order star | internal energy to 1e-12 |
 | `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
@@ -1191,6 +1192,16 @@ any coefficients and any state (see
   `epsilon`: an edge takes the mean of the profile over its dual face. With `ottinger` the profile is $C_{jj}$. It
   does not combine with `thermoelectric`. On non-orthogonal meshes a jump needs `galerkin` or collocation with
   `metric_stencil: split`; the averaged stencils refuse it, because they are no sums of squares there.
+- **Coefficients that vary in space or with the direction.** `heat_conduction`, `magnetization_relaxation` and `polarization_relaxation`
+  take a profile block too, and every one of the four a tensor. `{tensor: [1, 2, 3]}` has the values along $x$, $y$ and $z$ (along the
+  grid lines on orthogonal mapped meshes), `{tensor: [xx, xy, xz, yy, yz, zz]}` is a symmetric matrix, and
+  `{parallel: 10, perpendicular: 0.1, direction: [1, 1, 0]}` is a medium that conducts better along one direction, such as a strongly magnetized
+  plasma. An optional `profile` block inside multiplies the tensor. All are weights inside the star, like the profile of `conductivity`.
+  - The `galerkin` and `metric-averaged` stars take every tensor. The diagonal and collocation stars take three entries, not a matrix with entries off the diagonal.
+  - Entries along the axes may be zero, a matrix must be positive definite. `polarization_relaxation` must be positive everywhere where it is no
+    number, because the inverse star has its inverse.
+  - A jump of `heat_conduction` inside a cell is averaged as for `epsilon`. The two relaxations expect smooth profiles.
+  - They do not combine with `thermoelectric`. `leapfrog-ohmic` takes all of them. Example: `configs/maxwell/magnetized-conductor.yaml`.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
   $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
   Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
@@ -1245,6 +1256,11 @@ any coefficients and any state (see
 
 Statistics: `entropy_production` $(S, S)$, and from the Hamiltonian
 `internal_energy`, `min_T`, `max_T`.
+
+**Momentum.** `momentum: true` in the `maxwell` block adds `momentum_x`, `momentum_y` and `momentum_z`, the components of
+$\int \mathbf D\times\mathbf B\,dx$. On a periodic box of equal cells with a uniform medium they are constant without losses and sources, with
+every star. With a conductor, what the fields lose is the momentum that the medium gains,
+$\int\!\!\int(\rho\mathbf E + \mathbf J\times\mathbf B)\,dx\,dt$. Walls, and media that vary in space, take up their share too.
 
 **External current.** The `current` forcing adds the current density of
 Ampère's law, $D_t \mathrel{+}= -J$, with or without the metric bracket:
