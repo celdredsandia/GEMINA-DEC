@@ -16,6 +16,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/hodge_options.hpp"
 #include "gemina/models/hodge_laplacian.hpp"
+#include "gemina/models/hodge_preconditioner.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/eigen_run.hpp"
 #include "gemina/system/simulation.hpp"
@@ -356,6 +357,50 @@ TEST_F(HodgeStarChoice, PreconditionerFromAnotherStar)
         }
 }
 
+// `preconditioner: auxiliary-space` (the default in 3D): the same solution, in iterations that depend neither on the
+// contrast nor on a tensor at an angle, where `preconditioner_star` alone needs thousands.
+TEST_F(HodgeStarChoice, AuxiliarySpacePreconditioner)
+{
+    if (!auxiliary_space_available()) GTEST_SKIP() << "PETSc without hypre";
+    const auto run = [](int dim, int k, int n, const std::string& boundary, const std::string& extra, const std::string& orientation = "straight") {
+        SteadyRun r(PETSC_COMM_WORLD,
+                    Config::load_string(mesh(dim, n, "uniform", boundary) + model(k, block("mgd-4"), ", source: manufactured" + extra, orientation) +
+                                        "initial-conditions: {name: hodge-manufactured, params: {family: trig, boundary_data: homogeneous}}\n"
+                                        "steady: {rtol: 1e-12, cost: true}\n"));
+        r.run();
+        const StatsRow& s = r.history().back();
+        EXPECT_EQ(s.get("converged"), 1.0);
+        if (extra.find("schur-complement") == std::string::npos) {
+            EXPECT_LT(s.get("linear_iterations"), 45);
+            EXPECT_LT(s.get("block_0_iterations"), 600);
+            EXPECT_LT(s.get("block_1_iterations"), 600);
+        }
+        return s.get("error_weighted_u");
+    };
+    const std::string on = ", preconditioner: auxiliary-space", off = ", preconditioner: schur-complement";
+    const auto bump = [](const char* physics, const char* name, int contrast, int dim) {
+        return ", coefficients: {physics: " + std::string(physics) + ", " + name + ": {shape: sine, background: " + std::to_string(0.5 * (contrast + 1)) +
+               ", amplitude: " + std::to_string(0.5 * (contrast - 1)) + (dim == 3 ? ", wavenumbers: [1, 1, 1], phase: [0.3, 0.1, 0.2]}}" : ", wavenumbers: [1, 1], phase: [0.3, 0.1]}}");
+    };
+    struct Case {
+        int k;
+        std::string boundary, coefficients;
+    };
+    for (const Case& c : {Case{1, "natural", ""}, Case{1, "periodic", ""}, Case{1, "essential", bump("electromagnetics", "permittivity", 1000, 2)},
+                          Case{1, "natural", ", coefficients: {physics: electromagnetics, permittivity: [50.5, 49.5, 50.5]}"},
+                          Case{2, "natural", bump("diffusion", "conductivity", 1000, 2)}}) {
+        SCOPED_TRACE(c.boundary + " " + std::to_string(c.k) + c.coefficients);
+        const Real a = run(2, c.k, 16, c.boundary, c.coefficients + off);
+        EXPECT_NEAR(a, run(2, c.k, 16, c.boundary, c.coefficients + on), 1e-5 * a);
+    }
+    // 3D: AMS for the 1-forms, ADS for the 2-forms.
+    for (const Case& c : {Case{1, "natural", bump("electromagnetics", "permittivity", 1000, 3)}, Case{2, "natural", bump("diffusion", "conductivity", 1000, 3)},
+                          Case{3, "periodic", ""}}) {
+        SCOPED_TRACE("3D " + c.boundary + " " + std::to_string(c.k) + c.coefficients);
+        (void)run(3, c.k, 8, c.boundary, c.coefficients);
+    }
+}
+
 TEST_F(HodgeStarChoice, ConfigurationErrors)
 {
     const auto fails = [](const std::string& yaml, const std::string& where) {
@@ -372,6 +417,9 @@ TEST_F(HodgeStarChoice, ConfigurationErrors)
                                    "{scheme: high-order, metric_stencil: split}", "{scheme: high-order, variant: bogus}", "galerkin"})
         fails(box + model(1, star) + nothing, "model.hodge_star");
     fails(box + model(1, "{scheme: diagonal}", ", preconditioner_star: {scheme: galerkin}") + nothing, "model.preconditioner_star");
+    fails(box + model(1, "{scheme: diagonal}", ", preconditioner: auxiliary-space") + nothing, "model.preconditioner");
+    fails(box + model(0, block("mgd-4"), ", preconditioner: auxiliary-space") + nothing, "model.preconditioner");
+    fails(box + model(1, block("mgd-4"), ", preconditioner: bogus") + nothing, "model.preconditioner");
     fails(box + model(1, block("mgd-4"), ", preconditioner_star: {scheme: bogus}") + nothing, "model.preconditioner_star");
     // What DecLib++ refuses: too few cells, a curved grid.
     PetscMPIInt ranks;

@@ -93,13 +93,14 @@ models take `upwind` if none is named):
 | Case | Take |
 |---|---|
 | any degree, smooth forms, open boundaries | `weno7-z` |
-| the same with little time or a narrow stencil | `weno5-z`, the default, faster and more accurate than `weno5` on smooth grids |
-| filaments, thin sheets, strong deformation | `teno6`, with a bound for densities; not for long runs of smooth 1-forms on mapped grids |
+| the same with little time or a narrow stencil | `mp5`, the fastest, or `weno5-z`, the default; both are faster and more accurate than `weno5` on smooth grids |
+| filaments, thin sheets, strong deformation | `mp5` for the least time; `teno6` for the least error on a given grid, with a bound for densities, not for long runs of smooth 1-forms on mapped grids |
 | smooth 0-forms with flat points of $\mathrm{d}f$ | `mp5` |
 | rough grids | `mp5`, with `geometric_carrier: true` for densities |
 
-A run with `weno7-z` takes 1 to 1.6 times as long as one with `weno5`, and one with `teno6` 1.1 to 2.6 times. For the same error both
-take 2 to 57 % of the time of `weno5`.
+Compared with `weno5` on the same grid, a run takes 0.4 to 0.7 times as long with `mp5`, 0.5 to 0.7 times with `weno5-z`, 0.7 to 1 times with
+`weno7-z` and 1.2 to 1.3 times with `teno6`. For 1-forms and 2-forms in 3D `weno7-z` takes twice as long, and `teno6` three times, as it does for
+0-forms in 3D. For the same error all four take less time than `weno5`.
 
 `velocity_order` is the order at which the velocity is interpolated to the
 faces. In this model the default is 4: in a flow with shear, order 2 makes
@@ -431,8 +432,9 @@ matrices of the dual cells are the sparse ones; every scheme can do this except
 data on `natural` faces. The error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
-in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
-options `-steady_fieldsplit_u_pc_type` and so on override it.
+in 1D and 2D, or approximated by multigrid (GAMG) without MUMPS; the
+options `-steady_fieldsplit_u_pc_type` and so on override it. In 3D the
+default is another one, described below (`preconditioner`).
 
 That matrix has many entries for the high orders, and multigrid works badly on
 it. `preconditioner_star` (a block like `hodge_star`, off by default) builds
@@ -447,12 +449,34 @@ model:
 
 With smooth coefficients of moderate size and moderately skewed meshes the
 iterations do not grow with the grid while this matrix is factored (1D and
-2D), and a run on $128^2$ cells is about ten times faster for the high orders. In 3D, and on uniform 2D grids, BoomerAMG
+2D), and a run on $128^2$ cells is about ten times faster for the high orders. On uniform 2D grids, BoomerAMG
 (`petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}`, where PETSc has it)
 is as good as the factorization. On skewed grids its iterations grow. **Leave it out** with large contrasts (above about 10), tensors at an
 angle to the grid, and maps close to folding: the two stars then differ too
 much and the solve needs thousands of iterations. The matrix of the star
 itself, factored, needs about 40 in all these cases.
+
+**In 3D, and for hard coefficients**, `preconditioner` chooses the method:
+
+| `preconditioner` | Method |
+|---|---|
+| `schur-complement` | the one above; the default in 1D and 2D, and in 3D without hypre |
+| `auxiliary-space` | the inner products of the spaces of $\sigma$ and $u$; the default in 3D. Needs PETSc with hypre |
+
+`auxiliary-space` solves with the two matrices
+
+$$ M_{k-1} + \alpha^{-1} D^T M_k D, \qquad \alpha M_k + D^T M_{k+1} D, $$
+
+where $\alpha$ is about the lowest eigenvalue, by a few steps of CG. Those
+are preconditioned with the same matrices of a low-order star
+(`preconditioner_star`, Whitney forms by default) and hypre's multigrid for
+each kind of form: BoomerAMG for 0-forms, AMS for 1-forms, ADS for 2-forms.
+Here the low-order star is good enough for any contrast, because both
+matrices have the same kernel and grow with the coefficients in the same
+way. The solver needs 10 to 60 iterations whatever the grid and the
+contrast. The options of the two solves begin with `-steady_space_sigma_` and
+`-steady_space_u_`. With smooth coefficients `schur-complement` with
+`preconditioner_star` and BoomerAMG is faster in 3D ({doc}`hodge-stars`).
 
 **Comparing stars.** The errors `error_weighted_u`, `error_du` and
 `error_delta_u` are measured with the star that solved the problem. The block
@@ -1107,6 +1131,11 @@ any coefficients and any state (see
   $\hat C_{EE} = C_{EE}/T$ with the local
   temperature. The thermoelectric coefficient must satisfy
   $C_{qj}^2 \le C_{qq}C_{jj}$.
+- **Conductivity that varies in space.** `conductivity` takes a number or a profile block (the shapes of `epsilon`), which may be zero in
+  places, such as `{shape: layers, axis: 0, interfaces: [0.25, 0.75], values: [0, 600, 0]}` for a slab in vacuum. The profile is a weight inside the star, so
+  the current keeps the order of the star where it is smooth. Edges in an interface take the mean of the two sides. With `ottinger` the profile is $C_{jj}$. It
+  does not combine with `thermoelectric`. On non-orthogonal meshes a jump needs `galerkin` or collocation with
+  `metric_stencil: split`; the averaged stencils refuse it, because they are no sums of squares there.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
   $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
   Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
@@ -1142,9 +1171,10 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. The staggered methods do not take metric brackets themselves, but can advance
-  the waves in a `split` step, with `exact-ohmic` for the conduction
-  ([Time integration](time-integration.md)). Example: `configs/maxwell/split-damped-wave.yaml`.
+  are small. With conductivity alone, `leapfrog-ohmic` is explicit and works for any conductivity
+  ([Time integration](time-integration.md)). The other staggered methods do not take metric brackets themselves, but can advance
+  the waves in a `split` step, with `exact-ohmic` for the conduction. Examples: `configs/maxwell/conducting-slab.yaml` and
+  `configs/maxwell/split-damped-wave.yaml`.
 - **Polarization relaxation** multiplies $T$ (at the primal vertices) by
   the twisted 2-form $d\mathsf H$ (on the dual faces). DecLib++ has no
   straight-by-twisted wedge, so each dual face is identified with its

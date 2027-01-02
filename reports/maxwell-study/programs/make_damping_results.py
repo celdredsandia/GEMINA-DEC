@@ -10,12 +10,13 @@ from make_figures import DATA, TAB, save
 from make_stage_results import tex
 from run_damping import METHODS, SETUPS
 
-# method: (colour, marker, line). Green and blue: unsplit; orange and red: split.
+# method: (colour, marker, line). Green and blue: unsplit; orange and red: split; purple: conduction in the step of D.
 STYLE = {
     "rk4": ("#444444", "o", "-"), "energy-conserving 1": ("#1f78b4", "s", "-"), "energy-conserving 2": ("#1f78b4", "D", "--"),
     "sdirk2": ("#33a02c", "^", "-"), "sdirk3": ("#33a02c", "v", "--"),
     "SV + exact": ("#d95f02", "o", "-"), "SV + energy-conserving 1": ("#d95f02", "s", ":"), "ME4 + exact": ("#e7298a", "P", "-"),
     "ME4 + energy-conserving 1": ("#e7298a", "s", ":"),
+    "leapfrog-ohmic midpoint": ("#7570b3", "h", "-"), "leapfrog-ohmic exact": ("#7570b3", "x", "--"),
 }
 
 
@@ -45,13 +46,13 @@ def figure(accuracy, stiff):
     for ax in axes:
         ax.tick_params(labelsize=7)
     fig.legend([plt.Line2D([], [], color=c, marker=m, ls=l, mfc="none") for c, m, l in STYLE.values()], [name(m) for m in STYLE],
-               loc="lower center", ncol=5, fontsize=7.5, bbox_to_anchor=(.5, -.17), columnspacing=1)
+               loc="lower center", ncol=6, fontsize=7.2, bbox_to_anchor=(.5, -.17), columnspacing=1)
     fig.tight_layout()
     save(fig, "damping")
 
 
 def name(method):
-    return {"rk4": "RK4", "sdirk2": "SDIRK2", "sdirk3": "SDIRK3"}.get(method, method.replace("energy-conserving", "EC").replace("sdirk2", "SDIRK2"))
+    return {"rk4": "RK4", "sdirk2": "SDIRK2", "sdirk3": "SDIRK3", "leapfrog-ohmic midpoint": "LO midpoint", "leapfrog-ohmic exact": "LO exact"}.get(method, method.replace("energy-conserving", "EC").replace("sdirk2", "SDIRK2"))
 
 
 def seconds_for(p, error):

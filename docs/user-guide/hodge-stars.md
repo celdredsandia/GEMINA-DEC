@@ -72,21 +72,40 @@ either for the others.
   `preconditioner_star: {scheme: metric-averaged}` is 8 to 26 times faster on
   $128^2$ cells. Leave it out with a contrast above about 10, with tensors at an
   angle, or on grids that are close to folding: it then needs thousands of iterations.
-- 3D: a factorization is too large. For smooth problems use the same block with
-  BoomerAMG, if PETSc has hypre:
+- 3D: a factorization is too large. The default for $k \ge 1$ is
+  `preconditioner: auxiliary-space`, where PETSc has hypre. It needs 10 to 60 iterations on every grid
+  tried ($8^3$ to $24^3$ cells), with a contrast up to $10^4$ and with a tensor
+  of ratio 100 at 45 degrees. In 2D the same key helps on fine grids
+  with a large contrast or a tensor at an angle, where `preconditioner_star`
+  alone fails.
 
 ```yaml
 model:
   type: hodge-laplacian
   formulation: mixed
   hodge_star: {scheme: galerkin, order: 4}
-  preconditioner_star: {scheme: metric-averaged}
+  preconditioner: auxiliary-space
   variables: {u: {degree: 1}}
-petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}
+steady: {rtol: 1.0e-12}   # with a large contrast
 ```
 
-3D problems with high contrast or strong anisotropy have no good preconditioner
-yet for the high-order stars.
+`auxiliary-space` stops where the residual has fallen by `steady.rtol`, while the
+factorization usually overshoots. With a contrast of 1000, in one test, the error
+of the solution still changed in the fourth digit at the default of $10^{-10}$,
+and no longer at $10^{-12}$.
+
+- 3D with constant or smooth coefficients: the low-order Schur complement with
+  BoomerAMG is faster, on $24^3$ cells 3 instead of 31 seconds for
+  `collocation` 4 and 35 instead of 51 for `galerkin` 4. It fails with a large
+  contrast.
+
+```yaml
+model:
+  hodge_star: {scheme: collocation, order: 4}
+  preconditioner: schur-complement
+  preconditioner_star: {scheme: metric-averaged}
+petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}
+```
 
 ## How sure this is
 

@@ -626,16 +626,17 @@ PrescribedAdvection::~PrescribedAdvection() = default;
 void PrescribedAdvection::set_time(Real t) const
 {
     if (velocity_steady_ || t == t_X_) return;
-    // A field that is a function of time times a fixed field is integrated over the cells only once. Not with an
-    // advected density, which moves, or with walls, whose exterior values are functions of t too.
-    const std::optional<Real> factor =
-        open_ || density_ == DensityKind::Advected ? std::nullopt : velocity_->time_factor(t);
+    // A field that is a function of time times a fixed field is integrated over the cells only once, not with an
+    // advected density, which moves. The values beyond walls and their closure at slip walls are linear in the field,
+    // so the same factor scales them.
+    const std::optional<Real> factor = density_ == DensityKind::Advected ? std::nullopt : velocity_->time_factor(t);
     if (factor) {
         if (!X_start_) {
             X_start_ = std::make_unique<declib::Form>(X_->space().zeros());
             discretize_velocity(0.0, *X_start_);
         }
         PetscCallAbort(PETSC_COMM_WORLD, VecAXPBY(X_->global_vec(), *factor, 0.0, X_start_->global_vec()));
+        if (open_) PetscCallAbort(PETSC_COMM_WORLD, VecAXPBY(X_->exterior_vec_mut(), *factor, 0.0, X_start_->exterior_vec()));
     } else {
         discretize_velocity(t, *X_);
     }

@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "gemina/discrete/conduction_factors.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/system/bracket.hpp"
 
@@ -81,6 +82,11 @@ namespace gemina {
  * polarization relaxation on the dual faces of those edges, so tangential
  * E + E* stays zero.
  *
+ * **Conductivity that varies in space.** `conductivity` is a number or a profile block (see make_scalar_field()), which
+ * may be zero in places. A profile is a weight inside the star, so the current is J* = M_sigma E with the order of the star where
+ * it is smooth. On an interface of the grid that jumps, the edges take the mean of the two sides, as tangential E is
+ * continuous there. It takes no `thermoelectric` coefficient.
+ *
  * **Coefficients** (nonnegative scalars, default 0): `heat_conduction`
  * C_qq, `thermoelectric` C_qj, `conductivity` C_jj,
  * `magnetization_relaxation` C_HH, `polarization_relaxation` C_EE. `coefficients`:
@@ -142,25 +148,47 @@ public:
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
-    /// @brief Why advance() does not cover this bracket, or empty.
-    [[nodiscard]] std::string advance_obstacle() const;
+    /// @brief Why conduct() does not cover this bracket, or empty.
+    [[nodiscard]] std::string conduction_obstacle(Conduction how) const;
     /**
-     * @brief Ohmic conduction alone over @p dt, solved exactly, for the integrator `exact-ohmic`.
+     * @brief Solve Ohmic conduction together with a constant source of D over @p dt: D' = a - J, J = sigma star E, while the
+     *        lost field energy heats the medium. For the integrators `exact-ohmic` (a = 0) and `leapfrog-ohmic`.
      *
-     * With J = C_jj star E and D = eps star E, D decays as exp(-C_jj dt / eps): with the diagonal star edge by edge, with
-     * a permittivity that may vary, with the others at one rate, for which eps must be constant. The energy that the
-     * field loses on an edge, D E (1 - exp(-2 C_jj dt / eps)) / 2, goes to its two end vertices in equal parts and heats
-     * them at constant volume. So the energy is conserved to round-off for any dt, and two half steps are one step.
-     * With the diagonal star every vertex is heated, so the entropy grows; with the others D E of one edge can be
-     * negative, as in the bracket. At a varying T the step differs from the bracket by O(h^2): there the ends of an edge
-     * share its entropy production equally, not its heat, and with a star that is not diagonal the current feels T
-     * (not with `temperature: vertices`).
+     * With the diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and
+     * the step is exact or a midpoint rule (conduction_factors()). With another star and an eps or sigma that varies, the
+     * midpoint rule is a solve for the mean E of the ends, (M_eps + dt/2 M_sigma) E = D + dt a / 2, and there is no exact step.
+     *
+     * The heat int J . E dt of an edge goes to its two end vertices in equal parts and heats them at constant volume. So the
+     * energy changes by the work int a . E dt of the source alone, to round-off, for any dt. With the diagonal star every
+     * vertex is heated, so the entropy grows; with the others D E of one edge can be negative, as in the bracket. At
+     * a varying T the step differs from the bracket by O(h^2): there the ends of an edge share its entropy production
+     * equally, not its heat, and with a star that is not diagonal the current feels T (not with `temperature: vertices`).
+     * @param x The state, of which D and s advance.
+     * @param source The source a, or null.
      * @throws Error where a vertex would lose all its heat.
      */
+    void conduct(State& x, const declib::Form* source, Real dt, Conduction how) const;
+    /// @brief conduct() exactly, without a source: D decays as exp(-sigma dt / eps), and two half steps are one step.
     void advance(State& x, Real dt) const;
 
 private:
     struct Ops;
+    struct Step;
+
+    /// The conductivity at a point, in the solver's variables (Cjj_, or its profile, at least 1e-100).
+    [[nodiscard]] Real conductivity(std::span<const Real> x) const;
+    /// The conductivity's profile as a weight for the stars, or null.
+    [[nodiscard]] declib::MaterialPtr conductivity_weight() const;
+    /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
+    [[nodiscard]] const declib::OpPtr& energy_mass() const;
+    /// a . E on the edges, of a flux a and a field E.
+    [[nodiscard]] declib::Expr edge_heat(const declib::Expr& a, const declib::Expr& E) const;
+    /// The graph of a conduction step: the new D, and the entropies after the heat of the edges went to their ends.
+    [[nodiscard]] declib::ComposedPtr heating_step(const StateExprs& v, const declib::Expr& D, const declib::Expr& heat,
+                                                   const std::vector<declib::Expr>& args) const;
+    /// Bring step_ to the step size: with a rate per edge, or with a solve.
+    void build_rate_step(Real dt) const;
+    void build_solve_step(Real dt) const;
 
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
     void vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& as, const declib::Expr& aD,
@@ -175,8 +203,11 @@ private:
     std::size_t iD_ = 0, iB_ = 0, is_ = 0;
     std::unique_ptr<Ops> ops_;
     ScalarNodes stats_; // the entropy production as a scalar graph
-    mutable declib::ComposedPtr step_;          // advance(): the state, the factors and the lost fractions of D E -> D and s
-    mutable std::unique_ptr<declib::Form> rate_; // C_jj / eps on the edges
+    std::unique_ptr<ScalarField> sigma_; // the conductivity where it varies in space; it is inside the star then, and Cjj_ is 1
+    std::vector<declib::BoundaryRegion> walls_;
+    std::size_t variables_ = 0;            // the number of variables
+    std::vector<declib::SpacePtr> spaces_;   // their spaces
+    mutable std::unique_ptr<Step> step_;     // of conduct()
 };
 
 } // namespace gemina

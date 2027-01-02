@@ -427,17 +427,19 @@ MP5 took three to five times as long as WENO5 in the thin sheets though it costs
 2026-12-27. 684 runs of error against time with WENO5, WENO5-Z, WENO7-Z, TENO6 and MP5 (and BVD in 2D), for every degree in 2D and 3D, and 132 of the time of a step with bounds, on mapped
 grids and between walls; three repeats of each. Details: section 11 of `reports/advection/report.tex`; data: `reports/advection/data/model-cost_*.csv`; the stages `cost_...` of the runner.
 
-- **Smooth forms.** WENO7-Z needs 2 to 16 % of the time of WENO5 for the same error.
-- **Filaments and sheets.** TENO6 needs 13 to 43 % of it, although its runs take 1.1 to 2.2 times as long on the same grid. WENO7-Z and WENO5-Z need 27 to 57 %.
-- **WENO5-Z is faster and more accurate than WENO5** for every degree on smooth grids. It stays behind for smooth 0-forms with flat points, and is much less accurate than MP5 for densities on rough grids.
-- **MP5** costs what WENO5 costs for smooth forms and 1.5 to 2.2 times as much in filaments and sheets, because its long limiter runs only where the form is not smooth. Without branches the
-  kernel is three times slower still (TODO A19).
-- **BVD** costs four times as much as WENO5 in filaments and does not pay for it.
-- **Periodic mapped grids** now cost what the box costs: DecLib++ generates kernels for them since its pull requests 236 and 241. Walls still cost 4 to 14 times as much.
+Repeated on 2026-12-30 with item A19 done (walls and MP5's limiter); the numbers are the new ones.
 
-What was done differently: no quiet machine was at hand. Three runs went side by side on a shared one; repeats differ by 27 % in the median, and a check one run at a time gave times 4 % shorter
-and the same errors. In 3D the grids end at 48³ for 0-forms and densities and at 32³ for the others.
+- **Smooth forms.** WENO7-Z needs at most 17 % of the time of WENO5 for the same error.
+- **Filaments and sheets.** MP5 needs 6 to 16 % of it, less than every other scheme for every degree. TENO6 needs 9 to 70 %: it has the smallest errors on a given grid, but costs three times as much as WENO5 in 3D.
+- **WENO5-Z is faster and more accurate than WENO5** for every degree on smooth grids. It stays behind for smooth 0-forms with flat points, and is much less accurate than MP5 for densities on rough grids.
+- **MP5** takes 0.4 to 0.7 times as long as WENO5, smooth or not. Before, it took 1.5 to 2.2 times as long in filaments and sheets: its kernel had thousands of nested branches. DecLib++ now limits
+  the value with minima and maxima.
+- **BVD** costs four to eight times as much as WENO5 and does not pay for it.
+- **Periodic mapped grids** now cost what the box costs: DecLib++ generates kernels for them since its pull requests 236 and 241. Slip walls cost 1.3 to 3.8 times as much; before
+  they cost 4 to 14 times as much, since the model integrated the velocity over the faces anew at every stage. The first edition blamed DecLib++'s kernels, wrongly.
+
+What was done differently: no quiet machine was at hand. Two runs went side by side on a shared one; repeats differ by 14 % in the median. In 3D the grids end at 48³ for 0-forms and densities and at 32³ for the others.
 
 **Left.** Chris made `weno5-z` the default reconstruction of `prescribed-advection` (2026-12-27), in place of the first-order `upwind`; `weno7-z` would need a wider stencil than the default mesh has.
-The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5`. The user guide says which scheme to take for what. The items the study leaves to the codes
-are A15 to A19 of `TODO.md`.
+The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5`. The user guide says which scheme to take for what. The items the study left to the codes
+were A15 to A19 of `TODO.md`; what remains of A15 and A18 is there.

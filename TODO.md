@@ -131,7 +131,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: a closure for slip walls that cut dual cells | New | Later | DecLib++ (closed walls) |
 | [A18](#a18) | Prescribed advection: second-order fiber terms that are left | New | Later | DecLib++ (fiber term) |
-| [A19](#a19) | Prescribed advection: slow with walls, and MP5's limiter | New | Later | DecLib++ (kernels) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -146,7 +145,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 |---|---|---|---|---|
 | [A6](#a6) | Hodge Laplacian: exact spectra with coefficients on mapped boxes, statistics as graph nodes | New | Later |  |
 | [A10](#a10) | Hodge Laplacian: natural wall data for the `pam` and `full` stars | New | Later | DecLib++ |
-| [A20](#a20) | Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner | New | Later |  |
 | [A21](#a21) | Hodge Laplacian: high-order stars whose rows stop at an interface | New | Later | DecLib++ |
 
 ### Mapped meshes
@@ -171,7 +169,7 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
 | [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
-| [T11](#t11) | Maxwell in good conductors: an explicit step that keeps the diffusion of B | New | Later |  |
+| [T12](#t12) | `leapfrog-ohmic` with the relaxation processes and heat conduction | New | Later |  |
 
 ### Speed and code structure
 
@@ -526,11 +524,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>The fiber term of tangent- and cotangent-valued forms takes a velocity gradient of order 4 with `velocity_order` 4 or 6. It is
   still second order for a flux on a mapped mesh, whose value at a face centre already is, and in the adjoint fiber term.
   Next to walls the order falls to between 2.6 and 4.4 in the 2-norm.
-- <a id="a19"></a>**A19. Prescribed advection: slow with walls, and MP5's limiter**
-  <br>Measured in stage 6 of the advection study (`reports/advection/`, section 11). A step between slip walls takes 4 to 14 times as
-  long as on the periodic box, since most of its work has no generated kernel. `mp5` takes 1.5 to 2.2 times as long as
-  `weno5` where the form is not smooth: the kernel of its limiter has thousands of nested branches. Turning them into selections made it
-  three times slower, since the compiler does not vectorize the loop. To try in DecLib++: the limiter written with minima and maxima.
 
 ### Hodge Laplacian study: details
 
@@ -538,10 +531,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>`hodge_star: {scheme: high-order}` with `variant: pam` or `full` is refused with natural data that are not zero:
   DecLib++ has no boundary star for them, which `natural_load` needs. Every other star takes them. The orders of the
   two fall to 2 and 3 next to walls anyway (`plans/hodge-laplacian-prerequisites.md`, section C.4).
-- <a id="a20"></a>**A20. Hodge Laplacian: high-order stars in 3D with large contrasts or anisotropy have no good preconditioner**
-  <br>In 2D the factored matrix of the star itself needs about 40 iterations in every case tried. In 3D it is too large, GAMG on
-  it takes over a minute for MGD 4 on 16³ cells, and `preconditioner_star` needs thousands of iterations from a contrast of 100 on (measured in 2D)
-  (`reports/hodge-laplacian`, cost and iterative solvers). Perhaps an auxiliary-space method (Hiptmair and Xu).
 - <a id="a21"></a>**A21. Hodge Laplacian: high-order stars whose rows stop at an interface**
   <br>`galerkin` of order 4 and 6 falls to first order where a coefficient jumps, on grid planes too, because its rows reach across the
   interface (`reports/hodge-laplacian`, weights that jump). DecLib++ would build the rows on each side of a given plane as it does at a
@@ -600,11 +589,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
   stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
   geometric multigrid method for the curl-curl operator.
-- <a id="t11"></a>**T11. Maxwell in good conductors: an explicit step that keeps the diffusion of B**
-  <br>The split steps with `exact-ohmic` need sigma dt/eps below about 0.1: beyond it E is gone after each step and B stops diffusing
-  (`reports/maxwell-study/`, stage 7). Solve the conduction together with the drift instead, dD/dt = curl H - (sigma/eps) D with H
-  frozen, as the exponential or semi-implicit Yee step does; the lost field energy still has to go to the entropy.
-  Also: `exact-ohmic` takes conductivity alone, while the two relaxation processes and heat conduction need an implicit group.
+- <a id="t12"></a>**T12. `leapfrog-ohmic` with the relaxation processes and heat conduction**
+  <br>The step takes conductivity alone, like `exact-ohmic`; the other processes of `dissipative-em` need an implicit method for the whole
+  model, or a split group that loses the exact shadow energy. Polarization relaxation belongs to the step of B as conductivity does to that of D.
+  Magnetization relaxation makes the step of D a curl-curl solve, for which T10's preconditioner is needed. Also: with
+  coefficients that vary, a star with `sparse_side: dual` is refused; there the step would be a solve in D.
 
 ### Speed and code structure: details
 

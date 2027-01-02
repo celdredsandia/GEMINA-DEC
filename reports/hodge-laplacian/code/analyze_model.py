@@ -69,17 +69,17 @@ def error_curves(name, data, panels, stars, ylabel, ticks):
     plt.close(fig)
 
 
-def tabular(name, header, rows):
-    """header: list of (title, columns); rows: list of (star, cells)."""
+def tabular(name, header, rows, first="Star"):
+    """header: list of (title, columns); rows: list of (star or another label of the first column, cells)."""
     n = sum(len(c) for _, c in header)
-    lines = [r"\begin{tabular}{l" + "r" * n + "}", r"\toprule", "Star" + "".join(rf" & \multicolumn{{{len(c)}}}{{c}}{{{t}}}" for t, c in header) + r" \\"]
+    lines = [r"\begin{tabular}{l" + "r" * n + "}", r"\toprule", first + "".join(rf" & \multicolumn{{{len(c)}}}{{c}}{{{t}}}" for t, c in header) + r" \\"]
     at = 2
     rules = []
     for _, c in header:
         rules.append(rf"\cmidrule(lr){{{at}-{at + len(c) - 1}}}")
         at += len(c)
     lines += [" ".join(rules), "".join(f" & {x}" for _, c in header for x in c) + r" \\", r"\midrule"]
-    lines += [" & ".join([label(s), *cells]) + r" \\" for s, cells in rows]
+    lines += [" & ".join([label(s) if first == "Star" else s, *cells]) + r" \\" for s, cells in rows]
     lines += [r"\bottomrule", r"\end{tabular}"]
     (ROOT / "tables" / f"{name}.tex").write_text("\n".join(lines) + "\n")
 
