@@ -53,6 +53,7 @@ public:
     bool scalar_at(const std::string& name, Real t, InitialCondition::ScalarFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return ic_->has_exact_solution(); }
     [[nodiscard]] bool exact_in_medium() const override { return ic_->exact_in_medium(); }
+    [[nodiscard]] int quadrature_order() const override { return ic_->quadrature_order(); }
 
 private:
     [[nodiscard]] Real size(const std::string& name) const;

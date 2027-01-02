@@ -1,0 +1,31 @@
+# A standing wave in a cavity whose medium conducts and relaxes its magnetization, and conducts the heat that both losses leave.
+# leapfrog-ohmic takes the losses implicitly in the step of D and the heat conduction with the entropy, so the step has the limit
+# of yee, and shadow_energy (the field energy of the staggered fields plus the internal energy) is kept to round-off.
+mesh:
+  dim: 3
+  cells: [16, 16, 16]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: false                    # conducting, adiabatic walls
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, conductivity: 0.5, magnetization_relaxation: 0.02, heat_conduction: 0.5, heat_law: fourier}
+  hamiltonian:
+    type: maxwell
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: cavity-mode
+  params: {modes: [1, 1, 1], polarization: [1, -2, 1]}
+
+timestepping:
+  method: leapfrog-ohmic
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-lossy-cavity
+  stats_every: 5

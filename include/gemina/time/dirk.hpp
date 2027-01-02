@@ -13,6 +13,7 @@
 
 #include "gemina/system/linearizable.hpp"
 #include "gemina/time/integrator.hpp"
+#include "gemina/time/maxwell_stage.hpp"
 
 namespace gemina {
 
@@ -50,6 +51,7 @@ struct ImplicitTableau {
  * - a linear system solves (I - h J) Y_i = R_i as a declib::LinearProblem
  *   (one Krylov solve per stage); an autonomous one keeps the problem, so
  *   the matrix and preconditioner, while h is unchanged;
+ * - Maxwell's equations alone are a solve for E, for any Hodge star (MaxwellStage);
  * - otherwise a declib::NonlinearProblem with coefficients sigma = 1,
  *   tau = -h solves Y_i - h F(t_i, Y_i) = R_i by Newton's method: an `Exact`
  *   or `Piecewise` linearization is its Jacobian, an `Approximate` one
@@ -95,7 +97,7 @@ public:
      *        the linear problems I - h J of a linear system, the
      *        linearizations of a nonlinear one (refilled at every Newton step).
      */
-    [[nodiscard]] long assemblies() const noexcept { return assemblies_; }
+    [[nodiscard]] long assemblies() const noexcept { return assemblies_ + (maxwell_ ? maxwell_->assemblies() : 0); }
 
 private:
     void setup(const System& system, const LinearizableSystem& lin, const State& x);
@@ -117,6 +119,7 @@ private:
     declib::NonlinearProblemPtr nonlinear_;
     std::unique_ptr<declib::NonlinearSolver> newton_;
     // Linear systems: (I - h J) Y = R_i, kept while h (and, if not autonomous, t_i) is unchanged.
+    std::unique_ptr<MaxwellStage> maxwell_; // Maxwell's equations: one solve for E
     std::unique_ptr<declib::LinearSolver> krylov_;
     bool have_linear_ = false;
     Real ti_ = 0, h_ = 0;

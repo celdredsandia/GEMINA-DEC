@@ -2,6 +2,7 @@
 // field), the order against exact modes, sources and media, the meaning of `cfl`, and what is refused.
 #include <gtest/gtest.h>
 
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/sampled_material.hpp"
 #include "gemina/io/statistics.hpp"
 #include "gemina/system/components.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -169,6 +171,41 @@ TEST_F(MaxwellStars, OrdersAgainstExactModes)
     }
 }
 
+TEST_F(MaxwellStars, TheMomentumOfTheFieldsIsConstantOnAPeriodicBox)
+{
+    for (const char* star : {"{scheme: diagonal}", "{scheme: collocation, order: 4, tolerance: 1e-13}", "{scheme: galerkin, tolerance: 1e-13}"}) {
+        // A plane wave carries its energy over c along k.
+        Config c = Config::load_string(config(star, 12, "box", false, "method: rk4, dt: 0.01, num_steps: 1", ", epsilon: 4.0, momentum: true"));
+        c.set("initial-conditions.params.epsilon", "4.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = dynamic_cast<const MetriplecticSystem&>(sim.system());
+        const auto momentum = [&](const State& x) {
+            StatsRow row;
+            sys.statistics(0, x, row);
+            return std::array<Real, 4>{row.get("momentum_x"), row.get("momentum_y"), row.get("momentum_z"), row.get("energy")};
+        };
+        const auto wave = momentum(sim.state());
+        const Real size = wave[3] * 2; // U / c with c = 1 / 2
+        EXPECT_NEAR(wave[0] / size, std::sqrt(0.5), 0.06) << star;
+        EXPECT_NEAR(wave[1] / size, std::sqrt(0.5), 0.06) << star;
+        EXPECT_NEAR(wave[2] / size, 0, 1e-12) << star;
+        // Rough fields without charge: P is bilinear, so that its rate is half of P(x + v) - P(x - v) for the tendency v.
+        const std::size_t iD = sys.variables().index("D"), iB = sys.variables().index("B");
+        State x = sim.state().copy(), v = x.copy();
+        const auto curl_H = declib::ExteriorDerivative::create(sys.variables().dual_space("B")), curl_E = declib::ExteriorDerivative::create(sys.variables().dual_space("D"));
+        Gradient potentials = sys.variables().make_gradient(); // in D a 1-form for B, in B one for D
+        randomize(potentials, 3);
+        x[iD].axpy(1, (*curl_H)(potentials[iB]));
+        x[iB].axpy(1, (*curl_E)(potentials[iD]));
+        sys.rhs(0, x, v);
+        State up = x.copy(), down = x.copy();
+        up.axpy(1, v);
+        down.axpy(-1, v);
+        const auto P = momentum(up), Q = momentum(down);
+        for (int a = 0; a < 3; ++a) EXPECT_LT(std::abs(P[a] - Q[a]), 1e-9 * (P[3] + Q[3])) << star << a;
+    }
+}
+
 TEST_F(MaxwellStars, AJumpOfTheMaterialOnAGridPlaneIsAveraged)
 {
     // A cavity half filled with a dielectric. Without the mean of eps on the edges in the interface the metric-averaged and
@@ -188,6 +225,74 @@ TEST_F(MaxwellStars, AJumpOfTheMaterialOnAGridPlaneIsAveraged)
         PetscPrintf(PETSC_COMM_WORLD, "  %-30s %.3e %.3e\n", star.c_str(), coarse, fine);
         EXPECT_GT(std::log2(coarse / fine), 1.4) << star;
         EXPECT_LT(fine, 0.01) << star;
+    }
+}
+
+TEST_F(MaxwellStars, CoefficientsThatJumpInsideACellAreAveragedOverIt)
+{
+    const auto ctx = DecContext::create(PETSC_COMM_WORLD, Config::load_string("{dim: 3, cells: [10, 10, 10], lengths: [1, 1, 1], periodic: [false, true, true], "
+                                                                              "grid_mapping: straight-on-primal}"));
+    const CellAverage cells(*ctx);
+    std::array<Real, 3> v{};
+    const auto expect = [&](const PointFunction& f, std::array<Real, 3> x, std::array<Real, 3> want) {
+        cells.layered(f, x, v);
+        for (int a = 0; a < 3; ++a) EXPECT_NEAR(v[a], want[a], 1e-6 * want[a]) << a;
+    };
+    // The box around an edge midpoint (0.45, 0.3, 0.3) is [0.4, 0.5] x [0.25, 0.35]^2: 0.3 of it has the value 4.
+    const PointFunction slab = [](std::span<const Real> x) { return x[0] < 0.43 ? 4.0 : 1.0; };
+    expect(slab, {0.45, 0.3, 0.3}, {1 / (0.3 / 4 + 0.7), 0.3 * 4 + 0.7, 0.3 * 4 + 0.7});
+    // An interface on a grid plane: the mean of the sides for the edges in it, nothing for the others.
+    const PointFunction plane = [](std::span<const Real> x) { return x[0] < 0.4 ? 4.0 : 1.0; };
+    expect(plane, {0.4, 0.35, 0.3}, {1.6, 2.5, 2.5});
+    expect(plane, {0.45, 0.3, 0.3}, {1, 1, 1});
+    // A corner: in parallel across, then in series along.
+    const PointFunction corner = [](std::span<const Real> x) { return x[0] < 0.43 && x[1] > 0.33 ? 4.0 : 1.0; };
+    const Real row = 0.2 * 4 + 0.8, column = 0.3 * 4 + 0.7;
+    expect(corner, {0.45, 0.3, 0.3}, {1 / (0.3 / row + 0.7), 1 / (0.2 / column + 0.8), 0.06 * 4 + 0.94});
+    // The box ends at a wall, and a smooth coefficient is read at the point.
+    expect(plane, {0.0, 0.35, 0.3}, {4, 4, 4});
+    const PointFunction smooth = [](std::span<const Real> x) { return 2 + std::sin(20 * x[0]) * std::cos(15 * x[1]); };
+    const std::array<Real, 3> p{0.45, 0.3, 0.3};
+    expect(smooth, p, {smooth(p), smooth(p), smooth(p)});
+    const PointFunction hump = [](std::span<const Real> x) { return 3 + 2 * std::sin(2 * M_PI * x[0]) * std::sin(2 * M_PI * x[1]); };
+    for (const std::array<Real, 3>& q : {std::array<Real, 3>{0.25, 0.3, 0.3}, {0.2, 0.25, 0.3}, {0.45, 0.1, 0.0}, {0.3, 0.75, 0.5}}) expect(hump, q, {hump(q), hump(q), hump(q)});
+
+    // The current through the face in the middle of an edge, for a medium that fills the same part of the box as the conductor.
+    const PointFunction sigma = [](std::span<const Real> x) { return x[0] < 0.43 ? 6.0 : 0.0; };
+    cells.conduction(sigma, slab, std::array<Real, 3>{0.45, 0.3, 0.3}, v);
+    EXPECT_NEAR(v[0], 0, 1e-12);
+    EXPECT_NEAR(v[1], 0.3 * 6, 1e-5);
+    const PointFunction sigma2 = [](std::span<const Real> x) { return x[0] > 0.43 ? 6.0 : 0.0; };
+    cells.conduction(sigma2, slab, std::array<Real, 3>{0.45, 0.3, 0.3}, v);
+    EXPECT_NEAR(v[0], 6 / (0.3 / 4 + 0.7), 1e-5); // E there is larger than its mean along the edge
+}
+
+TEST_F(MaxwellStars, AnInterfaceOffTheGridPlanesKeepsSecondOrder)
+{
+    // The cavity with the dielectric in 0 < x < 0.4: 6.4 and 14.4 cells, the same place in a cell. `tm` has E along the interface and
+    // `te` across it. Read at the midpoints the coefficient gives order 0.7 for tm here. H has a kink there in te, so the mean
+    // of B over the faces in the interface is O(h) from its value in their middle, which is order 1.5 in the norm. With the diagonal star a
+    // profile for mu starts from the values, and the order is 2.
+    const auto error = [](const std::string& star, const std::string& mode, int n) {
+        const std::string eps = "{shape: step, low: [0, 0, 0], high: [0.4, 1, 1], inside: 4.0, outside: 1.0}", N = std::to_string(n);
+        const bool te = mode == "te";
+        Simulation sim(PETSC_COMM_WORLD, Config::load_string("mesh: {dim: 3, cells: [" + N + ", " + N + ", 4], lengths: [1, 1, 1], periodic: " + (te ? "[false, false, true]" : "false") +
+                                                             ", stencil_width: 4, grid_mapping: straight-on-primal}\n"
+                                                             "model: {poisson_brackets: [{type: born-infeld}], hamiltonian: {type: maxwell, epsilon: " + eps +
+                                                             (te ? ", mu: {shape: constant, value: 1.0}" : "") + ", hodge_star: " + star + "}}\n"
+                                                             "initial-conditions: {name: layered-cavity, params: {epsilon: " + eps + ", polarization: " + mode + "}}\n"
+                                                             "timestepping: {method: stormer-verlet, cfl: 0.5, final_time: 1.0}\n"));
+        sim.run();
+        return sim.history().back().get("error_B");
+    };
+    struct Case {
+        std::string star, mode;
+    };
+    for (const Case& c : {Case{"{scheme: diagonal}", "tm"}, Case{"{scheme: metric-averaged}", "tm"}, Case{"{scheme: diagonal}", "te"},
+                          Case{"{scheme: metric-averaged}", "te"}, Case{"{scheme: collocation}", "te"}}) {
+        const Real coarse = error(c.star, c.mode, 16), fine = error(c.star, c.mode, 36), order = std::log(coarse / fine) / std::log(2.25);
+        PetscPrintf(PETSC_COMM_WORLD, "  %-28s %s %.3e %.3e order %.2f\n", c.star.c_str(), c.mode.c_str(), coarse, fine, order);
+        EXPECT_GT(order, c.mode == "te" && c.star != "{scheme: diagonal}" ? 1.45 : 1.8) << c.star << " " << c.mode;
     }
 }
 
