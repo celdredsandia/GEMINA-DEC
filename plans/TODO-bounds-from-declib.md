@@ -103,7 +103,7 @@ Before DecLib++ merges them, start GEMINA-DEC's CI by hand with `declib_ref` set
 
 ### D.5 More reconstructions of ratios (curl form, step limiter)
 
-`transport.buoyancy` and `transport.tracers` take `teno5` and limited slopes (`minmod`, `van-leer`, `mc`) besides WENO. They are first guesses for the
+`transport.buoyancy` and `transport.tracers` take `teno5` and limited slopes (`mc`, `koren`, `superbee`) besides WENO. They are first guesses for the
 limited ratios: compare them in the moist double vortex before any becomes a recommendation. If none is better than `weno5`, keep only the keys
 that the comparison used.
 
