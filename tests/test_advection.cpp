@@ -226,8 +226,8 @@ TEST_F(Advection, TrivialBundleComponentsMatchScalarRuns)
 
 TEST_F(Advection, VectorAndCovectorFormsConvergeInAVortex)
 {
-    // A Gaussian in the smooth (non-affine) part of a vortex, so the velocity-gradient term matters; second-order
-    // velocity interpolation and the second-order fiber term give second order with WENO5.
+    // A Gaussian in the smooth (non-affine) part of a vortex, so the velocity-gradient term matters; these grids are too
+    // coarse for more than second order with WENO5.
     for (const char* bundle : {"tangent", "cotangent"})
         for (int k : {0, 1}) {
             Case c;
@@ -244,6 +244,33 @@ TEST_F(Advection, VectorAndCovectorFormsConvergeInAVortex)
             c.final_time = 0.25;
             EXPECT_GT(rate(c), 1.8) << c.describe();
         }
+}
+
+TEST_F(Advection, VectorAndCovectorFormsFollowTheOrderOfTheVelocity)
+{
+    // The fiber term has the order of the velocity's interpolation, 4 by default: WENO7-Z is limited by nothing else here.
+    // A flux on a mapped mesh, which has the second-order term only, still runs.
+    Case c;
+    c.dim = 2;
+    c.cells = 48;
+    c.velocity = "{type: vortex, inner_radius: 0.1}";
+    c.profile = "{fiber: [{shape: gaussian, center: [0.5, 0.7], width: 0.12}, {shape: gaussian, center: [0.52, 0.7], width: 0.11}]}";
+    c.reconstruction = "weno7-z";
+    c.mesh_extra = ", stencil_width: 4";
+    c.method = "ssprk104";
+    c.cfl = 0.8;
+    for (const auto& [bundle, k, rep] : {std::tuple{"tangent", 0, "flux"}, {"cotangent", 1, "flux"}, {"tangent", 0, "vector"}}) {
+        c.bundle = std::string("bundle: ") + bundle, c.degree = k, c.representation = rep;
+        EXPECT_GT(rate(c), 4) << c.describe();
+    }
+    c.transport_extra = ", velocity_order: 2";
+    EXPECT_LT(rate(c), 3) << c.describe();
+    c.transport_extra.clear();
+    c.mesh_extra += ", geometry: {type: wavy, amplitude: 0.05}";
+    c.cells = 24;
+    const Real vector = l2_error(c, 48);
+    c.representation = "flux";
+    EXPECT_GT(l2_error(c, 48), vector) << c.describe();
 }
 
 TEST_F(Advection, SmoothUpwindSwitchesKeepTheOrder)
@@ -302,6 +329,39 @@ TEST_F(Advection, SeparableVelocityIsAFactorTimesItsStart)
         PetscCallAbort(PETSC_COMM_WORLD, VecNorm(d.global_vec(), NORM_INFINITY, &off));
         EXPECT_LT(off, 1e-14 * size) << "t = " << t;
     }
+}
+
+TEST_F(Advection, SeparableVelocityScalesBeyondWallsToo)
+{
+    // Between walls the values beyond them and their closure are linear in the field, so the same factor scales them. The
+    // transport is linear in a velocity whose signs stay, so the tendency of the same form is that multiple too (without
+    // the values beyond the walls it would not be).
+    Case c;
+    c.dim = 2;
+    c.velocity = "{type: deformation, period: 1.5}";
+    c.reconstruction = "weno5";
+    c.mesh_extra = ", stencil_width: 4";
+    c.profile = "{shape: gaussian, center: [0.3, 0.2], width: 0.2}";
+    for (const char* walls : {"{default: slip-wall}", "{default: {type: inflow, state: {name: form-fields, params: {q: {shape: constant, value: 0}}}}}"})
+        for (const auto& [k, o, rep] : {std::tuple{0, "straight", "vector"}, {2, "twisted", "flux"}, {2, "straight", "vector"}}) {
+            c.boundaries = walls, c.degree = k, c.orientation = o, c.representation = rep;
+            Simulation sim(PETSC_COMM_WORLD, c.config(16));
+            const auto& model = dynamic_cast<const PrescribedAdvection&>(sim.system());
+            State f0 = sim.state().copy(), f = sim.state().copy();
+            model.rhs(0.0, sim.state(), f0);
+            const declib::Form start = model.velocity_form().copy();
+            ASSERT_TRUE(start.has_exterior_values()) << c.describe();
+            PetscReal size = 0;
+            PetscCallAbort(PETSC_COMM_WORLD, VecNorm(f0[0].global_vec(), NORM_INFINITY, &size));
+            ASSERT_GT(size, 0);
+            for (const Real t : {0.3, 0.6}) {
+                model.rhs(t, sim.state(), f);
+                PetscCallAbort(PETSC_COMM_WORLD, VecAXPY(f[0].global_vec(), -std::cos(M_PI * t / 1.5), f0[0].global_vec()));
+                PetscReal off = 0;
+                PetscCallAbort(PETSC_COMM_WORLD, VecNorm(f[0].global_vec(), NORM_INFINITY, &off));
+                EXPECT_LT(off, 1e-12 * size) << c.describe() << " " << walls << " t = " << t;
+            }
+        }
 }
 
 TEST_F(Advection, TendencyIsOneExpressionGraph)

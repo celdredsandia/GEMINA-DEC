@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Figures and tables of the report for cost and iterative solvers, from the stages f1 to f5 of model_runs.py and data/apply.csv.
+"""Figures and tables of the report for cost and iterative solvers, from the stages f1 to f6 of model_runs.py and data/apply.csv.
 
 Usage: python analyze_cost.py   (writes ../figures/solvers-*.pdf and ../tables/solvers-*.tex)
 """
@@ -119,7 +119,7 @@ def cell(v, what):
         return "--"
     if "refused" in v:
         return r"$>60$" if what is seconds and v["refused"].startswith("longer") else r"\emph{no}"
-    return f"{what(v):.0f}" if what is inner else f"{what(v):.2g}"
+    return f"{what(v):.0f}" if what is inner else f"{x:.2g}" if (x := what(v)) < 99.5 else f"{x:.0f}"
 
 
 def times(source, cube):
@@ -130,6 +130,21 @@ def times(source, cube):
     rows = [(s, [cell(cube["uniform", "unit", 1, s, k].get(n), q) for k in ("gamg", "hypre", "low-hypre") for n in (12, 24) for q in (inner, seconds)])
             for s in STARS if cube.get(("uniform", "unit", 1, s, "gamg"))]
     tabular("solvers-cube", [(f"{t}, ${n}^3$", ["its.", "s"]) for t in ("GAMG", "BoomerAMG", "low, BoomerAMG") for n in (12, 24)], rows)
+
+
+def spaces(hard):
+    """The auxiliary-space preconditioner in 3D: outer iterations, CG steps for u, and seconds."""
+    header = [(f"{k}-forms, ${n}^3$", ["outer", "inner", "s"]) for k, n in ((1, 12), (1, 24), (2, 12), (2, 16))]
+    for star in ("collocation-4", "mgd-4"):
+        rows = []
+        for name, text in (("unit", "constant"), ("contrast-1e2", "contrast $10^2$"), ("contrast-1e4", "contrast $10^4$"), ("tensor-100-45", r"tensor, $100$, $45^\circ$")):
+            cells = []
+            for k, n in ((1, 12), (1, 24), (2, 12), (2, 16)):
+                v = hard["uniform", name, k, star, "spaces"].get(n)
+                good = v and "refused" not in v
+                cells += [f"{v['linear_iterations']:.0f}" if good else "--", cell(v, inner), cell(v, seconds)]
+            rows.append((text, cells))
+        tabular(f"solvers-spaces-{star}", header, rows, "Coefficient")
 
 
 def scalar(source):
@@ -172,6 +187,7 @@ def cheapest(source, eigen):
 
 def main():
     source, scalars, hard, cube, eigen = (read(s) for s in ("f1", "f2", "f3", "f4", "f5"))
+    spaces(read("f6"))
     work(source, eigen)
     iterations(source)
     robustness(hard)

@@ -48,7 +48,11 @@ METHODS = {
     "SV + sdirk2": (split(SV, "method: sdirk2"), 2.0),
     "ME4 + exact": (split(ME4, "method: exact-ohmic"), 5.69),
     "ME4 + energy-conserving 1": (split(ME4, EC1), 5.69),
+    # Conduction solved in the step of D, unsplit.
+    "leapfrog-ohmic midpoint": ("method: leapfrog-ohmic", 2.0),
+    "leapfrog-ohmic exact": ("method: leapfrog-ohmic, leapfrog-ohmic: {conduction: exact}", 2.0),
 }
+CONDUCTION = ("exact", "leapfrog-ohmic")  # in the names of the methods that take conduction alone
 PROCESSES = {"Ohmic": (2.0, 0.0, 0.0, 0.0), "all": (2.0, 0.005, 0.005, 0.02)}
 PLANE = "name: plane-wave, params: {{wavenumbers: [1, 1, 0], polarization: [1, -1, 1], {}}}"
 CAVITY = "name: cavity-mode, params: {{modes: [1, 1, 1], polarization: [1, -2, 1], {}}}"
@@ -95,7 +99,7 @@ def accuracy():
     for name, setup in SETUPS.items():
         for problem in PROCESSES:
             for method, (_, limit) in METHODS.items():
-                if problem == "all" and "exact" in method:
+                if problem == "all" and any(c in method for c in CONDUCTION):
                     continue
                 for part in (0.9, 0.6, 0.3, 0.15) if limit else (4.0, 2.0, 1.0, 0.5):
                     yield name, problem, method, math.ceil(setup[4] / (part * (limit or 1))), 1.0
@@ -113,7 +117,7 @@ def long():
         for method in METHODS:
             if method not in ("energy-conserving 2", "sdirk3") and ("sdirk2" not in method or "box" in name):
                 steps = 1000 if "box" in name else 300
-                yield name, "Ohmic" if "exact" in method else "all", method, steps, steps / 40
+                yield name, "Ohmic" if any(c in method for c in CONDUCTION) else "all", method, steps, steps / 40
 
 
 PARTS = {"accuracy": accuracy, "stiff": stiff, "long": long}

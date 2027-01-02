@@ -2,16 +2,18 @@
  * @file point_nodes.hpp
  * @brief Per-entry maps of forms as differentiable nodes of an expression graph: one templated
  *        kernel gives the values (Real), the Jacobian (Dual) and the second derivatives (HyperDual),
- *        and the loops that DecLib++ generates call it at every entry.
+ *        and the loops that DecLib++ generates call it at every entry, or contain it (kernel_function()).
  */
 #pragma once
 
+#include <functional>
 #include <memory>
 #include <type_traits>
 #include <string>
 #include <vector>
 
 #include <declib/operators/composed.hpp>
+#include <declib/operators/kernel_function.hpp>
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/dual.hpp"
@@ -116,9 +118,38 @@ struct PointLayout {
 [[nodiscard]] std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                                     PointLayout layout, std::shared_ptr<const PointKernel> kernel);
 
+/// @brief point_nodes() of any DecLib++ point function: of a kernel_function(), whose code the loops contain.
+[[nodiscard]] std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib::Expr>& inputs,
+                                                    PointLayout layout, std::shared_ptr<const declib::PointFunction> function);
+
+/// @brief The texts of the headers in `gemina/kernels`, for the kernels that DecLib++ generates.
+[[nodiscard]] const std::vector<declib::KernelHeader>& kernel_headers();
+
+/// @brief What kernel_function() needs beside its kernel.
+struct KernelOptions {
+    /// The message for the error number that the kernel returned at the inputs @p x.
+    std::function<std::string(int error, const Real* x)> message;
+    bool iterates = false; ///< it iterates until convergence: kernels for the host call it, those for a GPU contain it
+    bool piecewise = false; ///< PointLayout::piecewise
+    bool code = true;      ///< false for a kernel that only runs on the host: it is called everywhere
+};
+
+/// @brief A kernel of `gemina/kernels` as a point function whose code the generated loops contain.
+template <class K>
+[[nodiscard]] std::shared_ptr<const declib::PointFunction> kernel_function(std::string name, const K& k, KernelOptions options = {})
+{
+    declib::KernelFunctionOptions o;
+    if (options.code) o.headers = kernel_headers();
+    o.iterates = options.iterates;
+    o.piecewise = options.piecewise;
+    o.message = std::move(options.message);
+    return std::make_shared<const declib::KernelFunction<K>>(std::move(name), k, std::move(o));
+}
+
 /// @brief point_nodes() with the kernel @p k given as a callable (see PointKernelOf).
 template <class K>
-    requires(!std::is_convertible_v<K, std::shared_ptr<const PointKernel>>)
+    requires(!std::is_convertible_v<K, std::shared_ptr<const PointKernel>> &&
+             !std::is_convertible_v<K, std::shared_ptr<const declib::PointFunction>>)
 [[nodiscard]] std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib::Expr>& inputs,
                                                     PointLayout layout, K k)
 {

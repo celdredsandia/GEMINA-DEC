@@ -1,7 +1,7 @@
 \section{Error against time}
 \label{sec:cost}
 
-Stage 6 of the plan, the last one, asks what the accuracy of the finalists costs. A smooth form and a form wound into filaments or a sheet and back run on three grids each, for every degree in two and three dimensions, with one field in a run. The time is that of the whole time integration on one core, the smallest of three repeats. All programs are today's: GEMINA-DEC with \texttt{main} of 27 December, and DecLib++ \texttt{2b33cc9}.
+Stage 6 of the plan, the last one, asks what the accuracy of the finalists costs. A smooth form and a form wound into filaments or a sheet and back run on three grids each, for every degree in two and three dimensions, with one field in a run. The time is that of the whole time integration on one core, the smallest of three repeats. The runs were made on 30 December 2026, after the changes to walls and MP5 described below. They replace a first set of 27 December.
 
 \begin{figure}[htbp]
 \centering
@@ -27,21 +27,19 @@ Stage 6 of the plan, the last one, asks what the accuracy of the finalists costs
 \end{table}
 
 \begin{itemize}
-  \item \textbf{WENO7-Z is the cheapest way to a smooth form.} It needs 2 to 16\,\% of the time of WENO5 for the same error (Table~\ref{tab:cost-equal}). In these runs it converges at order four, that of the time integrator, so smaller steps would show more.
-  \item \textbf{TENO6 is the cheapest way through filaments and sheets, although a step costs 1.1 to 2.2 times that of WENO5.} It needs 13 to 43\,\% of the time of WENO5 for the same error. The gain is largest for densities and for 2-forms in 3D. The operator study, whose forms are only carried along, found that its cost used up its gain (Table~\ref{tab:equal}); where the form is wound up it does not.
-  \item \textbf{WENO5-Z replaces WENO5 on smooth grids.} It takes 0.6 to 1.0 times as long on the same grid and is more accurate for every case at the finest grid. In filaments and sheets it is as good a buy as WENO7-Z, except for 2-forms in 3D, and its stencil is narrower. The exceptions stand: 0-forms with flat points, and rough grids (Section~\ref{sec:mapped}).
-  \item \textbf{BVD does not pay in filaments of 0-forms and gains little for the others.} It costs about four times as much as WENO5.
+  \item \textbf{WENO7-Z is the cheapest way to a smooth form.} It needs at most 17\,\% of the time of WENO5 for the same error, and less than any other scheme for every degree (Table~\ref{tab:cost-equal}). In these runs it converges at order four, that of the time integrator, so smaller steps would show more.
+  \item \textbf{MP5 is the cheapest way through filaments and sheets, for every degree}: 6 to 16\,\% of the time of WENO5 for the same error. It is both the fastest scheme on a given grid and more accurate there than WENO5-Z.
+  \item \textbf{TENO6 still has the smallest errors in filaments and sheets on a given grid}, 3 to 14\,\% below those of MP5 (they are equal for 0-forms in 3D), and so is the choice where memory limits the grid. For the same error it takes 9 to 70\,\% of the time of WENO5, more than MP5 in every case. It costs 1.2 to 1.3 times as much as WENO5 in 2D and for densities in 3D, and about three times as much for the other degrees in 3D.
+  \item \textbf{WENO5-Z replaces WENO5 on smooth grids.} It takes 0.5 to 0.7 times as long on the same grid and is more accurate for every case at the finest grid. MP5, with the same stencil, is now ahead of it at equal time in every column of Table~\ref{tab:cost-equal}, by a little for smooth forms and by a factor of three to five in filaments and sheets. The exceptions stand: 0-forms with flat points, and rough grids (Section~\ref{sec:mapped}).
+  \item \textbf{BVD does not pay.} It costs four to eight times as much as WENO5, and only for densities in filaments does it reach the error of WENO5 in the same time.
 \end{itemize}
 
-\subsection{Why MP5 is slow where the form is not smooth}
+\subsection{How MP5 became the cheapest scheme}
 \label{sec:mp5}
 
-MP5 costs about as much as WENO5 for smooth forms, 0.85 to 1.12 times in all cases but one, and 1.5 to 2.2 times as much in filaments and sheets. Its limiter first asks whether the fifth-order value lies in a simple interval, and works out the full bounds only where it does not. Smooth forms seldom get there, sheets often. The bounds are long: the generated kernel of the 0-form in 3D has 5{,}100 nested choices. Two remedies were tried on the 0-form in 3D at $32^3$:
-\begin{itemize}
-  \item \emph{No branches.} With every choice turned into a selection between two computed values, the results are the same to the last digit, and a run takes 118 instead of 35 to 41 seconds. The compiler does not vectorize the loop, so all of the limiter is computed everywhere for nothing.
-  \item \emph{Compiling for the processor} (\texttt{-march=native}) saves about a seventh for MP5 and nothing clear for the other schemes.
-\end{itemize}
-Denormal numbers play no part: flushing them to zero changes nothing. A shorter form of the limiter, written with minima and maxima, is the remedy left to try (\texttt{TODO.md}, A19).
+In the first runs of this section MP5 took 1.5 to 2.2 times as long as WENO5 in filaments and sheets, and about as long for smooth forms. Its limiter asked first whether the fifth-order value lies in a simple interval, and worked out the full bounds only where it does not, which happens seldom in smooth forms and often in sheets. The generated kernel chose the five weights of a face value anew at every comparison: for the 0-form in 3D that made 5{,}100 nested choices, which the compiler cannot vectorize. Turning every choice into a selection between two computed values made the run three times slower still.
+
+DecLib++ now limits the \emph{value} instead of the weights, with a chain of minima and maxima and no branch. A step is 3.5 to 6 times faster than before on data with jumps, and MP5 takes 0.40 to 0.68 times as long as WENO5 in every case (Table~\ref{tab:cost-run}), whether the form is smooth or not. The extrema and the mass agree with those of before to round-off. Where a bound on face values, BVD or a frozen linearization needs the weights, the old form remains.
 
 \subsection{Bounds, grids and walls}
 
@@ -53,11 +51,11 @@ Denormal numbers play no part: flushing them to zero changes nothing. A shorter 
 \end{table}
 
 \begin{itemize}
-  \item \textbf{A bound adds up to half the time of a step for 0-forms, and 0.3 to 3.7 times that of a step for densities} (Table~\ref{tab:cost-options}). The flux limiter, the most accurate of the local bounds, is also the cheapest of them. Positivity alone is the cheapest for WENO7-Z.
-  \item \textbf{Mapped grids no longer cost more.} Vector velocities and rough cells were 9 to 14 times slower than the box in the first edition (Table~\ref{tab:paths}) and in the runs of Sections~\ref{sec:mapped} to~\ref{sec:solids}. With DecLib++'s \texttt{main} of 26 December, which generates kernels for them, a step takes 0.8 to 1.4 times as long as on the box. In 3D, at $32^3$, a step of WENO7-Z on the wavy grid takes as long as on the box for 1-forms and 2-forms, and for 1-forms a sixteenth of what it took before.
-  \item \textbf{Walls still do}: a step between slip walls takes 4 to 14 times as long. For 0-forms DecLib++'s generated and general kernels take the same time there, so nearly all the work is still done by the general one.
+  \item \textbf{A bound adds 0.6 to 1.5 times the time of a step for 0-forms, and 0.5 to 5.3 times for densities} (Table~\ref{tab:cost-options}). The flux limiter, the most accurate of the local bounds, is also the cheapest of them. Positivity alone is the cheapest of all.
+  \item \textbf{Mapped grids no longer cost more.} Vector velocities and rough cells were 9 to 14 times slower than the box in the first edition (Table~\ref{tab:paths}) and in the runs of Sections~\ref{sec:mapped} to~\ref{sec:solids}. With DecLib++'s \texttt{main} of 26 December, which generates kernels for them, a step takes 0.8 to 1.2 times as long as on the box. In 3D, at $32^3$, a step of WENO7-Z on the wavy grid takes as long as on the box for 1-forms and 2-forms, and for 1-forms a sixteenth of what it took before.
+  \item \textbf{Walls cost 1.3 to 3.8 times as much, no longer 4 to 14 times.} The earlier edition blamed DecLib++'s kernels. In fact about nine tenths of the time went into integrating the velocity over the faces again at every stage. On periodic grids a velocity of the form $g(t)\,X(x)$ is integrated once and scaled; now it is with walls too, where the values on the walls are scaled with it. The results agree to round-off. What is left is DecLib++'s work next to walls.
 \end{itemize}
 
 \subsection{How good the times are}
 
-The machine is a virtual one with four cores that shares its processor, so it is not as quiet as the plan wanted. Three runs went on side by side. The slowest of three repeats took 1.27 times as long as the fastest in the median, and three times at worst. All runs of the sheets in 3D with WENO5, WENO7-Z, TENO6 and MP5 were repeated strictly one at a time. The errors were the same in every digit, and the times 4\,\% shorter in the median than the best of three. Ratios of times in this section are good to about 15\,\%, and differences smaller than that mean nothing. Runs of less than a second also contain the loading of the kernels.
+The machine is a virtual one with four cores that shares its processor, so it is not as quiet as the plan wanted. Two runs went on side by side, next to the compilation of tests. The slowest of three repeats took 1.14 times as long as the fastest in the median. The largest ratio, 5.3, is that of a first repeat that had to compile its kernels, which the smallest of three leaves out. The errors are those of the first set of runs, to all digits in the median and to 0.4\,\% at worst, for TENO6, whose cutoff reacts to round-off. Ratios of times in this section are good to about 15\,\%, and differences smaller than that mean nothing. Runs of less than a second also contain the loading of the kernels.

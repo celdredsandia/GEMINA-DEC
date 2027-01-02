@@ -80,6 +80,41 @@ TEST_F(AdvectionOpen, TranslationConvergesOnAnOpenBox)
             }
 }
 
+TEST_F(AdvectionOpen, SmoothFormsCrossOpenMappedGrids)
+{
+    // The data beyond a face are the exact solution at the image of the reference point: the orders of the box hold on a
+    // wavy grid, whose walls are bent, and on a quarter annulus.
+    const std::tuple<const char*, const char*> grids[] = {
+        {"{type: wavy, amplitude: 0.05, shape: transverse}", "[0.4, 0.45]"},
+        {"{type: annulus, radii: [0.5, 1.5], center: [0, 0], angles: [0, 90]}", "[0.7, 0.7]"}};
+    for (const auto& [grid, center] : grids)
+        for (const auto& [k, o, rep] : {std::tuple{0, "straight", "vector"}, {1, "straight", "vector"}, {2, "twisted", "flux"}}) {
+            Case c = open_box(2, 24, k, o);
+            c.mesh_extra = std::string(", stencil_width: 5, geometry: ") + grid;
+            c.velocity = "{type: uniform, value: [0.8, 0.5]}";
+            c.representation = rep;
+            c.reconstruction = "weno5";
+            c.method = "ssprk104";
+            c.cfl = 0.8;
+            c.profile = std::string("{shape: gaussian, width: 0.2, center: ") + center + (k == 1 ? ", components: [1.0, 0.7]}" : "}");
+            EXPECT_GT(rate(c), 3) << c.describe() << " " << grid;
+        }
+}
+
+TEST_F(AdvectionOpen, RoughOpenGridsAreStable)
+{
+    // Vertices moved by up to a quarter of a cell: no order for k > 0, but nothing grows at the walls either.
+    for (const auto& [k, o, rep] : {std::tuple{0, "twisted", "flux"}, {0, "straight", "vector"}, {1, "straight", "flux"}, {2, "twisted", "vector"}}) {
+        Case c = open_box(2, 32, k, o);
+        c.mesh_extra = ", stencil_width: 5, geometry: {type: rough, amplitude: 0.25}";
+        c.velocity = "{type: uniform, value: [0.8, 0.5]}";
+        c.representation = rep;
+        c.reconstruction = "weno5";
+        c.profile = std::string("{shape: gaussian, width: 0.2, center: [0.4, 0.45]") + (k == 1 ? ", components: [1.0, 0.7]}" : "}");
+        EXPECT_LT(l2_error(c, 32), 0.15) << c.describe();
+    }
+}
+
 TEST_F(AdvectionOpen, ZeroInflowEmptiesAnOpenBox)
 {
     // A density leaves through the outflow face and nothing comes in; upwind stays monotone, so the box ends

@@ -163,6 +163,8 @@ Left out: the implicit methods with stars whose $E$ is a solve (T10), and an exa
 **State on 2026-12-30.** Step 7 is done, in another form than planned (TODO X11). Instead of the factors of a star, DecLib++ gives its mass matrix with a weight at every vertex (`WeightedMass`): $M = \sum_v M_v$ with $M_v \ge 0$. `temperature: vertices` in `dissipative-em` gives every part the temperature of its vertex,
 which cancels exactly. The fields then don't depend on $T$ and keep the order of the star. The runs are in the report, "The temperature at the vertices". Polarization relaxation keeps W1, and heat conduction is still of second order.
 
+**Conductors, 2026-12-30.** T11 is done: `leapfrog-ohmic` solves the conduction in the step of $D$, by the midpoint rule (default) or exactly, and keeps the diffusion of $B$ for any $\sigma\Delta t/\varepsilon$. `conductivity` in `dissipative-em` takes a profile. Runs: `run_conductors.py`; report, "Good conductors, and a conductivity that varies in space". Left: the other processes in that step (T12).
+
 | | Gap | Where |
 |---|---|---|
 | 1 | A `hodge_star` block in the `maxwell` energy: scheme, order, variant, which side is sparse, solver tolerance; and the same options for $E$ and $H$ separately. The initial condition and the forcing must use the same star, since with a mass star $D$ holds weighted values, not dual-face fluxes | `src/functionals/maxwell.cpp` (four places say `HodgeScheme::Diagonal`), `current` |

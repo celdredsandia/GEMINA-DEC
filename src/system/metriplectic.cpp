@@ -96,6 +96,7 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
 {
     model.expect_keys({"type", "poisson_brackets", "metric_brackets", "hamiltonian", "entropy", "variables", "forcings"});
     ctx_->check_boundary_types({BoundaryType::SlipWall, BoundaryType::Transmissive, BoundaryType::Inflow}, "a metriplectic model");
+    ctx_->check_inflow_grid("a metriplectic model");
 
     const auto check_scales = [this](const auto& component, const Config& block) {
         if (ctx_->scales() && !component.supports_scales())

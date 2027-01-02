@@ -25,7 +25,7 @@ void ExactOhmic::check(const System& system, const std::string& path) const
     if (!bracket)
         throw ConfigError(path, "exact-ohmic advances the metric bracket dissipative-em alone: use it in a split group with "
                                 "terms: [dissipative-em]");
-    if (const std::string why = bracket->advance_obstacle(); !why.empty()) throw ConfigError(path, "exact-ohmic: " + why);
+    if (const std::string why = bracket->conduction_obstacle(Conduction::Exact); !why.empty()) throw ConfigError(path, "exact-ohmic: " + why);
 }
 
 void ExactOhmic::step(const System& system, State& x, Real t, Real dt)
