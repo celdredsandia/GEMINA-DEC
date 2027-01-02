@@ -343,7 +343,7 @@ What was done differently: the runs were local, not on CI; blocks took part in s
 their constant velocity; the comparison of bounds has one more row, `smooth-extrema` for densities. $L^\infty$ rates of 1-forms in the vortex are not yet asymptotic at 128².
 
 `velocity_order` defaults to 4 since then (Chris, 2026-12-25). In a vortex, whose fluxes by quadrature are not exactly divergence-free, the density bounds are exceeded by up to
-3e-7 with either order (TODO A15).
+3e-7 with either order (A15; since 2026-12-30 the fluxes are `d` of the stream function and have no divergence).
 
 ## N. What stages 1 to 3 found with walls, inflow and outflow
 
@@ -393,7 +393,7 @@ What was done differently: the orders end at t = 0.25; the finest grids ran with
 - **Compressible flow.** WENO7-Z is the most accurate for smooth forms, 15 to 20 times better than WENO5 on the box. `positive` holds and costs little.
 - **256² cells.** The ranking stays, and WENO7-Z passes MP5.
 - **Bounds.** They hold in filaments too. The flux limiter costs 4 to 7 % and makes BVD more accurate.
-- **Vector and covector fields.** Second order when smooth, with every scheme, because DecLib++'s velocity gradient is (TODO A18). Discs rank as scalar forms do.
+- **Vector and covector fields.** Second order when smooth, with every scheme, because DecLib++'s velocity gradient was. Since 2026-12-30 it is fourth order, the runs were repeated, and WENO7-Z converges at 5.4 to 5.7 (what is left: TODO A18). Discs rank as scalar forms do.
 - **A bug.** TENO6 could divide zero by zero where data are constant up to round-off, since negative round-off in the smoothness indicators made
   all of them zero at once. WENO-CU6 had the same weakness. Fixed in DecLib++ (pull request 239).
 

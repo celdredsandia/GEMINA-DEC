@@ -95,6 +95,13 @@ public:
     /// @brief Largest characteristic speed, for CFL-based time steps.
     [[nodiscard]] virtual Real max_wavespeed(const State& x) const = 0;
 
+    /// @brief The speed of its pressure waves in the cells as values on the space of the mass, or an empty expression if it has none.
+    [[nodiscard]] virtual declib::Expr sound_speed(const StateExprs& x) const
+    {
+        (void)x;
+        return {};
+    }
+
     /// @brief Polynomial degree of H in the variables @p group, the others fixed, or -1 if it is no polynomial of them.
     [[nodiscard]] virtual int polynomial_degree_in(const std::vector<std::size_t>& group) const
     {

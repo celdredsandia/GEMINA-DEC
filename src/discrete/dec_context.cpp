@@ -457,9 +457,6 @@ std::shared_ptr<const DecContext> DecContext::create(MPI_Comm comm, const Config
     ctx->layouts_ = parse_layouts(mesh, n, ctx->cells_, ctx->periodic_);
     if (ctx->geometry_.type == MeshGeometry::Type::PerturbedLine && !ctx->uniform_cells())
         throw ConfigError(mesh.child("layout").path(), "perturbed-line needs the layout uniform-primal");
-    if (ctx->has_inflow() && ctx->mapped() && ctx->geometry_.type != MeshGeometry::Type::Annulus &&
-        ctx->geometry_.type != MeshGeometry::Type::PerturbedLine && ctx->geometry_.type != MeshGeometry::Type::Stretched)
-        throw ConfigError(mesh.child("geometry").path(), ctx->geometry_.name + " grids take no inflow faces");
     ctx->build_grid(mesh);
     if (!scales) return ctx;
 
@@ -716,6 +713,60 @@ void DecContext::image(std::span<const Real> xi, std::span<Real> x) const
     }
 }
 
+void DecContext::preimage(std::span<const Real> x, std::span<Real> xi) const
+{
+    std::copy(x.begin(), x.end(), xi.begin());
+    const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
+    constexpr int steps = 50; // Newton's method; the maps are smooth and close to the identity
+    switch (geometry_.type) {
+    case MeshGeometry::Type::Annulus: {
+        const auto& g = geometry_;
+        const Real dx = x[0] - g.center[0], dy = x[1] - g.center[1];
+        // The angle closest to the middle of the sector.
+        const Real middle = (g.angles[0] + g.angles[1]) / 2, c = std::cos(middle), s = std::sin(middle);
+        const Real th = middle + std::atan2(c * dy - s * dx, c * dx + s * dy);
+        xi[0] = origin_[0] + lengths_[0] * (std::hypot(dx, dy) - g.radii[0]) / (g.radii[1] - g.radii[0]);
+        xi[1] = origin_[1] + lengths_[1] * (th - g.angles[0]) / (g.angles[1] - g.angles[0]);
+        break;
+    }
+    case MeshGeometry::Type::Stretched:
+        for (int a = 0; a < dim_; ++a)
+            for (int k = 0; k < steps; ++k) {
+                const Real d = (detail::stretched(geometry_, box, a, xi[a]) - x[a]) / detail::stretched_derivative(geometry_, box, a, xi[a]);
+                xi[a] -= d;
+                if (std::abs(d) < 1e-14 * lengths_[a]) break;
+            }
+        break;
+    case MeshGeometry::Type::Wavy:
+    case MeshGeometry::Type::Sheared:
+        for (int k = 0; k < steps; ++k) {
+            std::array<Real, 3> r{};
+            std::array<Real, 9> J{};
+            const auto n = static_cast<std::size_t>(dim_);
+            detail::box_map(geometry_, box, xi, std::span<Real>(r.data(), n));
+            detail::box_jacobian(geometry_, box, xi, std::span<Real>(J.data(), n * n));
+            for (std::size_t a = 0; a < n; ++a) r[a] -= x[a];
+            // Gauss's elimination; the diagonal dominates.
+            for (std::size_t c = 0; c < n; ++c)
+                for (std::size_t b = 0; b < n; ++b) {
+                    if (b == c) continue;
+                    const Real f = J[b * n + c] / J[c * n + c];
+                    for (std::size_t e = c; e < n; ++e) J[b * n + e] -= f * J[c * n + e];
+                    r[b] -= f * r[c];
+                }
+            Real largest = 0;
+            for (std::size_t a = 0; a < n; ++a) {
+                const Real d = r[a] / J[a * n + a];
+                xi[a] -= d;
+                largest = std::max(largest, std::abs(d) / lengths_[a]);
+            }
+            if (largest < 1e-14) break;
+        }
+        break;
+    default: break;
+    }
+}
+
 std::vector<Real> DecContext::vertex_planes(int axis) const
 {
     const detail::ReferenceBox box{cells_, lengths_, origin_, periodic_, layouts_};
@@ -769,6 +820,13 @@ void DecContext::check_boundary_types(const std::vector<BoundaryType>& allowed, 
         throw ConfigError(seg.path, who + " does not take '" + to_string(seg.type) + "' boundaries (it takes " + names +
                                         ")");
     }
+}
+
+void DecContext::check_inflow_grid(const std::string& who) const
+{
+    const auto t = geometry_.type;
+    if (has_inflow() && (t == MeshGeometry::Type::Wavy || t == MeshGeometry::Type::Sheared || t == MeshGeometry::Type::Rough))
+        throw ConfigError("mesh.geometry", who + " takes no inflow faces on '" + geometry_.name + "' grids");
 }
 
 std::string DecContext::face_name(int axis, int side)

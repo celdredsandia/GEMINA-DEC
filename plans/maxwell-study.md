@@ -160,6 +160,9 @@ Answers: the split with `exact-ohmic` is 65 to 130 times cheaper than an energy-
 Unsplit energy-conserving methods work to about $\sigma\Delta t/\varepsilon = 4$, SDIRK2 beyond. `leapfrog-me4` has a lower stability limit in a split, 3.23 instead of 5.69. The step that could do better, conduction solved together with the drift, is T11 in `TODO.md`.
 Left out: the implicit methods with stars whose $E$ is a solve (T10), and an exact step for the other processes.
 
+**State on 2026-12-30.** Step 7 is done, in another form than planned (TODO X11). Instead of the factors of a star, DecLib++ gives its mass matrix with a weight at every vertex (`WeightedMass`): $M = \sum_v M_v$ with $M_v \ge 0$. `temperature: vertices` in `dissipative-em` gives every part the temperature of its vertex,
+which cancels exactly. The fields then don't depend on $T$ and keep the order of the star. The runs are in the report, "The temperature at the vertices". Polarization relaxation keeps W1, and heat conduction is still of second order.
+
 | | Gap | Where |
 |---|---|---|
 | 1 | A `hodge_star` block in the `maxwell` energy: scheme, order, variant, which side is sparse, solver tolerance; and the same options for $E$ and $H$ separately. The initial condition and the forcing must use the same star, since with a mass star $D$ holds weighted values, not dual-face fluxes | `src/functionals/maxwell.cpp` (four places say `HodgeScheme::Diagonal`), `current` |
@@ -171,7 +174,7 @@ Left out: the implicit methods with stars whose $E$ is a solve (T10), and an exa
 | 6 | Largest stable step from the star: `cfl` refers to the shortest edge, and the limits of C.1 differ by a factor of three. Estimate the largest eigenvalue at the start and report it | GEMINA |
 | 7 | Split with a staggered method for the Maxwell group and an implicit or exact step for the bracket (X4) | GEMINA |
 | 8 | An implicit step in $E$: $(M_1 + \tfrac{\Delta t^2}{4} d^T M_2 d)E = \dots$ has no inner solve, while the present implicit methods would solve with the star inside each Krylov iteration | GEMINA |
-| 9 | The bracket's star, weights and force placement (section E). **Done but for the last**: `hodge_star` in `dissipative-em` (default: the energy's stars) with the weight W1, and Fourier's law (`heat_law: fourier`). Forces at quadrature points (W4) wait for the factors of the star | `src/brackets/dissipative_em.cpp` |
+| 9 | The bracket's star, weights and force placement (section E). **Done**: `hodge_star` in `dissipative-em` (default: the energy's stars) with the weight W1, and Fourier's law (`heat_law: fourier`). W4 as `temperature: vertices`, with DecLib++'s `WeightedMass` | `src/brackets/dissipative_em.cpp` |
 | 10 | Cross-paired stars change the pairing of the state, and `MetriplecticSystem` always uses the topological one. Needed only for the explicit order-4 and order-6 pairs on periodic mapped grids | GEMINA, optional (question 6) |
 | 11 | References in Python for the dissipative problems X9 and X11 (W3) | GEMINA |
 
@@ -210,7 +213,7 @@ quadrature point and cancels there. It needs the factors of the star, not only i
 
 - `Sbp` and collocation on orthogonal grids are $S^T Q S$ already.
 - Collocation with `Split` or `Collocated`, and Galerkin stars, are sums of small positive blocks per point, which works the same way with one temperature per point. The `Averaged` stencil has no such form on non-orthogonal grids.
-- DecLib++ does not give out these factors today. Its matrix-free Galerkin kernel has them inside.
+- DecLib++ does not give out these factors. Its `WeightedMass` does the sum with a weight per vertex, also for the `Averaged` stencil while that is diagonally dominant (state on 2026-12-30).
 
 **Processes differ.** Ohmic conduction, heat conduction and $\hat C_{HH}$ act on edges and faces of the primal complex, where the mass stars $M_1$, $M_2$ are sparse and factor. Polarization
 relaxation $\hat C_{EE}$ acts on dual faces, where the star is $M_1^{-1}$: dense and without local factors. Options there: the star from the dual side (sparse, second order except when periodic), or W0.
