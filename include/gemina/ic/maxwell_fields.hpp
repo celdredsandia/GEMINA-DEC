@@ -84,6 +84,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
     /// @brief Angular frequency w of the undamped wave.
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The complex rate lambda (-i w without damping).
@@ -99,6 +100,7 @@ private:
     Real amplitude_ = 1, phase_ = 0, mu_ = 1, omega_ = 0;
     std::complex<Real> lambda_{0, 0}, h_factor_{0, 0};
     std::unique_ptr<ScalarField> temperature_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -131,6 +133,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
     /// @brief Angular frequency w of the undamped mode (with K_h under `discrete_wavenumber`).
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
     /// @brief The projection c of the driving current on the mode (0 without a current).
@@ -144,6 +147,7 @@ private:
     FieldDamping damping_;
     std::unique_ptr<CurrentSource> current_;
     std::unique_ptr<ScalarField> temperature_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -214,6 +218,7 @@ public:
     [[nodiscard]] const ScalarField* scalar(const std::string& name) const override;
     bool vector_field(const std::string& name, Real t, VectorFunction& f) const override;
     [[nodiscard]] bool has_exact_solution() const override { return on_box_; }
+    [[nodiscard]] int quadrature_order() const override { return discrete_ ? kExactIntegrals : InitialCondition::quadrature_order(); }
 
 private:
     struct Term {
@@ -232,6 +237,7 @@ private:
     mutable std::mutex mutex_;
     mutable Real cached_t_ = -1;
     mutable std::vector<std::array<Real, 2>> cached_;
+    bool discrete_ = false; // `discrete_wavenumber`
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -338,6 +344,13 @@ private:
  * evanescent in the low-eps layer when the contrast is large), `mode_y` m (1) and
  * `amplitude` the scale. H = -(curl E) sin(w t) / w. Needs every axis
  * bounded and holds in the layered medium (exact_in_medium()).
+ *
+ * That is `polarization: tm` (the default). With `te`, for a periodic z axis, the magnetic field is along z and E crosses the
+ * interface:
+ * H_z = Y(x) cos(k_y y) cos(w t) and E = curl(H_z z) tan(w t) / (eps w), zero at the start, with dY/dx = 0 on the walls and
+ * Y, (dY/dx) / eps continuous at d: q_l^2 sn_l(d) cs_r(L_x - d) / eps_l + q_r^2 sn_r(L_x - d) cs_l(d) / eps_r = 0. Where the
+ * interface is off the vertex planes, compare B alone: the edges across it have their integrals of E from a quadrature
+ * that does not see the jump.
  */
 class LayeredCavity final : public InitialCondition {
 public:
@@ -349,12 +362,13 @@ public:
     [[nodiscard]] Real frequency() const noexcept { return omega_; }
 
 private:
-    [[nodiscard]] std::array<Real, 2> profile(Real x) const; // X and X'
+    [[nodiscard]] std::array<Real, 2> profile(Real x) const; // X and X', or Y and Y'
     static Real sn(Real q2, Real x);
     static Real cs(Real q2, Real x);
     Real d_ = 0.5, lx_ = 1, ky_ = 0, omega_ = 0, alpha_ = 0, beta_ = 0, c_ = 1, amp_ = 1, el_ = 1, er_ = 1;
     std::array<Real, 3> origin_{};
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
+    bool te_ = false;    // H along z
 };
 
 /**

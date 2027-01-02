@@ -9,6 +9,7 @@
 #include <declib/operators/hodge_star.hpp>
 #include <petscksp.h>
 
+#include "gemina/discrete/auxiliary_space.hpp"
 #include "gemina/models/hodge_problem.hpp"
 
 namespace gemina {
@@ -36,8 +37,5 @@ namespace gemina {
  * @throws Error without hypre (auxiliary_space_available()).
  */
 void set_auxiliary_space_preconditioner(KSP ksp, const HodgeProblem& problem, const declib::HodgeOptions& low, const std::string& uname);
-
-/// @brief True if PETSc was built with hypre.
-[[nodiscard]] bool auxiliary_space_available() noexcept;
 
 } // namespace gemina

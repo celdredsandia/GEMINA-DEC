@@ -142,6 +142,29 @@ public:
     [[nodiscard]] const declib::OpPtr& flux_mask() const noexcept { return wall_mask_D_; }
     /// @brief The map from D to E, before the wall edges are zeroed.
     [[nodiscard]] const declib::OpPtr& electric_star() const noexcept { return starE_; }
+    /// @brief The map from B to H.
+    [[nodiscard]] const declib::OpPtr& magnetic_star() const noexcept { return starH_; }
+    /**
+     * @brief The mass matrix M of the electric star on the edges: from an E to D as a covector on them, walls included.
+     *
+     * `low` is that of the star with the fewest neighbours (diagonal, or Whitney forms where the grid is not orthogonal):
+     * sparse, and spectrally equivalent to those of all stars.
+     */
+    struct EdgeMass {
+        declib::OpPtr mass;    ///< M, sparse, or null with `sparse_side: dual`.
+        declib::OpPtr low;     ///< The sparse one for preconditioners.
+        declib::OpPtr inverse; ///< The map from D to E with `sparse_side: dual`, else null.
+    };
+    /// @brief The mass matrix with the weight epsilon (@p medium), or 1.
+    [[nodiscard]] EdgeMass edge_mass(bool medium = true) const;
+    /// @brief The map from a B to an H with the magnetic star, and that of the star with the fewest neighbours.
+    struct FaceStar {
+        declib::OpPtr star, low;
+    };
+    /// @brief The magnetic star with the weight 1 / mu (@p medium), or 1.
+    [[nodiscard]] FaceStar face_star(bool medium = true) const;
+    /// @brief The star of EdgeMass::low and FaceStar::low.
+    [[nodiscard]] declib::HodgeOptions low_order_star() const;
     /**
      * @brief The entropies of the dual cells of the state @p x after each took up the energy @p heat (in the layout of
      *        s): c |V| T grows by it, so s -> s + c V ln(1 + heat / (c |V| T)). Only with an internal energy.
@@ -180,9 +203,9 @@ private:
     /// exp(s_i / (c V_i)) = T_i / T0 as a value-wise expression of the state leaves.
     [[nodiscard]] declib::Expr exp_s(const StateExprs& x) const;
 
-    /// c.value or its profile as a weight for the stars that sample it at points: null, with the number in @p factor, when it
-    /// is constant.
-    declib::MaterialPtr weight(const Coefficient& c, InterfaceMean mean, Real& factor) const;
+    /// The profile of @p c (epsilon between E and D, mu between H and B) as the weight of @p star, averaged where it jumps;
+    /// null when it is constant.
+    declib::MaterialPtr weight(const Coefficient& c, const declib::HodgeOptions& star) const;
     /// D = P star_w E of the edge integrals of the field @p f (any electric star but the diagonal one).
     void weighted_flux(const declib::OpPtr& star, const declib::Form& E, declib::Form& out) const;
     /// The largest frequency of the discrete equations, by power iteration.

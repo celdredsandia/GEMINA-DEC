@@ -117,8 +117,7 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 | [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
 | [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
-| [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
-| [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
+| [X7](#x7) | Material interfaces at an angle to the grid, and order 4 across an interface | Fix | Later |  |
 
 ### Prescribed advection and Hodge Laplacian
 
@@ -168,7 +167,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [T7](#t7) | Shadow energies at the method's order, and for nonlinear partitioned systems | New | Later |  |
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
-| [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
 | [T12](#t12) | `leapfrog-ohmic` with the relaxation processes and heat conduction | New | Later |  |
 
 ### Speed and code structure
@@ -188,7 +186,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 |---|---|---|---|---|
 | [W1](#w1) | Euler tests still missing: Sedov on a Cartesian grid, Gresho, implosion, carbuncle, Taylor–Green, Guderley | New | Next |  |
 | [W2](#w2) | Euler problems without a reference solution | New | Later |  |
-| [W3](#w3) | Maxwell problems without a reference solution | New | Later |  |
 | [W4](#w4) | Convergence-rate and comparison helpers on top of `collect` | New | Later |  |
 | [W5](#w5) | Figures of k-forms and bundles in the report | New | Later |  |
 | W6 | `gemina-run --print-schema`, generated from the registries | New | Later |  |
@@ -477,16 +474,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   reflect less at any angle. Also: faces that are open in part (a waveguide that ends in a wall), which need the boundary mass
   matrix of a part of a face from DecLib++; `inflow` on `wavy`, `sheared` and `rough` meshes (the normal at a point); waves
   that leave in a conductor.
-- <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
-  <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
-  (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.
-  On the vertex planes every star is second order: the edges and faces in the interface take the mean of the two sides.
-  Order 4 across an interface needs one-sided stencils there. Neither the mean nor this holds on an `annulus` yet, where
-  the stars other than the diagonal one sample the profile on one side.
-- <a id="x8"></a>**X8. The damped cavity's `error_B` stops falling at 2e-9**
-  <br>Maxwell: the damped cavity's `error_B` stops at 2e-9 below dt = 0.005 with internal energy
-  (`maxwell-dissipative-temporal`), presumably the heating that the linear exact mode leaves out; check
-  against a run without `internal_energy`.
+- <a id="x7"></a>**X7. Material interfaces at an angle to the grid, and order 4 across an interface**
+  <br>An interface normal to a grid axis keeps second order wherever it is (`CellAverage`). One at an angle, or a curved one, is first
+  order: the average over a cell is then a tensor with entries off the diagonal (Farjadpour et al., 2006), which the diagonal star
+  cannot take. Order 4 across an interface needs one-sided stencils there. The `galerkin` stars and every star on a skewed mesh still need
+  interfaces on grid planes, and so does the admittance of an open face that an interface meets.
 
 - <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
   <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization
@@ -587,17 +579,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   staggered methods on nonlinear partitioned systems (modified Hamiltonians truncated at some order).
 - <a id="t9"></a>**T9. Compositions report only their last sub-step's solver statistics**
   <br>They should be summed over the step.
-- <a id="t10"></a>**T10. Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve**
-  <br>They assemble the linearization, which is dense there (`hodge_star` with a mass matrix M, or walls). Written in E
-  the step (M_eps + h^2 d^T M_mu d) E = ... is sparse and has no inner solve
-  (`plans/maxwell-study.md`, gap 8). `energy-conserving` works meanwhile, but takes about 30 times as long as `leapfrog-me4`
-  for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
-  stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
-  geometric multigrid method for the curl-curl operator.
 - <a id="t12"></a>**T12. `leapfrog-ohmic` with the relaxation processes and heat conduction**
   <br>The step takes conductivity alone, like `exact-ohmic`; the other processes of `dissipative-em` need an implicit method for the whole
   model, or a split group that loses the exact shadow energy. Polarization relaxation belongs to the step of B as conductivity does to that of D.
-  Magnetization relaxation makes the step of D a curl-curl solve, for which T10's preconditioner is needed. Also: with
+  Magnetization relaxation makes the step of D a curl-curl solve, for which `MaxwellStage` has the preconditioner. The implicit
+  Runge–Kutta methods take a star whose E is a solve for the fields alone, not with `dissipative-em`. Also: with
   coefficients that vary, a star with `sparse_side: dual` is refused; there the step would be a solve in D.
 
 ### Speed and code structure: details
@@ -638,10 +624,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   shock, now a fine-grid reference). No reference yet for the double Mach reflection, the jets, the bow shock
   over a cylinder (only Billig's stand-off correlation) and Sedov's blast (the similarity solution is not
   evaluated, only its shock radius).
-- <a id="w3"></a>**W3. Maxwell problems without a reference solution**
-  <br>Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole (point-dipole
-  fields before the first reflection), the thermoelectric relaxation (linear Fourier solution) and the
-  linearized heat conduction decay (their studies in `suite.yaml` check only conservation and balances).
 - <a id="w4"></a>**W4. Convergence-rate and comparison helpers on top of `collect`**
   <br>Convergence-rate and comparison helpers on top of `collect` (`gemina_workflows.euler` reads compressible
   Euler fields with h5py; a general reader via `declib.post`).

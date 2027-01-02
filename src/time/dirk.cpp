@@ -124,6 +124,8 @@ void DiagonallyImplicitRK::setup(const System& system, const LinearizableSystem&
     nonlinear_ = nullptr;
     newton_ = nullptr;
     krylov_ = nullptr;
+    maxwell_ = MaxwellStage::create(system);
+    if (maxwell_) return;
     have_linear_ = false;
 
     // Monolithic AIJ unless the options database names a type.
@@ -274,7 +276,12 @@ void DiagonallyImplicitRK::solve_stage(Real ti, Real h)
 {
     ti_ = ti;
     h_ = h;
-    if (krylov_) solve_linear_stage(ti, h);
+    if (maxwell_) {
+        const declib::SolveResult r = maxwell_->solve(ti, h, *rhs_, *y_);
+        nonlinear_iterations_ += 1;
+        linear_iterations_ += r.iterations;
+        if (!r.converged) diverged(ti, "KSP", r.reason, 0, r.residual_norm);
+    } else if (krylov_) solve_linear_stage(ti, h);
     else solve_nonlinear_stage(ti, h);
 }
 

@@ -131,6 +131,7 @@ from the model's linearization $J$:
 - a linear model (`centered` or `upwind` transport) solves
   $(I - hJ) Y_i = R_i$ as a `LinearProblem`, one Krylov solve per stage,
   and reuses the matrix and its preconditioner while $h$ is unchanged;
+- Maxwell's equations without metric brackets are one solve for the electric field (below);
 - otherwise a `NonlinearProblem` with $\sigma = 1$, $\tau = -h$ is solved by
   Newton's method: with the assembled matrix for an exact linearization
   (matrix-free, preconditioned by the sparse approximate linearization,
@@ -167,6 +168,27 @@ stops the run with the solver's reasons. The statistics add
 `nonlinear_iterations` and `linear_iterations`, summed over the stages of
 the last step. Other models fail when the run is built with a message that
 names the components without an expression graph.
+
+**Maxwell's equations.** Without metric brackets a stage of the `maxwell` model is the system
+
+$$(M_\varepsilon + h^2 C^T M_\mu C + h K)\, \mathsf E = R_D + h\, C^T M_\mu R_B$$
+
+for the edge values of $\mathsf E$ alone, with $C$ the curl, $M_\varepsilon$ and $M_\mu$ the mass matrices of the two
+Hodge stars and $K$ the admittance of the open faces. $B$ and $D$ follow from their own equations, so
+$\mathrm{div}\, B$ and the charge stay at round-off. Every star, wall, open face and `current` forcing is allowed, and
+no step needs the $\mathsf E$ of a $D$, which is a solve of its own for many stars. Conjugate gradients solve the system
+(GMRES for $D$ where the star has `sparse_side: dual`) to a relative tolerance of $10^{-12}$. The preconditioner is the
+same system with the diagonal star, or with Whitney forms on skewed meshes: one cycle of hypre's AMS method for the
+curl-curl operator (Hiptmair and Xu 2007; Kolev and Vassilevski 2009) at large steps, and the diagonal at small ones,
+where that is cheaper. The iterations then depend neither on the grid nor on the step: on a stretched box with walls and
+a contrast of 10 in $\varepsilon$ a stage takes 13 to 15 with the diagonal star and 23 or 24 with collocation of order
+4, on $10^3$ and $20^3$ cells at 50 times the explicit step and on $10^3$ cells at 1000 times. Options: `-time_ksp_*`
+for the solver, `-time_space_pc_*` for the preconditioner.
+
+`implicit-midpoint` conserves the energy, and it takes a fifth of the time of `energy-conserving` with one stage for the
+same numbers (collocation 4, $24^3$ cells, CFL 2). Explicit methods stay cheaper where the waves have to be resolved;
+implicit steps pay where small cells or a fast medium limit the step and the waves there do not matter. Example:
+`configs/maxwell/cavity-implicit.yaml`.
 
 Measured temporal orders (tests in `tests/test_implicit.cpp`): $y' = -y^3$
 gives 2.00 for the three second-order methods and 2.99 for `sdirk3`; centered

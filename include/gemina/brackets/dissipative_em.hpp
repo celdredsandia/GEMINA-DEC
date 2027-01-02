@@ -182,7 +182,7 @@ private:
     /// The conductivity at a point, in the solver's variables (Cjj_, or its profile, at least 1e-100).
     [[nodiscard]] Real conductivity(std::span<const Real> x) const;
     /// The conductivity's profile as a weight for the stars, or null.
-    [[nodiscard]] declib::MaterialPtr conductivity_weight() const;
+    [[nodiscard]] declib::MaterialPtr conductivity_weight(const declib::HodgeOptions& star) const;
     /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
     [[nodiscard]] const declib::OpPtr& energy_mass() const;
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
