@@ -150,7 +150,7 @@ class BalancedCoriolis;
  * pointwise (each cell's gradient reads only that cell), as for shallow
  * water and compressible Euler, and only densities as advected quantities.
  *
- * Bounded ratios (`step_limiter`, shallow water, not with open faces). Keeps
+ * Bounded ratios (`step_limiter`, shallow water, with open faces for `velocity_order: 2`). Keeps
  * the ratios a / h of the densities in bounds inside the steps of
  * `energy-conserving` with `solver: sweeps`, see StepLimiter: the face value
  * of a is then the mass flux of h times a limited ratio, in the flux and in
@@ -354,6 +354,16 @@ private:
                                 std::vector<declib::Expr>& out) const;
     void build_open_boundaries(const VariableSet& vars);
     struct OpenGraph;
+    /// boundary_expression(). For a step_limiter, with @p fluxes alone: sets what passes the faces, without a tendency; with @p rates too:
+    /// the tendency with these rates of the limited densities, by index, and the force of the values in the faces that they stand for.
+    [[nodiscard]] std::vector<declib::Expr> open_terms(const StateExprs& x, const GradientExprs& frozen, OpenFaceFluxes* fluxes,
+                                                       const std::map<std::size_t, declib::Expr>* rates) const;
+    /// The flux w -> i_w a of the closed transport of the form @p frozen in @p space, zero on the boundary and with the mean of two cells
+    /// in entry_faces_, and DecLib++'s own. @p ratio: of a density carried by another one.
+    [[nodiscard]] std::pair<declib::OpPtr, declib::OpPtr> closed_flux(const declib::SpacePtr& space,
+                                                                      const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
+                                                                      const declib::Form& frozen, bool measured,
+                                                                      const declib::MixingRatio& ratio) const;
     std::unique_ptr<OpenGraph> open_graph_; // the constants of boundary_expression()
     [[nodiscard]] const Quantity& quantity(std::size_t var) const;
 

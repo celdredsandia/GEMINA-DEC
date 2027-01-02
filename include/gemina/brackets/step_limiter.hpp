@@ -155,6 +155,9 @@ public:
     /// @brief True if the step keeps variable @p index non-negative.
     [[nodiscard]] bool keeps_positive(std::size_t index) const;
 
+    /// @brief The index of h.
+    [[nodiscard]] std::size_t mass() const noexcept { return ih_; }
+
     /// @brief True for `equilibrium: cap`.
     [[nodiscard]] bool caps_sources() const noexcept { return caps_sources_; }
 

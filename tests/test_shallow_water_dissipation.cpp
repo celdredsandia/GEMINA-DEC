@@ -417,7 +417,7 @@ TEST_F(ShallowWaterDissipation, VelocityAlongTheWallsFollowsTheStressFreeFlow)
 
 TEST_F(ShallowWaterDissipation, TendencyHasItsDerivatives)
 {
-    for (const auto& m : models({"[true, false]"})) {
+    for (const auto& m : with_open(models({"[true, false]"}))) {
         Simulation sim(PETSC_COMM_WORLD, config(m, std::string(kViscosity) + ", " + kDiffusion));
         const auto& sys = metriplectic(sim);
         const auto& vars = sys.variables();

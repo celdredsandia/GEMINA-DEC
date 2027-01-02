@@ -324,7 +324,6 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
     }
     density_name_ = block.get<std::string>("density", "");
     if (const Config l = block.child_or_empty("step_limiter"); !l.is_null()) {
-        if (ctx_->has_open_boundaries()) throw ConfigError(l.path(), "needs a mesh without open boundaries");
         if (gibbs_duhem_) throw ConfigError(l.path(), "does not combine with face_means: gibbs-duhem");
         limiter_ = std::make_unique<StepLimiter>(l);
     }
@@ -435,28 +434,13 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         }
     };
     // The closed transport w -> d P i_w a, frozen at (u, a), for a form a of degree n.
-    auto closed = [this, &regions](const declib::SpacePtr& space,
+    auto closed = [this](const declib::SpacePtr& space,
                                    const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
                                    const declib::Form& frozen, bool measured, const std::string& what,
                                    const declib::MixingRatio& mr = {}) {
         try {
-            const auto ik = mr.carrier ? declib::InteriorProduct::create(U_, space, scheme, mr)
-                                       : declib::InteriorProduct::create(U_, space, scheme);
-            const auto& F = ik->range();
-            const declib::OpPtr K = ik->held_jacobian_left(velocity_of_sides(measured), frozen);
-            const declib::OpPtr P = declib::boundary_projection(F, regions);
-            declib::OpPtr inside = P * K;
-            if (entry_faces_ && scheme->stencil_width() > 1) {
-                // The mean of two cells in the first face behind an inflow side, see entry_faces_.
-                const auto two = declib::ExtrusionScheme::centered(scheme->options().velocity_order);
-                const auto Im = mr.carrier ? declib::InteriorProduct::create(U_, space, two, mr) : declib::InteriorProduct::create(U_, space, two);
-                declib::Form first = F->zeros();
-                const auto components = static_cast<std::size_t>(F->type().bundle.rank());
-                declib::fiber_map(F_, F, std::vector<Scalar>(components, 1))->apply(*entry_faces_, first);
-                declib::Form others = F->zeros();
-                others.fill(1).axpy(-1, first);
-                inside = P * (declib::diagonal(std::move(others)) * K + declib::diagonal(std::move(first)) * Im->held_jacobian_left(velocity_of_sides(measured), frozen));
-            }
+            const auto [inside, K] = closed_flux(space, scheme, frozen, measured, mr);
+            const auto& F = K->range();
             const declib::OpPtr d = F->type().bundle.is_trivial()
                                         ? declib::OpPtr(declib::ExteriorDerivative::create(F))
                                         : declib::OpPtr(declib::CovariantExteriorDerivative::create(F));
@@ -533,6 +517,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
     if (first_faces) {
         if (entropy_ratios_)
             throw ConfigError(path_ + ".transport.velocity_order", "order 4 with open boundaries does not combine with mixing_ratios: entropy-conserving");
+        if (limiter_) throw ConfigError(path_ + ".step_limiter", "does not take transport.velocity_order: 4 with open boundaries");
         build_first_faces();
         first_face_m_ = closed(M_, declib::ExtrusionScheme::centered(), *m_frozen_, false, mwhat).first;
         first_face_mT_ = first_face_m_->pairing_adjoint();
@@ -566,10 +551,7 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         for (auto& q : quantities_) {
             if (!limiter_->find(q.index) || two_point(q)) continue;
             try {
-                const auto flux = q.mixing.carrier ? declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name), q.mixing)
-                                                   : declib::InteriorProduct::create(U_, ratios_->C, transport_.scheme(q.name));
-                q.K = flux->held_jacobian_left(velocity_of_sides(q.measured), *q.frozen);
-                if (bounded) q.K = declib::boundary_projection(ratios_->F, regions) * q.K;
+                q.K = closed_flux(ratios_->C, transport_.scheme(q.name), *q.frozen, q.measured, q.mixing).first;
             } catch (const declib::Error& e) {
                 throw ConfigError(path_, q.description() + ": " + e.what());
             }
@@ -612,6 +594,29 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         if (balanced_coriolis_) coriolis_faces_ = std::make_unique<detail::BalancedCoriolis>(U_, M_, rspace, *f_rho_, std::array<bool, 2>{ctx_->periodic()[0], ctx_->periodic()[1]},
                                                                                              transport_.block("m").get<int>("velocity_order", 2));
     }
+}
+
+std::pair<declib::OpPtr, declib::OpPtr> LiePoissonBracket::closed_flux(const declib::SpacePtr& space,
+                                                                       const std::shared_ptr<const declib::ExtrusionScheme>& scheme,
+                                                                       const declib::Form& frozen, bool measured,
+                                                                       const declib::MixingRatio& ratio) const
+{
+    const auto flux = [&](const std::shared_ptr<const declib::ExtrusionScheme>& s) {
+        const auto i = ratio.carrier ? declib::InteriorProduct::create(U_, space, s, ratio) : declib::InteriorProduct::create(U_, space, s);
+        return declib::OpPtr(i->held_jacobian_left(velocity_of_sides(measured), frozen));
+    };
+    const declib::OpPtr K = flux(scheme);
+    const auto regions = ctx_->boundary_regions();
+    if (regions.empty()) return {K, K};
+    const auto& F = K->range();
+    const declib::OpPtr P = declib::boundary_projection(F, regions);
+    if (!entry_faces_ || scheme->stencil_width() < 2) return {P * K, K};
+    // The mean of two cells in the first face behind an inflow side, see entry_faces_.
+    declib::Form first = F->zeros(), others = F->zeros();
+    declib::fiber_map(F_, F, std::vector<Scalar>(static_cast<std::size_t>(F->type().bundle.rank()), 1))->apply(*entry_faces_, first);
+    others.fill(1).axpy(-1, first);
+    const declib::OpPtr mean = flux(declib::ExtrusionScheme::centered(scheme->options().velocity_order));
+    return {P * (declib::diagonal(std::move(others)) * K + declib::diagonal(std::move(first)) * mean), K};
 }
 
 void LiePoissonBracket::prepare(const State& x, const Gradient& frozen) const
@@ -668,11 +673,8 @@ void LiePoissonBracket::build_face_ratios(const std::string& path)
     t.C = vars_->space("h");
     const bool measured = quantity(t.ih).measured;
     try {
-        const auto flux = declib::InteriorProduct::create(U_, t.C, transport_.scheme("h"));
-        t.F = flux->range();
-        t.K = flux->held_jacobian_left(velocity_of_sides(measured), *quantity(t.ih).frozen);
-        const auto regions = ctx_->boundary_regions();
-        if (!regions.empty()) t.K = declib::boundary_projection(t.F, regions) * t.K;
+        t.K = closed_flux(t.C, transport_.scheme("h"), *quantity(t.ih).frozen, measured, {}).first;
+        t.F = t.K->range();
         t.KT = declib::transpose(t.K);
         t.d = declib::ExteriorDerivative::create(t.F);
         t.dT = declib::transpose(t.d);
@@ -760,8 +762,18 @@ std::vector<declib::Expr> LiePoissonBracket::stage_expression(StageGraph& stage,
         f.flux.push_back(declib::frozen_apply(q.K, c, u, "flux of " + q.name));
         f.units.push_back(declib::frozen_apply(q.K, c, one, "flux of " + q.name));
     }
-    limited.of = limiter_->ratios(stage, f);
-    return tendency(x, g, g, &limited);
+    if (open_.empty()) {
+        limited.of = limiter_->ratios(stage, f);
+        return tendency(x, g, g, &limited);
+    }
+    (void)open_terms(x, g, &f.open, nullptr);
+    std::map<std::size_t, declib::Expr> rates;
+    limited.of = limiter_->ratios(stage, f, &rates);
+    std::vector<declib::Expr> out = tendency(x, g, g, &limited);
+    const std::vector<declib::Expr> through = open_terms(x, g, &f.open, &rates);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (through[i]) out[i] = out[i] ? out[i] + through[i] : through[i];
+    return out;
 }
 
 void LiePoissonBracket::transport(std::size_t var, const declib::Form& w, declib::Form& out) const
@@ -1671,6 +1683,24 @@ void LiePoissonBracket::build_open_gradient()
 std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExprs& x, const GradientExprs& frozen) const
 {
     if (open_.empty()) return {};
+    return open_terms(x, frozen, nullptr, nullptr);
+}
+
+namespace {
+
+/// The constant 1 in @p V.
+declib::Expr constant_one(const declib::SpacePtr& V)
+{
+    declib::Form f = V->zeros();
+    f.fill(1);
+    return declib::Expr::constant(std::move(f), "1");
+}
+
+} // namespace
+
+std::vector<declib::Expr> LiePoissonBracket::open_terms(const StateExprs& x, const GradientExprs& frozen, OpenFaceFluxes* fluxes,
+                                                        const std::map<std::size_t, declib::Expr>* rates) const
+{
     namespace vw = declib::valuewise;
     const auto& g = *open_graph_;
     const int n = ctx_->dim();
@@ -1761,15 +1791,60 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
         take(from_outside, fe, [&](std::size_t k) {
             return k < nq ? face.values[k].enters(beyond[i].a[k], in.a[k]) : face.values[k].enters(beyond[i].m, in.m);
         });
+        if (!limiter_) continue;
+        // With a step_limiter the ratio of what enters stays between those of the two exterior cells that its value comes from.
+        const auto near = faces_of(in.a, in.m, in.u, in.B);
+        const auto h = static_cast<std::size_t>(
+            std::find_if(quantities_.begin(), quantities_.end(), [&](const Quantity& a) { return a.index == limiter_->mass(); }) - quantities_.begin());
+        const auto ratio = [&](const std::vector<declib::Expr>& f, std::size_t k) { return vw::divide(f[k], f[h] + (constant_one(F_) - fm)); };
+        for (std::size_t k = 0; k < nq; ++k) {
+            if (!limiter_->find(quantities_[k].index)) continue;
+            const declib::Expr a = ratio(fe, k), b = ratio(near, k), c = vw::max(vw::min(ratio(from_outside, k), vw::max(a, b)), vw::min(a, b));
+            from_outside[k] = from_outside[k] + vw::multiply(fm, vw::multiply(c, from_outside[h]) - from_outside[k]);
+        }
     }
     auto upwind = [&](std::size_t k) {
         return vw::multiply(vw::multiply(theta, from_inside[k]) + vw::multiply(other, from_outside[k]), inv_vol);
     };
     const declib::Expr flux = vw::multiply(area, uf);
+    const auto to_cells = [&](const declib::Expr& f) { return (*dF_)(vw::multiply(f, orient)); };
+    declib::Expr entering, leaving; // on the faces where the exterior state enters, and on the other open ones
+    std::size_t mass = 0;
+    if (fluxes) {
+        declib::Expr sides;
+        for (const auto& face : open_)
+            if (face.inflow) sides = sides ? sides + cst(*face.mask, "inflow faces") : cst(*face.mask, "inflow faces");
+        entering = sides ? vw::multiply(sides, other) : 0.0 * mask;
+        leaving = mask - entering;
+        while (quantities_[mass].index != limiter_->mass()) ++mass;
+    }
+    if (fluxes && !rates) {
+        const auto part = [&](std::size_t k, const declib::Expr& where) { return to_cells(vw::multiply(vw::multiply(where, upwind(k)), flux)); };
+        fluxes->leaves = part(mass, leaving), fluxes->enters = -part(mass, entering);
+        for (std::size_t k = 0; k < nq; ++k) {
+            if (k == mass) continue;
+            fluxes->carried[quantities_[k].index] = -part(k, entering);
+            fluxes->left[quantities_[k].index] = part(k, leaving);
+        }
+        return {};
+    }
+    // What the limiter takes from or adds to what leaves, as a ratio to the mass that passes the faces of the cell where it does.
+    declib::Expr passing, per_mass;
+    if (rates) {
+        const declib::Expr h_up = vw::multiply(leaving, upwind(mass));
+        passing = to_cells(vw::abs(vw::multiply(h_up, flux)));
+        per_mass = vw::multiply(h_up, vw::sign(uf));
+    }
+    const auto limited_change = [&](std::size_t index) {
+        const declib::Expr more = fluxes->carried.at(index) - rates->at(index) - fluxes->left.at(index);
+        const declib::Expr ratio = vw::divide(more, passing + vw::step(-passing));
+        return vw::multiply(per_mass, vw::multiply((*g.dFT)(ratio), orient));
+    };
     std::vector<declib::Expr> dep(nq + static_cast<std::size_t>(n));
     declib::Expr diamond, fib;
     for (std::size_t i = 0; i < nq; ++i) {
-        const declib::Expr a_up = upwind(i);
+        declib::Expr a_up = upwind(i);
+        if (rates && rates->count(quantities_[i].index)) a_up = a_up + limited_change(quantities_[i].index);
         dep[i] = -vw::multiply(a_up, flux);
         const declib::Expr t = vw::multiply(a_up, fi[nq + 2 * n + i] - fe[nq + 2 * n + i]);
         diamond = diamond ? diamond + t : t;
@@ -1792,6 +1867,10 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
         mdot = mdot ? mdot + t : t;
     }
     out[im_] = mdot;
+    if (rates) { // the numbers of the limiter, without round-off
+        out[quantities_[mass].index] = fluxes->enters - fluxes->leaves;
+        for (const auto& [index, rate] : *rates) out[index] = rate;
+    }
     for (std::size_t k = 0; k < open_.size(); ++k) { // face velocities of order 4: see build_first_faces()
         const auto& face = open_[k];
         if (!face.momentum_rest) continue;
