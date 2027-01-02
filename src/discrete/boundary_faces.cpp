@@ -58,4 +58,13 @@ declib::Form open_faces(const DecContext& ctx, const declib::SpacePtr& F)
     return open;
 }
 
+declib::Form wall_faces(const DecContext& ctx, const declib::SpacePtr& F)
+{
+    declib::Form ones = F->zeros(), walls = F->zeros();
+    ones.fill(1);
+    declib::boundary_projection(F, ctx.boundary_regions())->apply(ones, walls);
+    walls.scale(-1).axpy(1, ones).axpy(-1, open_faces(ctx, F));
+    return walls;
+}
+
 } // namespace gemina::detail

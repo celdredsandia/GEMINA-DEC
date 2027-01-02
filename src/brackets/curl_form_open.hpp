@@ -68,10 +68,10 @@ public:
             vorticity_term;
     };
 
-    /// @throws ConfigError at @p path or at a segment that is not a whole face; declib::Error.
+    /// @throws ConfigError at @p path, or with straight-on-primal at a segment that is not a whole face; declib::Error.
     CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx, const VariableSet& vars, Bracket bracket, std::string path);
 
-    /// The open faces.
+    /// The sides with open faces.
     [[nodiscard]] static std::vector<declib::BoundaryRegion> regions(const DecContext& ctx);
 
     /// The boundary term at the state @p x with energy gradient @p g; @p closed is the tendency of v without it.
@@ -112,6 +112,7 @@ private:
         std::unique_ptr<declib::Form> offset, inverse_slot;
         std::shared_ptr<const declib::TriskOpenBoundary> closure;
         std::unique_ptr<Exterior> exterior;
+        Param vertices; // twisted-on-primal, inflow: the part of the vorticity of a vertex that is the exterior one
     };
     /// The value in the face from that in the cell beside it and on_last_edge(), with the sign of the former and at most twice as
     /// large. It is that in the cell where @p leaves, if given, is 0: extrapolation against the flow is not stable.
@@ -146,6 +147,7 @@ private:
     std::unique_ptr<declib::Form> inv_vol_, one_, inverse_mean_, length_, edge_length_, unit_jump_, zero0_, zero1_, zeroq_;
     std::array<std::unique_ptr<declib::Form>, 2> unit_outward_; // the flux of the unit velocity out of a low and a high face
     declib::NaryPtr open_values_, circulation_, open_pv_, slot_flux_; // the last: (F, a flux per face) -> F with these through the faces
+    std::unique_ptr<declib::Form> walls_;   // twisted-on-primal: 1 on the closed edges of sides that are open in other parts
     std::unique_ptr<declib::Form> outflow_; // straight-on-primal: a flux out of every open face
 };
 

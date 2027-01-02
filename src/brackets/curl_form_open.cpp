@@ -5,6 +5,7 @@
 #include <petscvec.h>
 
 #include "gemina/core/errors.hpp"
+#include "../discrete/boundary_faces.hpp"
 #include "shallow_water_metric.hpp"
 
 namespace gemina {
@@ -74,8 +75,13 @@ Expr outgoing_speed(const Expr& c, const Expr& u) { return vw::max(c + u, slowes
 
 std::vector<declib::BoundaryRegion> CurlFormOpenBoundary::regions(const DecContext& ctx)
 {
-    auto open = ctx.regions(BoundaryType::Transmissive);
-    for (auto& r : ctx.regions(BoundaryType::Inflow)) open.push_back(r);
+    std::vector<declib::BoundaryRegion> open;
+    for (int axis = 0; axis < ctx.dim(); ++axis)
+        for (int side = 0; side < 2; ++side) {
+            const auto type = ctx.boundary(axis, side);
+            if (type == BoundaryType::Transmissive || type == BoundaryType::Inflow || type == BoundaryType::Mixed)
+                open.push_back(declib::BoundaryRegion::face(axis, side == 0 ? declib::Side::Low : declib::Side::High));
+        }
     return open;
 }
 
@@ -126,55 +132,76 @@ CurlFormOpenBoundary::CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx
             const auto type = ctx_->boundary(axis, side);
             const auto segments = ctx_->segments(axis, side);
             if (type == BoundaryType::SlipWall) continue;
-            if (type == BoundaryType::Mixed || (type == BoundaryType::Inflow && segments.size() > 1))
-                throw ConfigError(segments.front()->path, "curl-form needs one boundary type and state for all of a face");
-            Face f;
-            f.segment = segments.front()->index;
-            f.axis = axis, f.side = side, f.inflow = type == BoundaryType::Inflow;
-            const auto region = declib::BoundaryRegion::face(axis, side == 0 ? declib::Side::Low : declib::Side::High);
-            f.flux_mask = own(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0})), unit_flux));
-            f.tangential = own((*to_straight_)(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 1 ? 1.0 : 0.0, axis == 0 ? 1.0 : 0.0})), unit_flux)));
-            const Real out = side == 0 ? -1 : 1;
-            if (edges) {
-                const Form all = ones(T1_);
-                Form mask = all.copy();
-                mask.axpy(-1, (*declib::boundary_projection(T1_, {region}))(all));
-                f.mask = own(std::move(mask));
-                // The orientation of the edges is that of the flux of a unit velocity along the axis.
-                Form n = product(product(unit_flux.copy(), reciprocal(absolute(unit_flux.copy()))), *f.mask);
-                check(VecScale(n.global_vec(), out));
-                f.normal = own(std::move(n));
-                // The unit inward flux through the other edges: what it brings into the cell beside the face is its value there.
-                Form inner = all.copy();
-                inner.axpy(-1, *f.mask);
-                inner = product(product(std::move(inner), *f.flux_mask), unit_flux);
-                check(VecScale(inner.global_vec(), -out));
-                f.last_edges = own(std::move(inner));
-                Form length = product((*mean_)(*one_, (*dF_)(*f.last_edges)), *inverse_mean_);
-                f.inverse_last = own(product(reciprocal(std::move(length)), *f.mask));
-            } else {
-                // The flux of a unit outward velocity leaves the cells beside the face through no other side.
-                // On an annulus it diverges, hence the cells come from the signs of the flux.
-                const Form normal_flux = product(unit_flux.copy(), *f.flux_mask);
-                Form beside = (*dF_)(product(normal_flux.copy(), reciprocal(absolute(normal_flux.copy()))));
-                check(VecScale(beside.global_vec(), -out));
-                check(VecPointwiseMax(beside.global_vec(), beside.global_vec(), T2_->zeros().global_vec()));
-                check(VecFilter(beside.global_vec(), 0.5));
-                Form inside = product(absolute((*dF_)(normal_flux)), beside);
-                f.inverse_length = own(reciprocal(std::move(inside)));
-                f.closure = declib::TriskOpenBoundary::create(T1_, {region});
-                f.slot = f.closure->radiation_flux_node(1, 1);
-                const auto data = [&](const Form& X) { return slot_data(f, X, *zeroq_, *zero1_); };
-                f.offset = own(data(*zero0_));
-                Form one = data(ones(S0_));
-                one.axpy(-1, *f.offset);
-                f.inverse_slot = own(reciprocal(std::move(one)));
+            const bool parts = type == BoundaryType::Mixed || (type == BoundaryType::Inflow && segments.size() > 1);
+            if (parts && !edges)
+                throw ConfigError(segments.front()->path, "curl-form with straight-on-primal needs one boundary type and state for all of a face");
+            for (std::size_t part = 0; part < (parts ? segments.size() : 1); ++part) {
+                const BoundarySegment& segment = *segments[part];
+                if (segment.type == BoundaryType::SlipWall) continue;
+                Face f;
+                f.segment = segment.index;
+                f.axis = axis, f.side = side, f.inflow = segment.type == BoundaryType::Inflow;
+                const auto region = declib::BoundaryRegion::face(axis, side == 0 ? declib::Side::Low : declib::Side::High);
+                f.flux_mask = own(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 0 ? 1.0 : 0.0, axis == 1 ? 1.0 : 0.0})), unit_flux));
+                f.tangential = own((*to_straight_)(indicator((*star_)(mesh_vector(*ctx_, S1_, {axis == 1 ? 1.0 : 0.0, axis == 0 ? 1.0 : 0.0})), unit_flux)));
+                const Real out = side == 0 ? -1 : 1;
+                if (edges) {
+                    const Form all = ones(T1_);
+                    Form whole = all.copy();
+                    whole.axpy(-1, (*declib::boundary_projection(T1_, {region}))(all));
+                    f.mask = own(parts ? detail::segment_faces(*ctx_, T1_, segment) : whole.copy());
+                    // The orientation of the edges is that of the flux of a unit velocity along the axis.
+                    Form n = product(product(unit_flux.copy(), reciprocal(absolute(unit_flux.copy()))), *f.mask);
+                    check(VecScale(n.global_vec(), out));
+                    f.normal = own(std::move(n));
+                    // The unit inward flux through the other edges: what it brings into the cell beside the face is its value there.
+                    Form inner = all.copy();
+                    inner.axpy(-1, whole);
+                    inner = product(product(std::move(inner), *f.flux_mask), unit_flux);
+                    check(VecScale(inner.global_vec(), -out));
+                    f.last_edges = own(std::move(inner));
+                    Form length = product((*mean_)(*one_, (*dF_)(*f.last_edges)), *inverse_mean_);
+                    f.inverse_last = own(product(reciprocal(std::move(length)), *f.mask));
+                } else {
+                    // The flux of a unit outward velocity leaves the cells beside the face through no other side.
+                    // On an annulus it diverges, hence the cells come from the signs of the flux.
+                    const Form normal_flux = product(unit_flux.copy(), *f.flux_mask);
+                    Form beside = (*dF_)(product(normal_flux.copy(), reciprocal(absolute(normal_flux.copy()))));
+                    check(VecScale(beside.global_vec(), -out));
+                    check(VecPointwiseMax(beside.global_vec(), beside.global_vec(), T2_->zeros().global_vec()));
+                    check(VecFilter(beside.global_vec(), 0.5));
+                    Form inside = product(absolute((*dF_)(normal_flux)), beside);
+                    f.inverse_length = own(reciprocal(std::move(inside)));
+                    f.closure = declib::TriskOpenBoundary::create(T1_, {region});
+                    f.slot = f.closure->radiation_flux_node(1, 1);
+                    const auto data = [&](const Form& X) { return slot_data(f, X, *zeroq_, *zero1_); };
+                    f.offset = own(data(*zero0_));
+                    Form one = data(ones(S0_));
+                    one.axpy(-1, *f.offset);
+                    f.inverse_slot = own(reciprocal(std::move(one)));
+                }
+                faces_.push_back(std::move(f));
             }
-            faces_.push_back(std::move(f));
         }
     if (edges) {
         // The jump of a unit function at the faces, with zero outside: its wall values are those that make it constant.
         unit_jump_ = own((*dB_)(ones(S0_)));
+        // The walls in the sides that are open in other parts.
+        Form walls = ones(T1_);
+        walls.axpy(-1, (*declib::boundary_projection(T1_, open))(ones(T1_)));
+        for (const Face& f : faces_) walls.axpy(-1, *f.mask);
+        if (walls.norm2() > 0.5) walls_ = own(std::move(walls));
+        // A vertex between two exterior states takes the mean of their vorticities.
+        Form sum = ones(T0_);
+        for (Face& f : faces_)
+            if (f.inflow) {
+                f.vertices = boundary_mask(T0_, f);
+                sum.axpy(1, *f.vertices);
+            }
+        sum.axpy(-1, ones(T0_));
+        check(VecPointwiseMax(sum.global_vec(), sum.global_vec(), ones(T0_).global_vec()));
+        for (Face& f : faces_)
+            if (f.inflow) check(VecPointwiseDivide(f.vertices->global_vec(), f.vertices->global_vec(), sum.global_vec()));
     } else {
         Form flux = T1_->zeros();
         Form data = T1_->boundary_space()->zeros();
@@ -306,9 +333,9 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
             add(ratios[k], at_face(side(own_ratio(k, {}), parameter(e.ratios[k], "a/h_T"))));
             add(own_ratios[k], at_face(own_ratio(k, {})));
         }
-        const Expr m = parameter(boundary_mask(T0_, f), "vertices");
-        q_in = vw::multiply(vw::plus(-m, 1), q_in ? q_in : q) + vw::multiply(m, parameter(e.q, "q_T"));
+        q_in = (q_in ? q_in : q) + vw::multiply(parameter(f.vertices, "vertices"), parameter(e.q, "q_T") - q);
     }
+    if (walls_) add(inside, constant(*walls_, "walls")); // v_t = 0 there
     const Expr through = vw::multiply(depth, at_faces);
     const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
     if (fluxes) {
@@ -466,8 +493,25 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
 CurlFormOpenBoundary::Param CurlFormOpenBoundary::boundary_mask(const declib::SpacePtr& V, const Face& f) const
 {
     // Forms in the faces carry the orientation of the faces.
-    return std::make_shared<Form>(absolute(V->from_function([ctx = ctx_.get(), a = f.axis, side = f.side](std::span<const Real> p, std::span<Scalar> out) {
-        out[0] = ctx->on_face(a, side, p) ? 1 : 0;
+    const auto segments = ctx_->segments(f.axis, f.side);
+    const bool polar = ctx_->geometry().type == MeshGeometry::Type::Annulus;
+    return std::make_shared<Form>(absolute(V->from_function([&](std::span<const Real> p, std::span<Scalar> out) {
+        out[0] = ctx_->on_face(f.axis, f.side, p) ? 1 : 0;
+        if (segments.size() < 2 && !segments.front()->bounded) return;
+        // In an end of a segment it counts half: look to both sides along the face.
+        std::array<Real, 2> along{f.axis == 1 ? 1.0 : 0.0, f.axis == 0 ? 1.0 : 0.0};
+        if (polar) {
+            const Real x = p[0] - ctx_->geometry().center[0], y = p[1] - ctx_->geometry().center[1], r = std::hypot(x, y);
+            along = f.axis == 0 ? std::array<Real, 2>{-y / r, x / r} : std::array<Real, 2>{x / r, y / r};
+        }
+        Real share = 0;
+        for (const Real step : {-1e-3, 1e-3}) {
+            const std::array<Real, 2> q{p[0] + step * ctx_->min_spacing() * along[0], p[1] + step * ctx_->min_spacing() * along[1]};
+            const auto first = std::find_if(segments.begin(), segments.end(), [&q](const BoundarySegment* s) { return s->contains(q); });
+            if (first != segments.end() && (*first)->index == f.segment) share += 0.5;
+        }
+        const bool corner = ctx_->on_face(1 - f.axis, 0, p) || ctx_->on_face(1 - f.axis, 1, p); // one of the two is outside
+        out[0] *= corner && share > 0 ? 1 : share;
     })));
 }
 

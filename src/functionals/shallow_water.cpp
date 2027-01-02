@@ -9,6 +9,7 @@
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/hodge_options.hpp"
 #include "gemina/ic/scaled_fields.hpp"
+#include "../discrete/boundary_faces.hpp"
 
 namespace gemina {
 
@@ -219,8 +220,16 @@ void ThermalShallowWaterHamiltonian::bind(const VariableSet& vars)
             const declib::SpacePtr flux = vars.dual_space("v");
             const auto closed = ctx_->has_open_boundaries() ? ctx_->regions(BoundaryType::SlipWall)
                                                             : std::vector{declib::BoundaryRegion::all()};
-            if (closed.empty()) return;
-            no_flux_ = declib::boundary_projection(flux, closed);
+            const auto segments = ctx_->boundary_segments();
+            const bool mixed = std::any_of(segments.begin(), segments.end(), [&](const BoundarySegment& s) { return ctx_->boundary(s.axis, s.side) == BoundaryType::Mixed; });
+            if (closed.empty() && !mixed) return;
+            if (mixed) { // sides that are walls in parts
+                declib::Form open = flux->zeros();
+                open.fill(1).axpy(-1, detail::wall_faces(*ctx_, flux));
+                no_flux_ = declib::diagonal(std::move(open));
+            } else {
+                no_flux_ = declib::boundary_projection(flux, closed);
+            }
             to_flux_ = declib::layout_identity(vars.space("v"), flux);
             from_flux_ = declib::layout_identity(flux, vars.space("v"));
             declib::Form one = flux->zeros();

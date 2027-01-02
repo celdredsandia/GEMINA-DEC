@@ -4,6 +4,7 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "../discrete/boundary_faces.hpp"
 #include "../discrete/entry_formulas.hpp"
 
 namespace gemina {
@@ -259,8 +260,12 @@ CurlFormForce::CurlFormForce(const DecContext& ctx, const VariableSet& vars)
     // The circulation g along the walls enters d v as sign g.
     const declib::SpacePtr B = vars.space("v_wall");
     to_wall_ = declib::layout_identity(T0->boundary_space(), B);
-    no_flux_ = ctx.has_open_boundaries() ? declib::boundary_projection(T1_, ctx.regions(BoundaryType::SlipWall))
-                                         : declib::boundary_projection(T1_, {declib::BoundaryRegion::all()});
+    no_flux_ = declib::boundary_projection(T1_, {declib::BoundaryRegion::all()});
+    if (ctx.has_open_boundaries()) {
+        declib::Form open = ones(T1_);
+        open.axpy(-1, detail::wall_faces(ctx, T1_));
+        no_flux_ = declib::diagonal(std::move(open));
+    }
     const declib::Expr g = declib::Expr::argument(B, "g");
     const auto probe = declib::ComposedOperator::create(
         {(*to_wall_)(at_walls(declib::with_boundary_values(declib::Expr::constant(S1_->zeros(), "0"), g)))}, {g},

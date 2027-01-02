@@ -16,4 +16,7 @@ namespace gemina::detail {
 /// 1 on the faces of @p F in `transmissive` and `inflow` segments, 0 on the others.
 [[nodiscard]] declib::Form open_faces(const DecContext& ctx, const declib::SpacePtr& F);
 
+/// 1 on the faces of @p F on closed parts of the boundary (walls), 0 on the others.
+[[nodiscard]] declib::Form wall_faces(const DecContext& ctx, const declib::SpacePtr& F);
+
 } // namespace gemina::detail
