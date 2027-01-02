@@ -21,26 +21,22 @@ declib::Form diagonal_entries(const declib::OpPtr& A)
 
 } // namespace
 
-std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open)
+std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open, bool magnetization)
 {
-    const auto& electric = H.stars().electric;
-    if (electric.is_diagonal() || (uniform_sigma && H.uniform_permittivity() && !open)) return "";
-    if (how == Conduction::Exact)
-        return open ? "with another star than the diagonal one and open boundaries there is no exact step: use conduction: midpoint"
-                    : "with another star than the diagonal one it needs a constant epsilon and conductivity";
-    if (electric.sparse_from[1] == declib::Complex::Dual)
-        return std::string("with this star ") + (open ? "open boundaries need" : "an epsilon or conductivity that varies in space needs") +
-               " sparse_side: primal in the energy's hodge_star";
-    return "";
+    if (how == Conduction::Midpoint) return "";
+    if (magnetization) return "magnetization relaxation has no exact step: use conduction: midpoint";
+    if (H.stars().electric.is_diagonal() || (uniform_sigma && H.uniform_permittivity() && !open)) return "";
+    return open ? "with another star than the diagonal one and open boundaries there is no exact step: use conduction: midpoint"
+                : "with another star than the diagonal one it needs a constant epsilon and conductivity";
 }
 
 ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, Conduction how, std::optional<Conductor> conductor,
-                           const AbsorbingBoundary* open)
-    : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), flux_(H.electric_star()->domain()),
+                           const AbsorbingBoundary* open, Real magnetization)
+    : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), magnetization_(magnetization), flux_(H.electric_star()->domain()),
       edges_(H.electric_star()->range())
 {
     namespace vw = declib::valuewise;
-    if (const std::string why = obstacle(H, how, !conductor_ || conductor_->uniform, open != nullptr); !why.empty()) throw Error(why);
+    if (const std::string why = obstacle(H, how, !conductor_ || conductor_->uniform, open != nullptr, magnetization > 0); !why.empty()) throw Error(why);
     declib::Form signs = flux_->zeros();
     Vec s = declib::TopologicalPairing::signs(*flux_);
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(s, signs.global_vec()));
@@ -49,7 +45,17 @@ ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, C
     to_edges_ = declib::layout_identity(flux_, edges_) * sign;
     to_flux_ = sign * declib::layout_identity(edges_, flux_);
 
-    if (H.stars().electric.is_diagonal()) {
+    if (magnetization_ > 0) {
+        // The pairing of H with a dE, whose signs are those of B.
+        const declib::OpPtr star = H.face_star(false).star;
+        const declib::SpacePtr& faces = star->domain();
+        declib::Form sb = faces->zeros();
+        Vec b = declib::TopologicalPairing::signs(*faces);
+        PetscCallAbort(PETSC_COMM_WORLD, VecCopy(b, sb.global_vec()));
+        PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&b));
+        curl_ = declib::ExteriorDerivative::create(edges_);
+        face_mass_ = declib::diagonal(std::move(sb)) * declib::layout_identity(star->range(), faces) * star;
+    } else if (H.stars().electric.is_diagonal()) {
         // E = S D with S diagonal, so that the rate is S (M_sigma + K).
         const declib::Form S = vw::abs(diagonal_entries(H.electric_star() * declib::layout_identity(edges_, flux_)));
         rate_ = std::make_unique<declib::Form>(edges_->zeros());
@@ -79,9 +85,36 @@ bool ElectricStep::prepare(Real h)
             for (declib::Form* f : {&factors_->dd, &factors_->da, &factors_->aa}) *f = declib::valuewise::multiply(*f, *heating_);
         return false;
     }
+    if (magnetization_ > 0 || H_->stars().electric.sparse_from[1] == declib::Complex::Dual) {
+        ImplicitField::Part rest;
+        const auto add = [&rest](const declib::OpPtr& op, const declib::OpPtr& low) {
+            rest = rest.op ? ImplicitField::Part{rest.op + op, rest.low + low} : ImplicitField::Part{op, low};
+        };
+        if (conductor_) add((h / 2) * conductor_->mass, (h / 2) * conductor_->low);
+        if (open_) add((h / 2) * open_->admittance(), (h / 2) * open_->admittance());
+        if (magnetization_ > 0) {
+            const auto curls = ImplicitField::Maps(*H_).curl_curl(H_->face_star(false));
+            add((h / 2 * magnetization_) * curls.op, (h / 2 * magnetization_) * curls.low);
+        }
+        solve_ = std::make_shared<ImplicitField>(*H_, H_->edge_mass(), rest, "electric_step_");
+        return true;
+    }
     // E is the field of the flux D + h a / 2 in a medium of permittivity eps + h/2 sigma, with h/2 K added on the open faces.
-    const auto medium = sampled_material(*ctx_, [this, h](std::span<const Real> x) { return H_->permittivity(x) + (conductor_ ? h / 2 * conductor_->sigma(x) : 0); },
-                                         InterfaceMean::Arithmetic);
+    const PointFunction eps = [this](std::span<const Real> x) { return H_->permittivity(x); };
+    declib::MaterialPtr medium;
+    if (CellAverage::applies(*ctx_, H_->stars().electric)) {
+        const CellAverage cells(*ctx_);
+        medium = cells.material([=, this](std::span<const Real> x, std::span<Real> v) {
+            cells.layered(eps, x, v);
+            if (!conductor_) return;
+            std::array<Real, 3> s{};
+            cells.conduction(conductor_->sigma, eps, x, s);
+            for (int a = 0; a < 3; ++a) v[a] += h / 2 * s[a];
+        }, declib::FieldKind::OneForm);
+    } else {
+        medium = sampled_material(*ctx_, [this, h, eps](std::span<const Real> x) { return eps(x) + (conductor_ ? h / 2 * conductor_->sigma(x) : 0); },
+                                  InterfaceMean::Arithmetic);
+    }
     solve_ = constrained_star(flux_, edges_, H_->stars().electric, medium, ctx_->regions(BoundaryType::SlipWall),
                               open_ ? (h / 2) * open_->admittance() : nullptr);
     return true;
@@ -103,6 +136,12 @@ ElectricStep::Result ElectricStep::expressions(declib::Expr D, declib::Expr impu
         if (open_) {
             const Expr out = h_ * (*open_->admittance())(E);
             lost = lost ? lost + out : out;
+        }
+        if (magnetization_ > 0) {
+            const Expr dE = (*curl_)(E), flux = (h_ * magnetization_) * (*face_mass_)(dE);
+            r.face_heat = vw::multiply(flux, dE);
+            const Expr back = (*declib::transpose(curl_))(flux);
+            lost = lost ? lost + back : back;
         }
         const Expr flux = (*to_flux_)(lost);
         r.D = r.D - (H_->flux_mask() ? (*H_->flux_mask())(flux) : flux);

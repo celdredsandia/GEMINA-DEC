@@ -169,7 +169,7 @@ TEST_F(MaxwellOpen, LeapfrogLosesExactlyWhatLeaves)
 {
     // shadow_energy falls by dt E^T K E of the mean E in every step, also in steps far over sigma dt / eps = 1 in a conductor.
     const std::string rest = "{name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [1, -1, 1]}}";
-    for (const std::string star : {"{scheme: diagonal}", "{scheme: collocation, order: 4, tolerance: 1e-14}", "{scheme: galerkin, tolerance: 1e-14}"})
+    for (const std::string star : {"{scheme: diagonal}", "{scheme: collocation, order: 4, tolerance: 1e-14}", "{scheme: galerkin, tolerance: 1e-14}", "{scheme: metric-averaged, tolerance: 1e-14}"})
         for (const bool conductor : {false, true}) {
             Config c = open_box(10, star, "{x-low: transmissive, x-high: transmissive}", rest, "method: leapfrog-ohmic, dt: 0.02, num_steps: 1",
                                 std::string(", epsilon: ") + kSine);
@@ -244,7 +244,6 @@ TEST_F(MaxwellOpen, WhatIsRefused)
     };
     const std::string d = "{scheme: diagonal}", step = "method: leapfrog-ohmic, dt: 0.01, num_steps: 1";
     refuses(open_box(10, d, kBothOpen, kWave, "method: yee, dt: 0.01, num_steps: 1"), "use leapfrog-ohmic");
-    refuses(open_box(10, "{scheme: metric-averaged}", kBothOpen, kWave, step), "sparse_side: primal");
     refuses(open_box(10, "{scheme: collocation, order: 4}", kBothOpen, kWave, "method: leapfrog-ohmic, leapfrog-ohmic: {conduction: exact}, dt: 0.01, num_steps: 1"), "conduction: midpoint");
     refuses(open_box(10, d, "{x-high: {type: transmissive, y: [0.0, 0.5]}}", kWave, step), "all of a face");
     refuses(open_box(10, d, kBothOpen, "{name: plane-wave, params: {wavenumbers: [1, 1, 0], reflected_at: x-low}}", step), "does not leave");

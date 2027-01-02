@@ -52,6 +52,7 @@ add_library(gemina
   src/core/logging.cpp
   src/core/petsc_options.cpp
   src/core/scales.cpp
+  src/discrete/auxiliary_space.cpp
   src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
   src/discrete/conduction_factors.cpp
@@ -83,6 +84,7 @@ add_library(gemina
   src/time/energy_conserving.cpp
   src/time/exact_ohmic.cpp
   src/time/leapfrog_ohmic.cpp
+  src/time/maxwell_stage.cpp
   src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
@@ -127,6 +129,8 @@ add_library(gemina
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/electric_step.cpp
+  src/functionals/heat_step.cpp
+  src/functionals/implicit_field.cpp
   src/functionals/shallow_water.cpp
   src/functionals/shallow_water_entropy.cpp
   src/functionals/moist_shallow_water.cpp
