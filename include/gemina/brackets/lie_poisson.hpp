@@ -128,8 +128,8 @@ class BalancedCoriolis;
  * |f|, the exterior (ghost) state g and the normal velocity
  * u_f = (u_c + u_g) . n / 2, the term adds what the bracket would give
  * with g as a neighbouring cell, with upwind values (c where u_f >= 0, g
- * otherwise; with `open_values: faces` the values in the face from that
- * side, see detail::OpenValues):
+ * otherwise; with `open_values: faces`, the default in shallow water, the
+ * values in the face from that side, see detail::OpenValues):
  *
  *     a_c   -= |f| a_up u_f                                  (every density a),
  *     m_c   -= |f| m_up u_f
@@ -141,7 +141,8 @@ class BalancedCoriolis;
  * cell inside for the outward derivative of w; the fiber term adds the half
  * to the exterior state. With `velocity_order: 4` the differences of w across
  * a side in its first two cells take the exterior value too, see
- * build_first_faces(). With `open_condition: characteristic` the velocity and
+ * build_first_faces(). With `open_condition: characteristic`, the default in
+ * shallow water, the velocity and
  * the energy derivative of the exterior state are those with which the face
  * takes from outside only the waves that travel inward, see
  * detail::OpenWaves. The energy then changes by <dH, term>, which the
@@ -272,7 +273,7 @@ public:
                                                                 const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
-    [[nodiscard]] bool reads_state_inside() const override { return (characteristic_ || open_values_) && !open_.empty(); }
+    [[nodiscard]] bool reads_state_inside() const override { return !open_.empty() && (*characteristic_ || *open_values_); }
     void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
                            const Gradient& d_outer) const override;
     void initialized(const State& x) override;
@@ -399,8 +400,11 @@ private:
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
-    bool open_values_ = false;        // `open_values`: upwind values in the faces of open sides, not those of the cells
-    bool characteristic_ = false;     // `open_condition`: only the waves that travel inward come from outside
+    // With `open_values: faces`, 1 on the first faces behind `inflow` sides and 0 on the others. There the reconstructions would read
+    // downstream cells alone, and a fast flow (Froude number above about 0.5) lets waves of the grid's size grow: they take the mean of two cells.
+    std::unique_ptr<declib::Form> entry_faces_;
+    std::optional<bool> open_values_;    // `open_values`: upwind values in the faces of open sides, not those of the cells
+    std::optional<bool> characteristic_; // `open_condition`: only the waves that travel inward come from outside
     const Hamiltonian* H_ = nullptr;  // with it, for the speed of the waves
     /// The outward unit normals in the cells beside @p face, 0 elsewhere.
     [[nodiscard]] std::shared_ptr<const declib::Form> normals_beside(const OpenFace& face) const;

@@ -10,11 +10,11 @@ Five steps, each one pull request or a few, in this order:
 
 | Step | Items | What it gives | Size | Needs DecLib++ |
 |---|---|---|---|---|
-| 1 | S26, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
+| 1 (done) | S26, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
 | 2 | S18, S19 | limiters, Lie transport, viscosity and diffusion at open sides; several types on a side; flow faster than the waves | large | no, to be confirmed for the Lie transport |
 | 3 | S16, S24, S11, S25 | second order at walls and open sides in the curl form | medium | S16 |
-| 4 | S8, S9 | no-slip walls, viscosity and moist diffusion on mapped grids; Lie transport beside `straight-on-primal` walls | large | S9 |
-| 5 | S21, S23, S10 | a decision on each: a short search with a fixed end, then a fix or a documented limit | small to start | S10, perhaps S21 |
+| 4 | S8 (S9 closed) | no-slip walls, viscosity and moist diffusion on mapped grids; Lie transport beside `straight-on-primal` walls | large | S9 |
+| 5 | S10 (S21, S23 closed) | a decision on each: a short search with a fixed end, then a fix or a documented limit | small to start | S10, perhaps S21 |
 
 Steps 1 and 2 come first because limited-area runs need them. Step 3 only touches `straight-on-primal` grids and one scheme of the vorticity, for which
 `twisted-on-primal` and `edge: weno5` are good replacements today. The items of step 5 may have no good solution.
@@ -27,6 +27,10 @@ Steps 1 and 2 come first because limited-area runs need them. Step 3 only touche
   product against 5.3 s with `edge: weno5`, and 2.7 s against 1.1 s for 400 steps. That is about twice as long, not ten times. The growth of waves on the unperturbed jet is not measured again.
 
 ## B. Step 1: defaults at open sides, and other grids
+
+**Done on 2027-01-02** (section AA of the study). S26: both options are the defaults in shallow water. Compressible Euler keeps the old ones, because standing and slow shocks get
+worse in some studies; what is left there is E27 of `TODO.md`. S27: order 2 on stretched grids and for discs on a sector of a ring, order 1 to 1.5 on wavy ones, which take `transmissive` sides only (S28), after a cure: reconstructions of order 5 and more let waves grow behind every `inflow` side
+with fast flow. The plan was:
 
 **S26. Make `open_condition: characteristic` and `open_values: faces` the defaults of `lie-poisson`.**
 
@@ -108,8 +112,8 @@ Each gets one search with a fixed end, then a choice between a fix and a paragra
 - Every step adds a flow with an exact solution to the tests, updates the guide and the report's section it changes, and removes its item from `TODO.md`.
 - New options start with the old behaviour as the default. A default changes in a pull request of its own, with the verification studies it touches recomputed.
 
-## H. Questions for Chris
+## H. Chris's decisions, 2027-01-01
 
-1. **Order:** is step 2 (open sides) really ahead of step 4 (viscosity on mapped grids)? They do not depend on each other.
-2. **S9, S21 and S23:** may they be closed as documented limits if nothing else needs them?
-3. **Defaults (S26):** may shallow water and compressible Euler have different ones, if the Euler comparison speaks against a change?
+1. **Order:** step 2 (open sides) comes before step 4 (viscosity on mapped grids).
+2. **S9, S21 and S23** are closed as documented limits, because other settings avoid all three. They are off `TODO.md`; the guide says what to use instead. Step 4 is S8 and step 5 is S10.
+3. **Defaults (S26):** shallow water and compressible Euler may have different ones. The comparison spoke against a change for Euler, so they do for now (E27).

@@ -470,13 +470,23 @@ print(len(star_runs), "runs with Hodge stars, failed:", [r["name"] for r in star
 
 opened = {(r["problem"], r["scheme"], int(r["cells"])): r for r in read("openings")}
 sound = {k: r for k, r in opened.items() if r["status"] == "ok" and max(num(r, "error_S") if r["error_S"] else 0, num(r, "left") / 10 if r["left"] else 0) < 1}   # the others grew without bound
+plain = [q for q in openings.PROBLEMS if q.split(", ")[-1] not in openings.OTHER]
 lines = []
 for i, s in enumerate(openings.SCHEMES):
     lines += [r"\midrule"] if i and s.startswith("LP") and list(openings.SCHEMES)[i - 1].startswith("CF") else []
-    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4, 2 if q.startswith("uniform") else 1) for q in openings.PROBLEMS if q != "hump" for n in (32, 64)]
+    cells = [short(num(sound.get((q, s, n)), "error_S"), 1e4, 2 if q.startswith("uniform") else 1) for q in plain if q != "hump" for n in (32, 64)]
     lines.append(" & ".join([named(s).replace("ratio", "$S/h$ WENO5"), *cells, *(short(num(sound.get(("hump", s, n)), "left"), 1, 2) for n in (32, 64))]))
 table("openings.tex", "l" + "r" * 12, r"& \multicolumn{2}{c}{jet, inflow} & \multicolumn{2}{c}{jet, transm.} & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Scheme & "
       + " & ".join(["32 & 64"] * 6), lines)
+lines = []
+for g in openings.OTHER:
+    lines += [r"\midrule"] if lines else []
+    for i, s in enumerate(x for x in openings.ELSEWHERE if g != "wavy" or x.startswith("LP")):
+        cells = [short(num(sound.get((f"{q}, {g}", s, n)), "left" if q == "hump" else "error_S"), 1 if q == "hump" else 1e4, 2 if q == "hump" else 1)
+                 for q in ("uniform flow", "disc leaves", "disc enters", "hump") for n in (32, 64)]
+        lines.append(" & ".join([g if i == 0 else "", named(s).replace("ratio", "$S/h$ WENO5"), *cells]))
+table("openings-grids.tex", "ll" + "r" * 8, r"& & \multicolumn{2}{c}{uniform flow} & \multicolumn{2}{c}{disc leaves} & \multicolumn{2}{c}{disc enters} & \multicolumn{2}{c}{hump, m} \\ Grid & Scheme & "
+      + " & ".join(["32 & 64"] * 4), lines)
 with open(OUT / "facts.tex", "a") as f:
     f.write(rf"\newcommand{{\factOpeningRuns}}{{{len(opened)}}}" + "\n")
     for name, key in (("Mass", "mass_budget"), ("Energy", "energy_budget")):

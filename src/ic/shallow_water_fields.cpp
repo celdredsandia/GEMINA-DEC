@@ -232,18 +232,24 @@ DensityWave::DensityWave(std::shared_ptr<const DecContext> ctx, const Config& pa
 ShallowWaterGaussian::ShallowWaterGaussian(std::shared_ptr<const DecContext> ctx, const Config& params)
     : ShallowWaterFields(std::move(ctx), params)
 {
-    params.expect_keys({"g", "H0", "dh", "sigma", "c", "a", "tracers"});
+    params.expect_keys({"g", "H0", "dh", "sigma", "center", "c", "a", "tracers"});
     const int n = ctx_->dim();
     if (n > 2) throw ConfigError(params.path(), "shallow-water-gaussian needs dim 1 or 2");
-    const auto L = ctx_->lengths();
+    const auto box = ctx_->extent();
+    const auto L = box.lengths;
     std::vector<Real> centre(n), sigma(n);
     for (int k = 0; k < n; ++k) {
-        centre[k] = ctx_->origin()[k] + 0.5 * L[k];
+        centre[k] = box.origin[k] + 0.5 * L[k];
         sigma[k] = 3.0 / 40.0 * L[k];
     }
     if (params.has("sigma")) {
         const Real s = positive(params, "sigma", 1);
         for (auto& v : sigma) v = s;
+    }
+    if (params.has("center")) {
+        const Config at = params.child("center");
+        if (!at.is_sequence() || static_cast<int>(at.size()) != n) throw ConfigError(at.path(), "expected " + std::to_string(n) + " numbers");
+        for (int k = 0; k < n; ++k) centre[k] = at.at(k).as<Real>();
     }
     const Real g = positive(params, "g", 9.80616), H0 = positive(params, "H0", 750.0), dh = params.get<Real>("dh", 75.0);
     const Real c = params.get<Real>("c", 0.05), a = positive(params, "a", 1.0 / 3.0), D = 0.5 * L[0];
@@ -270,9 +276,10 @@ ZonalFlow::ZonalFlow(std::shared_ptr<const DecContext> ctx, const Config& params
     params.expect_keys({"profile", "U0", "f0", "beta", "y_ref", "g", "H0", "delta", "diagonal", "radius", "lower",
                         "upper", "shift", "topography", "perturbation", "moisture", "tracers"});
     need_dim(*ctx_, params, 2, "zonal-flow");
-    const Real Lx = ctx_->lengths()[0], Ly = ctx_->lengths()[1];
-    const Real x0 = ctx_->origin()[0], y0 = ctx_->origin()[1];
-    const auto per = ctx_->periodic();
+    const auto box = ctx_->extent();
+    const Real Lx = box.lengths[0], Ly = box.lengths[1];
+    const Real x0 = box.origin[0], y0 = box.origin[1];
+    const auto per = box.periodic;
     const std::string profile = params.get<std::string>("profile", "uniform");
     const bool jet = profile == "galewsky" || profile == "double-galewsky";
     if (!jet && profile != "uniform" && profile != "sine")

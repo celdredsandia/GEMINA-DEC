@@ -56,7 +56,11 @@ std::string bracket(const std::string& fiber, int order, const std::string& more
            ", velocity_order: " + std::to_string(order) + "}" + more + "}]";
 }
 
-std::string condition(const std::string& name) { return ", open_condition: " + name; }
+/// The options of open sides, with the values of the cells unless @p name says more.
+std::string condition(const std::string& name)
+{
+    return ", open_condition: " + name + (name.find("open_values") != std::string::npos ? "" : ", open_values: cells");
+}
 
 State rough_state(const MetriplecticSystem& sys, const State& x0, Real size, unsigned seed)
 {
@@ -368,6 +372,29 @@ TEST_F(LiePoissonOpen, SeventhOrderTransportIsStableWhereTheFlowEnters)
     EXPECT_LT(sim.history().back().get("error_S"), 1e-11);
 }
 
+// With a Froude number of 0.66 the reconstructions of order 5 and more from downstream cells alone, in the first face behind the inflow,
+// let waves of two cells grow to 4 to 9 % of S in the same time.
+TEST_F(LiePoissonOpen, FastFlowStaysSteadyBehindAnInflow)
+{
+    for (const std::string scheme : {"weno5", "weno7-z"}) {
+        SCOPED_TRACE(scheme);
+        Config c = Config::load_string(kOpen);
+        c.set("mesh", "{dim: 1, lengths: [1.0], periodic: false, stencil_width: 4, boundaries: {default: inflow}, geometry: {type: stretched, amplitude: 0.05}}");
+        c.set("model.poisson_brackets", bracket("adjoint-fiber", 2, condition("characteristic, open_values: faces"), scheme));
+        c.set("initial-conditions.params", "{velocity: [0.66], s0: 1.0, H0: 1.0, jump: 0.0}");
+        c.set("timestepping", "{method: ssprk3, cfl: 0.4, final_time: 3.4}");
+        std::vector<Real> e;
+        for (const int cells : {32, 64}) {
+            c.set("mesh.cells", "[" + std::to_string(cells) + "]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            sim.run();
+            e.push_back(sim.history().back().get("error_S"));
+        }
+        EXPECT_LT(e[0], 5e-3);
+        EXPECT_GT(std::log2(e[0] / e[1]), 1.5) << e[0] << " " << e[1];
+    }
+}
+
 TEST_F(LiePoissonOpen, OptionsOfOpenSidesAreChecked)
 {
     const auto expect_error = [](const std::string& boundaries, const std::string& key, const std::string& value, const std::string& text, int width = 4) {
@@ -388,4 +415,24 @@ TEST_F(LiePoissonOpen, OptionsOfOpenSidesAreChecked)
     expect_error("{default: transmissive}", "open_values", "edges", "cells or faces");
     expect_error("{default: slip-wall}", "open_values", "faces", "transmissive or an inflow side");
     expect_error("{default: transmissive}", "open_values", "faces", "mesh.stencil_width >= 2", 1);
+}
+
+// Shallow water takes the characteristic condition and the values in the faces, if the stencils are wide enough.
+TEST_F(LiePoissonOpen, DefaultsOfShallowWaterAreThoseOfTheStudy)
+{
+    const auto rate = [](const std::string& more, int width) {
+        Config c = Config::load_string(kOpen);
+        c.set("mesh.stencil_width", std::to_string(width));
+        c.set("model.poisson_brackets", bracket("adjoint-fiber", 2, more, "centered"));
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, rough_state(sys, sim.state(), 0.05, 3), xdot);
+        return xdot;
+    };
+    for (const auto& [width, options] : std::vector<std::pair<int, std::string>>{{4, "characteristic, open_values: faces"}, {1, "characteristic"}}) {
+        const State x = rate("", width), y = rate(condition(options), width), old = rate(condition("central"), width);
+        for (std::size_t i = 0; i < x.size(); ++i) EXPECT_LT(difference(x[i], y[i]), 1e-13 * vmax(y[i])) << i;
+        EXPECT_GT(difference(x[0], old[0]), 1e-4 * vmax(x[0]));
+    }
 }

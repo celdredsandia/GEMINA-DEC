@@ -286,7 +286,7 @@ LiePoissonBracket::LiePoissonBracket(std::shared_ptr<const DecContext> ctx, cons
         if (!ctx_->has_open_boundaries())
             throw ConfigError(block.child("open_values").path(), "needs a transmissive or an inflow side in mesh.boundaries");
         open_values_ = values == "faces";
-        if (open_values_ && ctx_->stencil_width() < 2)
+        if (*open_values_ && ctx_->stencil_width() < 2)
             throw ConfigError(block.child("open_values").path(), "faces needs mesh.stencil_width >= 2");
     }
     if (block.has("open_condition") && !block.child("open_condition").is_null()) {
@@ -441,13 +441,25 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         try {
             const auto ik = mr.carrier ? declib::InteriorProduct::create(U_, space, scheme, mr)
                                        : declib::InteriorProduct::create(U_, space, scheme);
-            const auto K = ik->held_jacobian_left(velocity_of_sides(measured), frozen);
-            const auto P = declib::boundary_projection(ik->range(), regions);
             const auto& F = ik->range();
+            const declib::OpPtr K = ik->held_jacobian_left(velocity_of_sides(measured), frozen);
+            const declib::OpPtr P = declib::boundary_projection(F, regions);
+            declib::OpPtr inside = P * K;
+            if (entry_faces_ && scheme->stencil_width() > 1) {
+                // The mean of two cells in the first face behind an inflow side, see entry_faces_.
+                const auto two = declib::ExtrusionScheme::centered(scheme->options().velocity_order);
+                const auto Im = mr.carrier ? declib::InteriorProduct::create(U_, space, two, mr) : declib::InteriorProduct::create(U_, space, two);
+                declib::Form first = F->zeros();
+                const auto components = static_cast<std::size_t>(F->type().bundle.rank());
+                declib::fiber_map(F_, F, std::vector<Scalar>(components, 1))->apply(*entry_faces_, first);
+                declib::Form others = F->zeros();
+                others.fill(1).axpy(-1, first);
+                inside = P * (declib::diagonal(std::move(others)) * K + declib::diagonal(std::move(first)) * Im->held_jacobian_left(velocity_of_sides(measured), frozen));
+            }
             const declib::OpPtr d = F->type().bundle.is_trivial()
                                         ? declib::OpPtr(declib::ExteriorDerivative::create(F))
                                         : declib::OpPtr(declib::CovariantExteriorDerivative::create(F));
-            return std::make_pair(d * P * K, d * K);
+            return std::make_pair(d * inside, d * K);
         } catch (const declib::Error& e) {
             throw ConfigError(path_, what + ": " + e.what());
         }
@@ -470,8 +482,19 @@ void LiePoissonBracket::bind(const VariableSet& vars)
         q.frozen = std::make_unique<declib::Form>(space->zeros());
         quantities_.push_back(std::move(q));
     }
-    if (ctx_->has_open_boundaries()) build_open_boundaries(vars);
-    if (characteristic_) build_open_waves();
+    if (ctx_->has_open_boundaries()) {
+        // Unless given: what is best in shallow water there, and the values of the cells for the other models.
+        if (!characteristic_) {
+            characteristic_ = vars.contains("h");
+            config_.note_default("open_condition", *characteristic_ ? "characteristic" : "central");
+        }
+        if (!open_values_) {
+            open_values_ = vars.contains("h") && ctx_->stencil_width() >= 2;
+            config_.note_default("open_values", *open_values_ ? "faces" : "cells");
+        }
+        build_open_boundaries(vars);
+        if (*characteristic_) build_open_waves();
+    }
     if (wall_cells_.empty()) {
         wall_cells_ = vars.contains("h") ? "corrected" : "compatible";
         config_.note_default("wall_cells", wall_cells_);
@@ -1355,17 +1378,36 @@ void LiePoissonBracket::build_open_boundaries(const VariableSet& vars)
         if (f.inflow) {
             f.ghost = std::make_unique<State>(vars.make_state());
             f.ghost_dH = std::make_unique<Gradient>(vars.make_gradient());
-            if (characteristic_ || open_values_) {
+            if (*characteristic_ || *open_values_) {
                 f.inside = std::make_unique<State>(vars.make_state());
                 f.inside_dH = std::make_unique<Gradient>(vars.make_gradient());
             }
         }
-        if (open_values_) {
+        if (*open_values_) {
             for (const auto& q : quantities_) f.values.emplace_back(vars.space(q.name), ctx_->cell_volumes(), a, side == 0);
             f.values.emplace_back(M_, ctx_->cell_volumes(), a, side == 0);
         }
+        if (f.inflow && *open_values_) {
+            // The faces across which the cells of the whole side differ from the next ones, beside the cells of this segment.
+            const auto jump = [&](const declib::Form& faces) {
+                declib::Form at = F_->zeros(), cells = C->zeros(), out = F_->zeros();
+                VecPointwiseMult(at.global_vec(), faces.global_vec(), g->orient->global_vec());
+                dF_->apply(at, cells);
+                dF_->apply_transpose(cells, out);
+                return out;
+            };
+            declib::Form side_faces = F_->zeros(), product = F_->zeros();
+            P->apply(ones, side_faces);
+            VecAYPX(side_faces.global_vec(), -1.0, ones.global_vec());
+            const declib::Form of_side = jump(side_faces), of_segment = jump(*f.mask);
+            VecPointwiseMult(product.global_vec(), of_side.global_vec(), of_segment.global_vec());
+            if (!entry_faces_) entry_faces_ = std::make_unique<declib::Form>(F_->zeros());
+            VecAbs(product.global_vec());
+            VecPointwiseMax(entry_faces_->global_vec(), entry_faces_->global_vec(), product.global_vec());
+        }
         open_.push_back(std::move(f));
     }
+    if (entry_faces_) declib::boundary_projection(F_, ctx_->boundary_regions())->apply(entry_faces_->copy(), *entry_faces_);
     // The constants of boundary_expression(): with |f| nu_b and the incidence o = +-1 of a boundary face with its
     // cell, |f| = sqrt(sum_b (|f| nu_b)^2), the outward normal o nu and the volume of the cell inside.
     {
@@ -1711,7 +1753,7 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
     };
     // The exterior cells of each side: those inside on transmissive faces, the inflow state's on inflow faces.
     declib::Expr c;
-    if (characteristic_) {
+    if (*characteristic_) {
         c = H_ ? H_->sound_speed(x) : declib::Expr();
         if (!c) throw ConfigError(path_ + ".open_condition", "characteristic needs a Hamiltonian with pressure waves (shallow water, compressible-euler)");
     }
@@ -1746,7 +1788,7 @@ std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExpr
     const declib::Expr other = mask - theta;
     // The values of the densities and of m in the face, from either side.
     std::vector<declib::Expr> from_inside = fi, from_outside = fe;
-    for (std::size_t i = 0; i < open_.size() && open_values_; ++i) {
+    for (std::size_t i = 0; i < open_.size() && *open_values_; ++i) {
         const auto& face = open_[i];
         const declib::Expr fm = cst(*face.mask, "faces of an open side");
         const auto take = [&](std::vector<declib::Expr>& f, const std::vector<declib::Expr>& old, const auto& value) {
