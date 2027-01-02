@@ -130,7 +130,7 @@ the deviations listed in the plan's steps 4, 7 and 8).
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
 | [A15](#a15) | Prescribed advection: a closure for slip walls that cut dual cells | New | Later | DecLib++ (closed walls) |
-| [A18](#a18) | Prescribed advection: second-order fiber terms that are left | New | Later | DecLib++ (fiber term) |
+| [A18](#a18) | Prescribed advection: the adjoint fiber term is second order between walls | New | Later | DecLib++ (fiber term) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
 | [A5](#a5) | `transmissive` faces let nothing in; `undershoot`/`overshoot` ignore inflow data | Fix | Later |  |
@@ -520,10 +520,10 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   has inflow data: on a box with both slip walls and open faces a density can cross the slip walls (0.1 % of its mass per
   period in `deformation` at 32 x 32 cells). To do in DecLib++: walls marked as closed, with no flux through them and traces
   from inside, for each wall.
-- <a id="a18"></a>**A18. Prescribed advection: second-order fiber terms that are left**
-  <br>The fiber term of tangent- and cotangent-valued forms takes a velocity gradient of order 4 with `velocity_order` 4 or 6. It is
-  still second order for a flux on a mapped mesh, whose value at a face centre already is, and in the adjoint fiber term.
-  Next to walls the order falls to between 2.6 and 4.4 in the 2-norm.
+- <a id="a18"></a>**A18. Prescribed advection: the adjoint fiber term is second order between walls**
+  <br>`fiber_term: adjoint` is fourth order on periodic meshes, with averages over cells whose matrix is symmetric. At a wall no
+  symmetric average of that kind is consistent, so DecLib++ refuses order 4 there and the model takes order 2. `fiber_term: gradient`
+  is fourth order up to the walls.
 
 ### Hodge Laplacian study: details
 

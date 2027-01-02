@@ -357,12 +357,10 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
     }
     if (open_) check_slip_walls(model);
 
-    // From here on the velocity is what the scheme interpolates: closed on the slip walls.
     velocity_order_ = scheme->options().velocity_order;
     carrier_velocity_ = scheme->options().geometric_carrier && std::all_of(vars_.all().begin(), vars_.all().end(), [n](const auto& v) {
         return v.type.degree == n && v.type.bundle.rank() == 1;
     });
-    if (open_) close_slip_walls(*X_, *ctx_, velocity_order_, carrier_velocity_);
 
     // The tendency -L_X alpha of every variable, as one expression graph.
     std::vector<declib::Expr> args, outputs;
@@ -380,9 +378,9 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
                 o.advected_density = density_ == DensityKind::Advected;
                 o.density_order = density_order;
                 // The fiber term of tangent and cotangent bundles as accurate as the interpolation of the velocity, where
-                // DecLib++ can: not from a flux on a mapped mesh, nor along fewer than five cells.
+                // DecLib++ can: not along fewer than five cells, nor in the adjoint term with walls.
                 const bool wide = std::all_of(ctx_->cells().begin(), ctx_->cells().end(), [](PetscInt c) { return c >= 5; });
-                if (velocity_order_ >= 4 && wide && !(ctx_->mapped() && rep == "flux")) o.gradient_order = 4;
+                if (velocity_order_ >= 4 && wide && !(open_ && fiber == "adjoint")) o.gradient_order = 4;
                 o.mixing_ratio = density_bounds;
                 if (euler_step_) {
                     o.flux_limiter = declib::LimitedFlux::create(ctx_->space(v.type), limiter_options_);
@@ -413,6 +411,9 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         args.push_back(declib::Expr::argument(ctx_->space(v.type), v.name));
         outputs.push_back(-(*L)(args.back()));
     }
+    // From here on the velocity is closed on the slip walls, as the scheme interpolates it: the same way for every variable.
+    if (!lie_.empty()) read_velocity_ = lie_.front()->averaged_velocity();
+    if (open_) close_slip_walls(*X_, *ctx_, velocity_order_, carrier_velocity_, read_velocity_.get());
     tendency_ = declib::ComposedOperator::create(outputs, args, "prescribed-advection");
     (void)vars_.state_space();
 
@@ -618,7 +619,7 @@ void PrescribedAdvection::discretize_velocity(Real t, declib::Form& X) const
     PetscCallAbort(PETSC_COMM_WORLD, VecCopy(Xt.global_vec(), X.global_vec()));
     if (!open_) return;
     X.set_exterior_values(f, velocity_kind_);
-    if (velocity_order_ > 0) close_slip_walls(X, *ctx_, velocity_order_, carrier_velocity_);
+    if (velocity_order_ > 0) close_slip_walls(X, *ctx_, velocity_order_, carrier_velocity_, read_velocity_.get());
 }
 
 PrescribedAdvection::~PrescribedAdvection() = default;

@@ -274,6 +274,7 @@ private:
     bool velocity_steady_ = true;
     int velocity_order_ = 0;        ///< Of the scheme's interpolation; 0 until the scheme is known.
     bool carrier_velocity_ = false; ///< The scheme interpolates physical fluxes (close_slip_walls()).
+    declib::OpPtr read_velocity_;   ///< What the scheme reads in place of X_; null for X_ itself (close_slip_walls()).
     std::vector<std::shared_ptr<const declib::LieDerivative>> lie_;       // Cartan form
     std::vector<std::shared_ptr<const declib::SkewLieDerivative>> skew_;  // skew form
     declib::SkewInflow skew_inflow_ = declib::SkewInflow::Sat;

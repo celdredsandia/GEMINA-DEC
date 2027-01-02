@@ -25,7 +25,9 @@ namespace gemina {
  * @param velocity_order The order of the scheme's interpolation (2, 4 or 6).
  * @param carrier        On mapped meshes: the scheme moves scalar densities with ExtrusionOptions::geometric_carrier,
  *                       which interpolates physical fluxes instead of reference velocities.
+ * @param read           What the scheme reads in place of @p X, LieDerivative::averaged_velocity(); null for @p X itself.
  */
-void close_slip_walls(declib::Form& X, const DecContext& ctx, int velocity_order, bool carrier = false);
+void close_slip_walls(declib::Form& X, const DecContext& ctx, int velocity_order, bool carrier = false,
+                      const declib::LinearOperator* read = nullptr);
 
 } // namespace gemina

@@ -249,7 +249,7 @@ TEST_F(Advection, VectorAndCovectorFormsConvergeInAVortex)
 TEST_F(Advection, VectorAndCovectorFormsFollowTheOrderOfTheVelocity)
 {
     // The fiber term has the order of the velocity's interpolation, 4 by default: WENO7-Z is limited by nothing else here.
-    // A flux on a mapped mesh, which has the second-order term only, still runs.
+    // So it is on a wavy mesh, by a flux as by a vector, and with the fiber term that is the adjoint of the transport.
     Case c;
     c.dim = 2;
     c.cells = 48;
@@ -266,11 +266,16 @@ TEST_F(Advection, VectorAndCovectorFormsFollowTheOrderOfTheVelocity)
     c.transport_extra = ", velocity_order: 2";
     EXPECT_LT(rate(c), 3) << c.describe();
     c.transport_extra.clear();
+    c.degree = 2, c.orientation = "twisted", c.bundle = "bundle: cotangent";
+    c.transport_extra = ", fiber_term: adjoint";
+    EXPECT_GT(rate(c), 4) << c.describe() << " adjoint";
     c.mesh_extra += ", geometry: {type: wavy, amplitude: 0.05}";
-    c.cells = 24;
-    const Real vector = l2_error(c, 48);
-    c.representation = "flux";
-    EXPECT_GT(l2_error(c, 48), vector) << c.describe();
+    EXPECT_GT(rate(c), 3.7) << c.describe() << " adjoint, wavy";
+    c.transport_extra.clear();
+    for (const auto& [bundle, k, rep] : {std::tuple{"tangent", 0, "flux"}, {"cotangent", 1, "flux"}, {"cotangent", 1, "vector"}}) {
+        c.bundle = std::string("bundle: ") + bundle, c.degree = k, c.orientation = "straight", c.representation = rep;
+        EXPECT_GT(rate(c), 3.7) << c.describe() << " wavy";
+    }
 }
 
 TEST_F(Advection, SmoothUpwindSwitchesKeepTheOrder)

@@ -101,6 +101,25 @@ TEST_F(AdvectionOpen, SmoothFormsCrossOpenMappedGrids)
         }
 }
 
+TEST_F(AdvectionOpen, FluxAndVectorVelocitiesAgreeOnMappedGrids)
+{
+    // With det J taken at the centres of the faces a flux was a second-order velocity: its error was many times larger.
+    for (const bool open : {false, true})
+        for (const auto& [k, o] : {std::pair{0, "straight"}, std::pair{2, "twisted"}}) {
+            Case c = open_box(2, 48, k, o);
+            if (!open) c.boundaries.clear();
+            c.mesh_extra = ", stencil_width: 5, geometry: {type: wavy, amplitude: 0.05, shape: transverse}";
+            c.velocity = "{type: uniform, value: [0.8, 0.5]}";
+            c.reconstruction = "weno7-z";
+            c.method = "ssprk104";
+            c.cfl = 0.8;
+            c.profile = std::string("{shape: gaussian, center: [0.4, 0.45], width: ") + (open ? "0.2}" : "0.1}");
+            const Real flux = l2_error(c, 48);
+            c.representation = "vector";
+            EXPECT_LT(flux, 1.2 * l2_error(c, 48)) << c.describe() << (open ? " open" : " periodic");
+        }
+}
+
 TEST_F(AdvectionOpen, RoughOpenGridsAreStable)
 {
     // Vertices moved by up to a quarter of a cell: no order for k > 0, but nothing grows at the walls either.

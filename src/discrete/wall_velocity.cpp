@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
 
 #include <petscdmstag.h>
 #include <petscvec.h>
@@ -88,7 +89,7 @@ Real cofactors(const Real* J, int n, int a, std::array<Real, 3>& cofactor)
 
 } // namespace
 
-void close_slip_walls(declib::Form& X, const DecContext& ctx, int velocity_order, bool carrier)
+void close_slip_walls(declib::Form& X, const DecContext& ctx, int velocity_order, bool carrier, const declib::LinearOperator* read)
 {
     const declib::FormSpace& space = X.space();
     // On the primal complex the normal values lie on the walls.
@@ -102,7 +103,13 @@ void close_slip_walls(declib::Form& X, const DecContext& ctx, int velocity_order
     Index first{}, count{1, 1, 1};
     GEMINA_PETSC(DMStagGetGhostCorners(dm, &first[0], &first[1], &first[2], &count[0], &count[1], &count[2]));
     for (int b = n; b < 3; ++b) first[b] = 0, count[b] = 1;
-    const LocalArray inside(dm, n, X.local_vec(), false), outside(dm, n, X.exterior_vec_mut(), true);
+    // The values inside as the scheme reads them; those beyond the walls it takes as they are.
+    std::optional<declib::Form> seen;
+    if (read) {
+        seen.emplace(read->range()->zeros());
+        read->apply(X, *seen);
+    }
+    const LocalArray inside(dm, n, seen ? seen->local_vec() : X.local_vec(), false), outside(dm, n, X.exterior_vec_mut(), true);
 
     for (int a = 0; a < n; ++a) {
         if (ctx.periodic()[a]) continue;

@@ -156,7 +156,14 @@ $a_c=\alpha_c/\abs{\hat c}$ and the reference velocity $\hat X=J^{-1}X$. A flux 
 \begin{equation}
   \hat u=\frac{F}{\abs{\hat f}\,\det J},
 \end{equation}
-with $\det J$ at the centre of the face. That makes flux velocities second order on curved maps, whatever the velocity order.
+with $\det J$ at the centre of the face. That makes flux velocities second order on curved maps, whatever the velocity order, and so they were in all runs of this report.
+
+\paragraph{Correction since the study.} $F$ is the integral of $\det J\,\hat u$ over $\hat f$, not its value at the centre. Since January 2027 the scheme takes, for velocity orders of 4 and more, the average of $\hat u$ over the face to fourth order. With
+$q=F/\abs{\hat f}$, the average $\langle\cdot\rangle$ over $\hat f$, and $\xi_t$ the coordinates along the face,
+\begin{equation}
+  \hat u=\Bigl\langle\frac1{\det J}\Bigr\rangle q+\sum_t\Bigl\langle\frac{\xi_t-\langle\xi_t\rangle}{\det J}\Bigr\rangle\,\partial_t q .
+\end{equation}
+On a wavy grid of $96^2$ cells WENO7-Z with a flux then has the error it has with a vector: $3.5\cdot10^{-7}$ for a translated Gaussian 0-form and $6.0\cdot10^{-7}$ for a density, in the 2-norm. Schemes that transport densities by physical fluxes (the geometric carrier, density bounds and the flux limiter) still use $F$ itself.
 
 \paragraph{The uniform state.} For the constant density $\rho=1$ the cochain is $\alpha_c=\abs c$, and its reference density $\abs c/\abs{\hat c}$ varies with $\det J$. The face value then differs from $\det J$ by the reconstruction error of $\det J$: $O(h^p)$ on a
 smooth map, and $O(1)$ on a grid whose cell sizes jump. Only $k=0$ is safe, because $\dd$ of a constant function vanishes exactly. For $k\ge1$ the same argument applies to the components of the metric in $\Phi^*\alpha$.

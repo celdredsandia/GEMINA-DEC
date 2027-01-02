@@ -61,8 +61,9 @@ $$
 
 in DecLib++'s global Cartesian frame, so a vector field $Y$ moves by
 $\mathcal{L}_X Y = [X, Y]$. The gradient is taken at cell centres, exact for
-affine velocities and second order otherwise; on open grids it uses
-one-sided stencils at the boundary.
+affine velocities and otherwise of fourth order with `velocity_order` 4 or 6
+and of second order with 2; on open grids it uses one-sided stencils at the
+boundary.
 
 For a covector-valued density $m$ (a twisted $n$-form with cotangent fibers,
 such as a momentum density) and a velocity given as a vector, `fiber_term:
@@ -70,7 +71,10 @@ adjoint` builds the fiber term as the adjoint of the transport term instead:
 $\mathcal{L}_u m = d\, i_u m - K_m^\dagger u$ with $K_m w = d\, i_w m$. Then
 $\langle \mathcal{L}_u m, u \rangle = 0$ to round-off for every
 reconstruction: the discrete Lie derivative does no work on the velocity, as
-in the continuum. Both fiber terms are second order.
+in the continuum. On periodic meshes with `velocity_order` 4 or 6 this term is
+fourth order as well: $K_m$ then acts on the average of the velocity over each
+cell and its adjoint is averaged in the same way, while $u$ is paired through
+the inverse of that average. Between walls it is second order.
 
 ## Density-weighted velocities
 
