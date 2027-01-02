@@ -14,7 +14,6 @@
 
 #include "declib/declib.hpp"
 #include "gemina/brackets/viscous_regularization.hpp"
-#include "gemina/core/dual.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/face_strain.hpp"
 #include "gemina/system/graph.hpp"
@@ -75,38 +74,6 @@ namespace detail {
 
 /// @p sum += @p t, from an empty sum.
 inline void accumulate(declib::Expr& sum, const declib::Expr& t) { sum = sum ? sum + t : t; }
-
-/// The secant (BFGS) update of the symmetric positive definite k x k matrix @p L (row major, in
-/// place) such that L z = d, kept symmetric positive definite because z . d > 0; L is left
-/// unchanged where z . d is too small to resolve.
-template <class S>
-void secant_update(int k, S* L, const S* z, const S* d)
-{
-    S zd = 0, zz = 0, dd = 0;
-    for (int i = 0; i < k; ++i) {
-        zd += z[i] * d[i];
-        zz += z[i] * z[i];
-        dd += d[i] * d[i];
-    }
-    if (!(value(zd) > 1e-12 * std::sqrt(value(zz) * value(dd))) || value(zd) <= 0) return;
-    std::vector<S> Lz(static_cast<std::size_t>(k), S(0));
-    S zLz = 0;
-    for (int i = 0; i < k; ++i) {
-        for (int j = 0; j < k; ++j) Lz[i] += L[i * k + j] * z[j];
-        zLz += z[i] * Lz[i];
-    }
-    if (!(value(zLz) > 0)) return;
-    for (int i = 0; i < k; ++i)
-        for (int j = 0; j < k; ++j) L[i * k + j] += d[i] * d[j] / zd - Lz[i] * Lz[j] / zLz;
-}
-
-/// The k x k symmetric matrix @p L from its upper triangle @p t, row by row.
-template <class S>
-void from_triangle(int k, const S* t, S* L)
-{
-    for (int i = 0; i < k; ++i)
-        for (int j = i; j < k; ++j) L[i * k + j] = L[j * k + i] = *t++;
-}
 
 } // namespace detail
 

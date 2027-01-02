@@ -8,6 +8,7 @@
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/discrete/form_values.hpp"
+#include "gemina/system/kernel_functions.hpp"
 
 namespace gemina {
 
@@ -151,79 +152,14 @@ declib::Expr CompressibleEulerHamiltonian::specific_energy(const StateExprs& x) 
     return eos_->specific_energy(density(x), declib::valuewise::divide(x.at(is_), x.at(irho_)));
 }
 
-Real CompressibleEulerHamiltonian::internal_energy(Real rho, Real s) const
-{
-    Scalar e, T, p;
-    eos_->evaluate(rho, s / rho, e, T, p);
-    return rho * PetscRealPart(e);
-}
-
-bool CompressibleEulerHamiltonian::solve_entropy(Real rho, Real target, Real fallback, Real& eta, Real& Tnew) const
-{
-    // e(rho, eta) = target for eta. With e = e_0(rho) + c_v T and T proportional to exp(eta / c_v) the step
-    // d = c_v ln((target - e_0) / (e - e_0)) is exact; for a variable c_v it is Newton's method in
-    // ln(e - e_0) with e_0 estimated as e - c_v T.
-    if (!std::isfinite(eta)) eta = fallback;
-    Scalar es, Ts, ps;
-    Tnew = 0;
-    for (int it = 0; it < 60; ++it) {
-        eos_->evaluate(rho, eta, es, Ts, ps);
-        Real c2, cv, pT;
-        eos_->response(rho, eta, c2, cv, pT);
-        const Real e = PetscRealPart(es), T = PetscRealPart(Ts);
-        if (!(std::isfinite(e) && T > 0 && cv > 0)) {
-            if (it > 0 || eta == fallback) return false;
-            eta = fallback; // the first guess is outside the equation of state: start from the fallback
-            continue;
-        }
-        // q = (target - e_0) / (e - e_0), formed with e_0 = e - c_v T so that an iterate far too hot (the entropy
-        // the lagged gradient predicts for a strongly heated cell) still gives a positive ratio.
-        const Real q = (target - (e - cv * T)) / (cv * T);
-        // q <= 0: no state of this model has so little energy; halve the thermal energy and try again.
-        const Real d = cv * (q > 0 ? std::log(q) : -std::log(2.0));
-        eta += d;
-        Tnew = T * (q > 0 ? q : 0.5);
-        if (q > 0 && std::abs(d) <= 8 * std::numeric_limits<Real>::epsilon() * (cv + std::abs(eta))) return true;
-    }
-    return false;
-}
-
-Real CompressibleEulerHamiltonian::entropy_at_energy(Real rho, Real U, Real s_guess) const
-{
-    if (!(rho > 0)) return std::numeric_limits<Real>::quiet_NaN();
-    Real eta = s_guess / rho, T = 0;
-    // Without a usable guess: the entropy of the state with this density and unit pressure, if there is one.
-    Real fallback = eta;
-    if (!std::isfinite(fallback) && !eos_->entropy(rho, 1.0, fallback)) return std::numeric_limits<Real>::quiet_NaN();
-    if (!solve_entropy(rho, U / rho, fallback, eta, T)) return std::numeric_limits<Real>::quiet_NaN();
-    return rho * eta;
-}
-
 void CompressibleEulerHamiltonian::state_weights(const State& x, State& w) const
 {
     const int n = ctx_->dim();
     const auto& y = forms_({&x}, "state weights", [this, n](const std::vector<StateExprs>& v) {
-        // (rho, s, 1 / |c|, m) of a cell to the weights of (rho, s, m).
-        auto weights = [eos = eos_.get(), n](const Real* in, Real* out) {
-            for (int k = 0; k < 2 + n; ++k) out[k] = 1;
-            const Real r = in[0];
-            const Real* m = in + 3;
-            if (!(r > 0)) return;
-            Scalar es, Ts, ps;
-            eos->evaluate(r * in[2], in[1] / r, es, Ts, ps);
-            const Real U = r * PetscRealPart(es), T = PetscRealPart(Ts);
-            Real k = 0;
-            for (int a = 0; a < n; ++a) k += m[a] * m[a];
-            const Real qm2 = 2 * r * std::abs(U) + k; // = 2 rho E
-            if (!(qm2 > 0) || !(T > 0) || !std::isfinite(U)) return;
-            out[0] = 1 / (r * r);
-            out[1] = (T / U) * (T / U);
-            for (int a = 0; a < n; ++a) out[2 + a] = 1 / qm2;
-        };
         const auto &rho = v[0].at(irho_), &s = v[0].at(is_), &m = v[0].at(im_);
         return point_nodes("state weights", {rho, s, inverse_volume(), m},
                            PointLayout{{1, 1, 1, n}, {rho.space(), s.space(), m.space()}, {1, 1, n}},
-                           std::make_shared<const ValueKernelOf<decltype(weights)>>(std::move(weights)));
+                           kernel_function<kernels::StateWeights>("state weights", *eos_, n));
     });
     w.fill(1);
     VecCopy(y[0].global_vec(), w[irho_].global_vec());
@@ -235,36 +171,18 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
 {
     const int n = ctx_->dim();
     const auto& y = forms_({&x0, &g, &x}, "energy balance of a cell", [this, n](const std::vector<StateExprs>& v) {
-        // One cell: 1 / |c|, (rho, s, m) before, the gradient (g_rho, g_s, g_m) in cell values, (rho, s, m)
-        // after; to the entropy after and the square of its scale.
-        auto balance = [this, n](const Real* in, Real* out) {
-            const Real w = in[0];
-            const Real *a = in + 1, *h = a + 2 + n, *b = h + 2 + n;
-            const Real ra = a[0], rb = b[0], sa = a[1], sb = b[1];
-            const Real density_size = ctx_->size(Unit::value("rho"));
-            if (!(rb > 0)) throw Error("nonpositive density " + std::to_string(rb * w * density_size));
-            // The cell's energy before, and the energy the tendency x - x0 paired with g gives it.
-            Scalar es, Ts, ps;
-            eos_->evaluate(ra * w, sa / ra, es, Ts, ps);
-            Real ka = 0, kb = 0, work = h[0] * (rb - ra) + h[1] * (sb - sa);
-            for (int k = 0; k < n; ++k) {
-                const Real ma = a[2 + k], mb = b[2 + k];
-                ka += ma * ma;
-                kb += mb * mb;
-                work += h[2 + k] * (mb - ma);
-            }
-            const Real E0 = 0.5 * ka / ra + ra * PetscRealPart(es);
-            const Real target = (E0 + work - 0.5 * kb / rb) / rb;
-            Real eta = sb / rb, Tnew = 0;
-            if (!solve_entropy(rb * w, target, sa / ra, eta, Tnew))
-                throw Error("no state with density " + std::to_string(rb * w * density_size) +
-                            " and specific internal energy " +
-                            std::to_string(target * ctx_->size(Unit::velocity() * Unit::velocity())));
-            out[0] = rb * eta;
-            // The internal energy is a difference of the cell's energy and its kinetic energy: an error of these
-            // terms, as an entropy, is divided by the temperature.
-            const Real scale = (std::abs(E0) + std::abs(work) + 0.5 * kb / rb) / Tnew;
-            out[1] = scale * scale;
+        KernelOptions o;
+        o.iterates = true;
+        o.message = [this, n](int error, const Real* in) {
+            const Real rho = in[1 + 2 * (2 + n)] * in[0];
+            const std::string density = "density " + std::to_string(rho * ctx_->size(Unit::value("rho")));
+            if (error == 1) return "nonpositive " + density;
+            const Real target = with_dimension(n, [&](auto d) {
+                Real size = 0;
+                return kernels::EnergyBalance<CalledEos, d()>{{eos_.get()}}.target(in, size);
+            });
+            return "no state with " + density + " and specific internal energy " +
+                   std::to_string(target * ctx_->size(Unit::velocity() * Unit::velocity()));
         };
         const StateExprs gc = cell_gradient(v[1]);
         const auto &r0 = v[0].at(irho_), &r1 = v[2].at(irho_);
@@ -272,7 +190,8 @@ Real CompressibleEulerHamiltonian::restore_local_energy(const State& x0, const G
                            {inverse_volume(), r0, v[0].at(is_), v[0].at(im_), gc[0], gc[1], gc[2], r1, v[2].at(is_),
                             v[2].at(im_)},
                            PointLayout{{1, 1, 1, n, 1, 1, n, 1, 1, n}, {v[0].at(is_).space(), r0.space()}, {1, 1}},
-                           std::make_shared<const ValueKernelOf<decltype(balance)>>(std::move(balance)));
+                           kernel_function<kernels::EnergyBalance>("compressible-euler: energy balance of a cell", *eos_, n,
+                                                                   std::move(o)));
     });
     VecCopy(y[0].global_vec(), x[is_].global_vec());
     Scalar sum = 0;
@@ -305,36 +224,6 @@ void CompressibleEulerHamiltonian::thermodynamics(const State& x, CellThermodyna
         *v = local_values(y[k++]);
 }
 
-namespace {
-
-/// The kernel of CompressibleEulerHamiltonian::thermodynamics_nodes() in any number type, on (rho, s, m) of one
-/// cell (integrals over the cell, m with n components) and the inverse of the cell's volume.
-struct CellThermodynamicsKernel {
-    const EquationOfState* eos;
-    int n;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        const S &r = in[0], &w = in[2];
-        const S* m = in + 3;
-        const S rh = r * w, eta = in[1] / r;
-        EosPointValues<S> v;
-        if (!eos->point_values(rh, eta, v)) throw Error("compressible-euler: no point values of the equation of state");
-        S m2 = 0;
-        for (int a = 0; a < n; ++a) m2 += m[a] * m[a];
-        out[0] = rh;
-        out[1] = v.T;
-        out[2] = v.c2;
-        out[3] = rh * v.cv;
-        out[4] = v.p;
-        out[5] = 0.5 * m2 / r * w + rh * v.e;
-        out[6] = v.pT;
-    }
-};
-
-} // namespace
-
 std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(const std::vector<declib::Expr>& x,
                                                                              PointJacobians mode) const
 {
@@ -343,7 +232,7 @@ std::vector<declib::Expr> CompressibleEulerHamiltonian::thermodynamics_nodes(con
     const declib::SpacePtr V = x.at(irho_).space();
     return point_nodes("cell thermodynamics", {x.at(irho_), x.at(is_), inverse_volume(), x.at(im_)},
                        PointLayout{{1, 1, 1, n}, std::vector<declib::SpacePtr>(7, V), std::vector<int>(7, 1), mode},
-                       CellThermodynamicsKernel{eos_.get(), n});
+                       kernel_function<kernels::CellThermodynamics>("cell thermodynamics", *eos_, n));
 }
 
 bool CompressibleEulerHamiltonian::intensive_state(Real mu, Real T, Real& rho, Real& s, Real& p, Real* p_thermal) const

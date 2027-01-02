@@ -586,7 +586,10 @@ face out of the last cell alone, as the closed transport does. With
 `velocity_order: 4` the first two cells have the
 [differences of order 4 with an extrapolated second exterior value](../user-guide/models.md#lp-boundaries),
 for the transport and for the force; $E$ then acts only on the velocity along
-the side. The
+the side. With [`open_condition: characteristic`](../user-guide/models.md#lp-open-condition)
+the exterior velocity and $\delta H/\delta\rho$ are changed such that the face takes the outgoing wave
+from inside and the incoming one from outside. For small waves $(\delta u, \delta p)$ on a state at rest the energy then falls,
+at the rate $\tfrac12|f|\,(\delta p^2/Z + Z\,\delta u^2)$. The
 energy and mass budgets $dH/dt = \langle\nabla H, \beta\rangle$ and
 $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 
@@ -677,8 +680,30 @@ $\hat C$ is ($p_q = \overline T^{-2}$, $p_j = \overline T^{-1}$ for Öttinger's 
 positivity hold for any positive $\overline T$, and degeneracy concerns $\Lambda_k$ alone, so all three stay exact. The
 decoupling does not: the Ohmic flux is $\hat C_{jj}\,\overline T^{1/2}M\,\overline T^{-1/2}\mathsf E$, whose entries carry
 the factors $(\overline T_i/\overline T_j)^{1/2}$. They are one where $T$ is uniform, and the
-difference is $O(h^2)$ where it is smooth. Forces at the quadrature points of $M$, one temperature
-each, would keep the decoupling too (`plans/maxwell-study.md`, section E.2).
+difference is $O(h^2)$ where it is smooth.
+
+**The temperature at the vertices.** `temperature: vertices` keeps the decoupling with every star. DecLib++'s `WeightedMass` splits
+the star's mass matrix by vertices, $M = \sum_v M_v$ with every $M_v$ symmetric and positive semidefinite, and each part gets a
+force with the temperature of its own vertex:
+
+$$
+(A, G) = \sum_k\sum_v \frac{\hat C_k}{T_v}\,\bigl(a_{s,v}F_k - T_vG_k(a)\bigr)^T M_v^{(k)}\,\bigl(g_{s,v}F_k - T_vG_k(g)\bigr),
+$$
+
+with $F = (dT, \mathsf E, d\mathsf E)$ and $G(a) = (d a_s, a_D, d a_D)$ for heat conduction, Ohmic conduction and magnetization
+relaxation. Each term is a product with a symmetric positive semidefinite matrix, and each force vanishes at $a = \nabla H$, so
+symmetry, positivity and degeneracy are exact. With $M[w] = \sum_v w_vM_v$ the Ohmic part is
+
+$$
+r_D = -\hat C_{jj}\bigl(M[a_s]\mathsf E - M[T]a_D\bigr),\qquad
+(r_s)_v = \hat C_{jj}\Bigl(\frac{a_{s,v}}{T_v}\,\mathsf E^TM_v\mathsf E - \mathsf E^TM_va_D\Bigr),
+$$
+
+and on the field equations, $a = (0, 0, 1)$, it is $r_D = -\hat C_{jj}M\mathsf E$: $T$ has cancelled at every vertex, and the
+current has the order of the star. The heat $\hat C_{jj}\mathsf E^TM_v\mathsf E \ge 0$ that a vertex receives is nonnegative one by
+one. The coupled processes on the edges use the same formula with a $2\times2$ coefficient matrix. Öttinger's coefficients and Fourier's
+law change the power of $T_v$ in the weight ($\kappa/T_v^2$ for Fourier's law), so there a weight that varies stays inside $M[w]$,
+which reads it as piecewise linear: second order. Polarization relaxation, whose star is an inverse, keeps the weight $p\,M\,p$.
 
 For $\Lambda_E$ the star of the dual faces is the inverse of the edges' matrix. With conducting walls it is
 $\sigma P(PM_1P)^{-1}P\sigma$, where $P$ drops the wall edges and $\sigma$ are the signs of the pairing of the dual faces. The signs
@@ -688,7 +713,7 @@ matter: they differ between the directions of the edges, which $M_1$ couples on 
 its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
 $\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore
 gives $U_t = -\kappa\,d^T|\star|\,dT$ exactly, for any temperature contrast. With a mass matrix, $p_q = (T_1T_2)^{-1/2}$, and
-this holds to $O(h^2)$.
+this holds to $O(h^2)$, as it does with `temperature: vertices`.
 
 **Walls.** No primal edge crosses a wall, so the heat flux through the walls
 is zero (adiabatic walls) and the total energy is conserved. The Ohmic,

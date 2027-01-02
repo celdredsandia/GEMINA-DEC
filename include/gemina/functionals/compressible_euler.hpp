@@ -77,8 +77,6 @@ public:
     [[nodiscard]] bool has_intensive_state() const override { return true; }
     bool intensive_derivatives(Real rho, Real T, IntensiveDerivatives& d) const override;
     bool ideal_gas(Real& gamma, Real& R) const override { return eos_->ideal_gas(gamma, R); }
-    [[nodiscard]] Real internal_energy(Real rho, Real s) const override;
-    [[nodiscard]] Real entropy_at_energy(Real rho, Real U, Real s_guess) const override;
 
     [[nodiscard]] bool has_local_energy() const override { return true; }
     /// @brief The entropy of every cell from its energy balance: e(rho, eta) = (H_c(x0) + <g, x - x0>_c
@@ -93,23 +91,21 @@ public:
     void state_weights(const State& x, State& w) const override;
 
     /// @brief The equation of state.
-    [[nodiscard]] const EquationOfState& eos() const noexcept { return *eos_; }
+    [[nodiscard]] const EquationOfState& eos() const noexcept override { return *eos_; }
     /// @brief The entropy density rho eta(rho, p) of the point state (rho, p).
     /// @throws ConfigError if the equation of state has no such state, unless @p bad is given: then
     ///         the first such message is kept there and NaN returned.
     [[nodiscard]] Real entropy_density(Real rho, Real p, std::string* bad = nullptr) const;
 
+    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const override;
+
 private:
-    [[nodiscard]] declib::Expr sound_speed(const StateExprs& x) const;
     [[nodiscard]] declib::Expr inverse_volume() const; ///< 1 / |c|
     /// The gradient (g_rho, g_s, g_m) paired with a tendency cell by cell: times the pairing signs, in the layouts of
     /// the variables.
     [[nodiscard]] StateExprs cell_gradient(const GradientExprs& g) const;
     [[nodiscard]] declib::Expr density(const StateExprs& x) const;         ///< rho_c / |c|
     [[nodiscard]] declib::Expr specific_energy(const StateExprs& x) const; ///< e(rho_c / |c|, s_c / rho_c)
-    /// e(rho, eta) = target solved for eta from the guess in @p eta (from @p fallback if that guess is not
-    /// a state); @p T is the temperature of the solution. False if there is none.
-    bool solve_entropy(Real rho, Real target, Real fallback, Real& eta, Real& T) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;

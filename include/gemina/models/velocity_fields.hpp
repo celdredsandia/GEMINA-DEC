@@ -51,6 +51,18 @@ public:
     [[nodiscard]] virtual bool divergence_free() const = 0;
 
     /**
+     * @brief A potential \f$A\f$ of the flux of \f$X\f$ at time @p t, if one is known.
+     *
+     * In 2D the stream function (one value) with \f$X = (\partial_y A, -\partial_x A)\f$, in 3D a vector potential (three
+     * values) with \f$X = \nabla \times A\f$. The discrete flux \f$dA\f$ is then divergence-free to round-off on every mesh.
+     * @return False if none is known (@p A is not written).
+     */
+    virtual bool potential(std::span<const Real>, Real, std::span<Real>) const { return false; }
+
+    /// @brief True if potential() is a function on a box that is periodic along the axes of the mesh.
+    [[nodiscard]] virtual bool potential_periodic() const { return false; }
+
+    /**
      * @brief The inverse flow map \f$y = \psi_t(x)\f$ and its Jacobian, if known at time @p t.
      *
      * @p J is row-major, \f$J_{ab} = \partial y_a / \partial x_b\f$. Points

@@ -118,7 +118,7 @@ A 0-form or 1-form can take its values in the tangent or cotangent spaces. The L
 \end{table}
 
 \begin{itemize}
-  \item \textbf{Smooth vector and covector fields are second order} with every scheme (Table~\ref{tab:final-bundles}). At $128^2$ the errors of the six agree to 14\,\% for $k=0$ and 24\,\% for $k=1$. The limit is the term that turns the values: its velocity gradient is a central difference of averaged velocities. The transport itself is as accurate as for scalar forms, which shows at $32^2$, where TENO6 is about twice as accurate as WENO5.
+  \item \textbf{Smooth vector and covector fields reach the order of the reconstruction, up to 5.7} (Table~\ref{tab:final-bundles}). WENO7-Z is 12 to 17 times more accurate than WENO5 at $128^2$, and TENO6 9 to 11 times. The term that turns the values takes the gradient of the velocity with fourth order. In the earlier editions it was a central difference of averaged velocities: every scheme was second order, and the errors of WENO7-Z were 28 to 60 times larger. A flux velocity on a mapped grid still has the second-order term.
   \item \textbf{For discs the reconstruction decides}, as for scalar forms: TENO6, MP5 and WENO7-Z lead, 24 to 35\,\% below WENO5, with BVD close behind. In a rigid rotation vectors and covectors have the same errors.
   \item \textbf{The velocity must be smooth across the periodic seam.} The model's solid rotation is not. Its jump does not harm scalar forms, whose support stays inside, but its gradient enters the values and the runs grow without bound. That is why the disc turns in a vortex with a rigid core.
 \end{itemize}

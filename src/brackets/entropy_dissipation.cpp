@@ -13,7 +13,6 @@
 #include "gemina/system/graph.hpp"
 #include "gemina/system/point_nodes.hpp"
 #include "bracket_geometry.hpp"
-#include "gibbs_duhem_face.hpp"
 
 namespace gemina {
 
@@ -23,134 +22,6 @@ using detail::evaluated_form;
 using detail::nonzero;
 using detail::sum_of_squares;
 using detail::unit_fluxes;
-
-namespace {
-
-/// The general equation of state's cell values: the (rho, E) block (k0, k1, k2) of the inverse entropy
-/// Hessian at rest and rho T, from the gradient's T and B, the velocity u (n) and the seven fields of
-/// CellThermodynamics (density, temperature, c^2, C, p, E, p_T).
-template <class S>
-void general_cell(int n, const S& T, const S& B, const S* u, const S* th, S* out)
-{
-    S q = 0;
-    for (int a = 0; a < n; ++a) q += u[a] * u[a];
-    const S &r = th[0], &C = th[3], &pT = th[6];
-    const S rhoe = th[5] - 0.5 * r * q, g = B + 0.5 * q, sig = (th[4] + rhoe - r * g) / T;
-    const S prho = th[2] - T * pT * pT / (r * C);
-    if (!(value(prho) > 0 && value(C) > 0)) throw Error("entropy-dissipation: the entropy is not strictly concave here");
-    const S Pgg = r / prho, PgT = (sig - pT) / prho, PTT = C / T + (sig - pT) * (sig - pT) / (r * prho);
-    out[0] = T * Pgg;
-    out[1] = T * (g * Pgg + T * PgT);
-    out[2] = g * T * (g * Pgg + T * PgT) + T * T * (g * PgT + T * PTT);
-    out[3] = r * T;
-}
-
-/// The general equation of state's face weight scale M(u) A0 M(u)^T (K x K, K = n + 2) from the face
-/// means m0, m1, m2, mrT of general_cell() and of the velocity (mu, n values).
-template <class S>
-void general_face(int n, const S* m, const S* mu, const S& scale, S* w)
-{
-    const int K = n + 2;
-    const auto KK = static_cast<std::size_t>(K * K);
-    std::vector<S> A0(KK, S(0)), Mb(KK, S(0)), tmp(KK, S(0));
-    A0[0] = m[0];
-    A0[K - 1] = A0[(K - 1) * K] = m[1];
-    A0[(K - 1) * K + K - 1] = m[2];
-    S u2 = 0;
-    for (int a = 0; a < n; ++a) {
-        A0[(1 + a) * K + 1 + a] = m[3];
-        u2 += mu[a] * mu[a];
-    }
-    for (int i = 0; i < K; ++i) Mb[i * K + i] = 1;
-    for (int a = 0; a < n; ++a) {
-        Mb[(1 + a) * K] = mu[a];
-        Mb[(K - 1) * K + 1 + a] = mu[a];
-    }
-    Mb[(K - 1) * K] = 0.5 * u2;
-    for (int i = 0; i < K; ++i)
-        for (int j = 0; j < K; ++j) {
-            S v = 0;
-            for (int k = 0; k < K; ++k) v += Mb[i * K + k] * A0[k * K + j];
-            tmp[i * K + j] = v;
-        }
-    for (int i = 0; i < K; ++i)
-        for (int j = 0; j < K; ++j) {
-            S v = 0;
-            for (int k = 0; k < K; ++k) v += tmp[i * K + k] * Mb[j * K + k];
-            w[i * K + j] = scale * v;
-        }
-}
-
-/// Barth's dU/dv of an ideal gas (K x K) with density r, pressure pr, ratio of specific heats g and
-/// velocity u, times @p scale.
-template <class S>
-void ideal_weight(int n, const S& r, const S& pr, const S& g, const S* u, const S& scale, S* w)
-{
-    const int K = n + 2;
-    S u2 = 0;
-    for (int a = 0; a < n; ++a) u2 += u[a] * u[a];
-    const S E = pr / (g - 1) + 0.5 * r * u2, Hs = (E + pr) / r, c2 = g * pr / r;
-    auto at = [&](int i, int j) -> S& { return w[i * K + j]; };
-    at(0, 0) = r;
-    at(0, K - 1) = E;
-    for (int a = 0; a < n; ++a) {
-        at(0, 1 + a) = r * u[a];
-        at(1 + a, K - 1) = r * Hs * u[a];
-        for (int b = 0; b < n; ++b) at(1 + a, 1 + b) = r * u[a] * u[b] + (a == b ? pr : S(0));
-    }
-    at(K - 1, K - 1) = r * Hs * Hs - c2 * pr / (g - 1);
-    for (int i = 0; i < K; ++i)
-        for (int j = 0; j < i; ++j) at(i, j) = at(j, i);
-    for (int i = 0; i < K * K; ++i) w[i] *= scale;
-}
-
-/// The ideal gas's dU/dv averaged over the straight path between the entropy variables of a face's two
-/// cells (mean vm and jump vj, K values each; three-point Gauss-Legendre), times scale / R.
-template <class S>
-void path_weight(int n, const FluidHamiltonian& fluid, Real gamma, Real Rgas, const S* vm, const S* vj, const S& scale,
-                 S* w)
-{
-    const int K = n + 2;
-    const Real xi[3] = {-std::sqrt(0.6), 0, std::sqrt(0.6)}, wq[3] = {5.0 / 18, 8.0 / 18, 5.0 / 18};
-    std::vector<S> Wq(static_cast<std::size_t>(K * K), S(0));
-    for (int i = 0; i < K * K; ++i) w[i] = 0;
-    for (int g = 0; g < 3; ++g) {
-        S v[5] = {S(0), S(0), S(0), S(0), S(0)};
-        for (int k = 0; k < K; ++k) v[k] = vm[k] + 0.5 * xi[g] * vj[k];
-        const S T = 1 / v[K - 1];
-        S u[3] = {S(0), S(0), S(0)}, u2 = 0;
-        for (int a = 0; a < n; ++a) {
-            u[a] = -v[1 + a] * T;
-            u2 += u[a] * u[a];
-        }
-        if (!(value(T) > 0))
-            throw Error("entropy-dissipation: no state on the path between two cells (T = " + std::to_string(value(T)) + ")");
-        detail::IntensivePoint<S> P;
-        try {
-            P = detail::intensive_point(fluid, -v[0] * T + 0.5 * u2, T, 0);
-        } catch (const Error&) {
-            throw Error("entropy-dissipation: no state on the path between two cells (T = " + std::to_string(value(T)) + ")");
-        }
-        const S &r = P.r, &pr = P.p;
-        const S E = pr / (gamma - 1) + 0.5 * r * u2, Hs = (E + pr) / r, c2 = gamma * pr / r;
-        auto at = [&](int i, int j) -> S& { return Wq[i * K + j]; };
-        at(0, 0) = r;
-        at(0, K - 1) = E;
-        for (int a = 0; a < n; ++a) {
-            at(0, 1 + a) = r * u[a];
-            at(1 + a, K - 1) = r * Hs * u[a];
-            for (int b = 0; b < n; ++b) at(1 + a, 1 + b) = r * u[a] * u[b] + (a == b ? pr : S(0));
-        }
-        at(K - 1, K - 1) = r * Hs * Hs - c2 * pr / (gamma - 1);
-        for (int i = 0; i < K; ++i)
-            for (int j = 0; j < i; ++j) at(i, j) = at(j, i);
-        for (int i = 0; i < K * K; ++i) w[i] += wq[g] * Wq[i];
-    }
-    const S sc = scale / Rgas;
-    for (int i = 0; i < K * K; ++i) w[i] *= sc;
-}
-
-} // namespace
 
 struct EntropyDissipation::Ops {
     int n = 1, K = 3; // K = n + 2 conservative components
@@ -193,7 +64,7 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     if (!fluid_) throw ConfigError(path_, "needs a fluid Hamiltonian with a mass and an entropy density (compressible-euler)");
     Real gamma, R;
     ideal_ = fluid_->ideal_gas(gamma, R);
-    if (path_mean_ && !(ideal_ && fluid_->has_intensive_state()))
+    if (path_mean_ && !std::holds_alternative<kernels::IdealGas>(fluid_->eos().kernel()))
         throw ConfigError(path_ + ".linearization", "path needs an ideal gas (compressible-euler with gamma)");
     if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
     im_ = vars.index("m");
@@ -275,60 +146,6 @@ void EntropyDissipation::bind(const VariableSet& vars, const Hamiltonian& H)
     }
 }
 
-namespace {
-
-/// general_cell() as a point kernel: inputs T, B, u (n), the seven thermodynamic fields; outputs k0, k1, k2, rho T.
-struct GeneralCellKernel {
-    int n = 1;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        general_cell<S>(n, in[0], in[1], in + 2, in + 2 + n, out);
-    }
-};
-
-/// The face weights W (K x K) from the face means and the frozen scale (last input, 0 off the interior faces).
-struct FaceWeightKernel {
-    enum class Kind { Ideal, General, Path } kind = Kind::Ideal;
-    int n = 1;
-    const FluidHamiltonian* fluid = nullptr;
-    Real gamma = 0, R = 0;
-
-    template <class S>
-    void operator()(const S* in, S* out) const
-    {
-        const int K = n + 2;
-        if (kind == Kind::Ideal) {
-            // mr, mp, mg, mR, mu (n), scale.
-            const S& scale = in[4 + n];
-            if (value(scale) == 0) {
-                for (int i = 0; i < K * K; ++i) out[i] = 0;
-                return;
-            }
-            ideal_weight<S>(n, in[0], in[1], in[2], in + 4, scale / in[3], out);
-        } else if (kind == Kind::General) {
-            // m0, m1, m2, mrT, mu (n), scale.
-            const S& scale = in[4 + n];
-            if (value(scale) == 0) {
-                for (int i = 0; i < K * K; ++i) out[i] = 0;
-                return;
-            }
-            general_face<S>(n, in, in + 4, scale, out);
-        } else {
-            // vm (K), vj (K), scale.
-            const S& scale = in[2 * K];
-            if (value(scale) == 0) {
-                for (int i = 0; i < K * K; ++i) out[i] = 0;
-                return;
-            }
-            path_weight<S>(n, *fluid, gamma, R, in, in + K, scale, out);
-        }
-    }
-};
-
-} // namespace
-
 std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, const GradientExprs& dH,
                                                          const GradientExprs& dS, const StateExprs&) const
 {
@@ -383,7 +200,7 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
     std::vector<declib::Expr> coefficients;
     // The scale c / 2 |f| (mean of lambda + |[lambda]| / 2) of every interior face, lambda = |u| + c the wave speed.
     const declib::Expr lambda = point_nodes("entropy-dissipation wave speed", {uM, th[2], T},
-                                            PointLayout{{n, 1, 1}, {o.C}, {1}, point_jacobians_}, detail::WaveSpeedKernel{n, "entropy-dissipation"})[0];
+                                            PointLayout{{n, 1, 1}, {o.C}, {1}, point_jacobians_}, detail::wave_speed("entropy-dissipation", n))[0];
     coefficients.push_back(
         (0.5 * coefficient_) *
         vw::multiply(vw::multiply(MK, constant(*o.area, "face areas")), (*mean)(lambda) + 0.5 * vw::abs((*jump)(lambda))));
@@ -437,11 +254,11 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
 
     // The face weights W = scale dU/dv (K x K).
     std::vector<declib::Expr> win;
-    FaceWeightKernel wk;
-    wk.n = n;
-    wk.fluid = fluid_;
+    std::shared_ptr<const declib::PointFunction> weights;
+    KernelOptions no_state;
     if (!ideal_) {
-        wk.kind = FaceWeightKernel::Kind::General;
+        weights = kernel_function<kernels::GeneralFaceWeight>("face weights", n);
+        no_state.message = [](int, const Real*) { return "the entropy is not strictly concave here"; };
         std::vector<declib::Expr> cin{T, B, uM};
         cin.insert(cin.end(), th.begin(), th.end());
         std::vector<int> cblock(cin.size(), 1);
@@ -449,15 +266,25 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
         const auto cell = point_nodes("entropy-dissipation cell values", cin,
                                       PointLayout{cblock, std::vector<declib::SpacePtr>(4, o.C), std::vector<int>(4, 1),
                                                   point_jacobians_},
-                                      GeneralCellKernel{n});
+                                      kernel_function<kernels::DissipationCell>("entropy-dissipation", n, std::move(no_state)));
         for (const auto& c : cell) win.push_back((*mean)(c));
         win.insert(win.end(), mu.begin(), mu.end());
     } else if (path_mean_) {
-        wk.kind = FaceWeightKernel::Kind::Path;
-        fluid_->ideal_gas(wk.gamma, wk.R);
+        no_state.message = [K](int, const Real* in) {
+            Real T = 1 / in[K - 1];
+            for (const Real xi : {-0.7745966692414834, 0.7745966692414834})
+                if (const Real t = 1 / (in[K - 1] + 0.5 * xi * in[2 * K - 1]); !(t > 0)) T = t;
+            return "no state on the path between two cells (T = " + std::to_string(T) + ")";
+        };
+        weights = with_dimension(n, [&](auto d) {
+            return kernel_function("entropy-dissipation",
+                                   kernels::PathFaceWeight<d()>{std::get<kernels::IdealGas>(fluid_->eos().kernel())},
+                                   std::move(no_state));
+        });
         for (const auto& e : v) win.push_back((*mean)(e));
         for (const auto& e : v) win.push_back(vw::multiply(MK, (*jump)(e)));
     } else {
+        weights = kernel_function<kernels::IdealFaceWeight>("face weights", n);
         const declib::Expr gam = vw::divide(vw::multiply(th[2], th[0]), th[4]);
         const declib::Expr Rg = vw::divide(th[4], vw::multiply(th[0], th[1]));
         win = {(*mean)(th[0]), (*mean)(th[4]), (*mean)(gam), (*mean)(Rg)};
@@ -467,7 +294,7 @@ std::vector<declib::Expr> EntropyDissipation::expression(const StateExprs& x, co
     const auto W = point_nodes("entropy-dissipation face weights", win,
                                PointLayout{std::vector<int>(win.size(), 1), std::vector<declib::SpacePtr>(Ku * Ku, o.F),
                                            std::vector<int>(Ku * Ku, 1), point_jacobians_},
-                               wk);
+                               weights);
 
     // The gradient in the conservative variables: A = (a_rho - a_s B / T, a_m - a_s u / T, a_s / T).
     const declib::Expr gr = Gr(or_zero(dS.at(irho_), vars.dual_space(vars[irho_].name))),

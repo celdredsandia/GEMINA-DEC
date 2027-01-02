@@ -1,4 +1,4 @@
-"""The tables and figure of stage 6 from data/bracket.csv: python3 programs/make_bracket_results.py"""
+"""The tables and figures of stage 6 and of the temperature at the vertices from data/bracket.csv: python3 programs/make_bracket_results.py"""
 import csv
 import math
 
@@ -80,8 +80,48 @@ def figure(rows):
     save(fig, "bracket")
 
 
+
+CONTRASTS = [("uniform", 1), ("1 to 1.5", 1.5), ("1 to 6", 6), ("1 to 100", 100)]
+HIGH = ("collocation4", "collocation6", "mgd4")
+
+
+def vertices(rows):
+    """`temperature: vertices` against `edges`: Ohmic conduction and magnetization relaxation in a hot spot."""
+    at = lambda contrast, star, own, grid="box periodic": points(rows, "vertices", f"temperature: both, T {contrast}", star, grid, own)
+    fig, axes = plt.subplots(1, 2, figsize=(7.0, 2.7))
+    for star in ("diagonal",) + HIGH:
+        colour, marker, _ = STYLE[star]
+        for own, line in (("vertices", "-"), ("", ":")):
+            if star == "diagonal" and not own:
+                continue  # the same
+            axes[0].loglog(*zip(*at("1 to 6", star, own)), color=colour, marker=marker, ls=line, mfc="none")
+            p = [(contrast, dict(at(name, star, own))[20]) for name, contrast in CONTRASTS if 20 in dict(at(name, star, own))]
+            axes[1].loglog(*zip(*p), color=colour, marker=marker, ls=line, mfc="none")
+    axes[0].set_title("$T$ from 1 to 6", fontsize=7.5), axes[1].set_title("$N=20$", fontsize=7.5)
+    axes[0].set_xlabel("$N$", fontsize=8), axes[0].set_xticks([10, 20, 40], ["10", "20", "40"]), axes[0].set_xticks([], minor=True)
+    axes[1].set_xlabel("largest over smallest initial $T$", fontsize=8), axes[1].set_xticks([1, 6, 100], ["1", "6", "100"]), axes[1].set_xticks([], minor=True)
+    for ax in axes:
+        ax.tick_params(labelsize=7), ax.set_ylabel("error of the fields", fontsize=8)
+    show = ("diagonal",) + HIGH
+    handles = [plt.Line2D([], [], color=STYLE[s][0], marker=STYLE[s][1], ls="", mfc="none") for s in show]
+    handles += [plt.Line2D([], [], color="0.3", ls=line) for line in ("-", ":")]
+    fig.legend(handles, [LABELS.get(s, s) for s in show] + ["$T$ at vertices", "$T$ on edges"], loc="lower center", ncol=6, fontsize=7.5, bbox_to_anchor=(.5, -.09))
+    fig.tight_layout()
+    save(fig, "bracket_vertices")
+    lines = []
+    for grid, label in GRIDS:
+        for own, name in (("", "edges"), ("vertices", "vertices")):
+            lines.append(f"{label if not own else ''} & {name} & " + " & ".join(cell(at("1 to 6", s, own, grid)) for s in FINALISTS) + "\\\\[3pt]")
+    (TAB / "bracket_vertices.tex").write_text(
+        "\\begin{table}[ht]\\centering\\scriptsize\n\\caption{(G) The temperature on the edges (W1) and at the vertices, for Ohmic conduction with magnetization relaxation in a hot spot, $T$ from 1 to 6: "
+        "total error of the fields at $t=0.2$ on the finest grid run, its $N$, and the order from the next coarser grid.}\\label{tab:vertices}\n"
+        "\\setlength{\\tabcolsep}{2.4pt}\\begin{tabular}{@{}ll" + "c" * len(FINALISTS) + "@{}}\\toprule\n & $T$ on & " + " & ".join(LABELS.get(s, s) for s in FINALISTS)
+        + "\\\\\\midrule\n" + "\n".join(lines) + "\n\\bottomrule\\end{tabular}\\end{table}\n")
+
+
 if __name__ == "__main__":
     with (DATA / "bracket.csv").open() as f:
         ROWS = list(csv.DictReader(f))
     tables(ROWS)
     figure(ROWS)
+    vertices(ROWS)

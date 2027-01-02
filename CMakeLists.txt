@@ -109,6 +109,7 @@ add_library(gemina
   src/brackets/step_limiter.cpp
   src/brackets/balanced_coriolis.cpp
   src/brackets/lie_poisson.cpp
+  src/brackets/open_waves.cpp
   src/brackets/phase_change.cpp
   src/brackets/moist_diffusion.cpp
   src/brackets/shallow_water_metric.cpp
@@ -139,11 +140,19 @@ target_link_libraries(gemina PUBLIC DecLib::declib yaml-cpp::yaml-cpp MPI::MPI_C
 target_compile_definitions(gemina PUBLIC OMPI_SKIP_MPICXX MPICH_SKIP_MPICXX)
 target_compile_options(gemina PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
 
+# The kernels that DecLib++ puts into the loops it generates, as text (kernel_headers()).
+if(GEMINA_BUILD_TESTS)
+  enable_testing()
+endif()
+declib_embed_kernel_headers(gemina NAMESPACE gemina_kernels OUTPUT gemina_kernels.hpp CHECK HEADERS
+  include/gemina/kernels/eos.hpp
+  include/gemina/kernels/euler.hpp
+  include/gemina/kernels/metric.hpp)
+
 add_executable(gemina-run apps/gemina_run.cpp)
 target_link_libraries(gemina-run PRIVATE gemina)
 
 if(GEMINA_BUILD_TESTS)
-  enable_testing()
   add_subdirectory(tests)
 endif()
 
