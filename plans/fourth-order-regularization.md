@@ -190,6 +190,41 @@ metric_brackets:
 A possible sixth step is the (ρ, m, E) form as an option `variables: energy`. It leaves the pressure at contacts
 undisturbed, which the (ρ, m, s) form does not. I would add it only if step 5 shows pressure noise at contacts.
 
+## Thermal shallow water
+
+Added 2027-01-01 (asked for by Chris: the bracket on thermal shallow water, acting on either the entropy or the buoyancy).
+Implemented for the Lie–Poisson form, dry and moist.
+
+**What changes.** With $x = (h, m, S)$, $S = hs$, the energy is $|m|^2/2h + hS/2 + Sb$. Its second derivative is
+$h|\delta u|^2 + \delta h\,\delta S$, which has no sign: the energy is not a convex function of $S$. In $(h, m, e)$ with $e = h\ln s$ it
+is, because the equations over a flat bottom are those of an ideal gas with $\gamma = 2$. Two things follow.
+
+1. *The entropy matters.* With the total of $S$ as the entropy, no bracket that is symmetric and conserves the energy can damp a wave
+   of $S$ at uniform $h$: that wave has no force ($L\,\partial H/\partial S = 0$), and smoothing it
+   changes neither $H$ nor the total of $S$. A concave entropy is needed. The dry model had none, so there is a new one, `shallow-water`.
+2. *The measure $b$* is no second derivative of the energy any more. The code takes
+   $h|\delta u|^2 + s\,\delta h^2 + h^2\delta s^2/2s$, the second derivative in $(h, m, h\ln s)$ without its mixed term. Then $z$ lies between 0.29 and
+   1.71 on smooth flow over a flat bottom, above the ramp of the switch.
+
+**The two variables.** `variable: entropy` is the Euler bracket in $(h, m, e, Q)$ with the temperature $\pi/e_S$, and $S_t$ by the
+chain rule. `variable: buoyancy` keeps $(h, m, S, Q)$ and $\pi$ as the temperature. Its tendency on $\nabla\mathcal S$ is hyperdiffusion if the
+weight is $\nu\psi/(Tb)$ with $z = Lx\cdot\Phi(\nabla\mathcal S)/b$, where $\Phi(\nabla\mathcal S) = e_S L\nabla H - \pi L\nabla\mathcal S$. In both, $S$
+receives the heating, so its total grows.
+
+**Topography.** $Lx$ is replaced by $Lx + (Lb)\,(1, u, s, q)$, so that the surface is smoothed and not the depth. A lake at rest has
+$Lx + \dots = 0$ and stays at rest, and the invariants do not change, because the direction of a rank-one mobility is free.
+
+**Limiter.** Bounds of the surface (the depth keeps half of the lowest one around it), of $s$ or $e/h$ from both sides, and of the mixing ratios.
+
+**Results** (thermal instability of a vortex with $U/c = 0.1$, $96^2$ cells; study `tswe-fourth-order`). Centered transport alone breaks up at the
+grid scale. With a concave entropy and `strength` 1/256 the bracket leaves clean spiral arms with the noise of WENO5; both variables
+give nearly the same flow. At 1/64 and 1/16 it damps the instability as well, because its rate scales with the gravity waves: about
+$U/(16c)$ is the strength that fits. Together with WENO5 it gains nothing at 1/64. With the total of $S$ as the entropy the buoyancy breaks
+up in spite of the bracket, as point 1 says.
+
+**Curl form.** Not covered. Its velocity is a 1-form on the edges, so the cell-wise direction $Lx$ with $m$ in it does not exist there. It
+would need a part for the velocity of its own (the Laplacian of $v$ in divergence and vorticity), and one for $(h, S)$ or $s$ in the cells: TODO S26.
+
 ## Tests
 
 All on 1, 2 and 4 ranks, in 1D and 2D (3D for the invariants), ideal gas and one other equation of state.

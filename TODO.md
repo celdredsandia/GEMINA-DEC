@@ -62,6 +62,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S19](#s19) | Curl form on `straight-on-primal`: open faces of several types, with flow faster than the waves or an interior product | New | Later |  |
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S25](#s25) | Curl form with the vorticity in an interior product: the velocity along walls has order 1.6 | Fix | Later |  |
+| [S26](#s26) | Curl form: the fourth-order bracket | New | Later |  |
 | [S28](#s28) | `lie-poisson`: open sides on curved grids: `inflow` on wavy ones, waves with order 4 in a ring | Fix | Later |  |
 
 ### Compressible Euler
@@ -298,6 +299,10 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
   of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
   less, and the order is 1.1 to 1.3 and then 1.6. A radial velocity of 1e-10 chooses the sides too: the error along the walls is then below 1e-6 on 16 cells. Find the term at the walls that is not of second order.
+- <a id="s26"></a>**S26. Curl form: the fourth-order bracket**
+  <br>`fourth-order-regularization` runs on thermal shallow water in the Lie–Poisson form only. In the curl form the velocity is a 1-form on the
+  edges, so it needs a part of its own for the divergence and the vorticity, next to one for $h$ and $S$ (or the entropy) in the cells. See
+  the section on thermal shallow water in `plans/fourth-order-regularization.md`.
 - <a id="s28"></a>**S28. `lie-poisson`: open sides on curved grids: `inflow` on wavy ones, waves with order 4 in a ring**
   <br>`wavy`, `sheared` and `rough` grids refuse `inflow` sides. Through `transmissive` ones a disc leaves a wavy box at order 1.1. In a quarter of a ring with `transmissive` sides `velocity_order: 4` leaves 0.15 m of a hump
   of 10 m on $32^2$ cells and 0.68 m on $64^2$; order 2 leaves 0.17 m on both (`reports/thermal-shallow-water`, `openings.csv`).
