@@ -347,7 +347,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_edges(const StateExprs& x, const
     if (walls_) add(inside, constant(*walls_, "walls")); // v_t = 0 there
     Expr through = vw::multiply(depth, at_faces);
     if (brought_in) through = through + brought_in;
-    const Expr QFo = b_.vorticity_term(x, {}, through, {}), QFc = b_.vorticity_term(x, {}, closed, {});
+    const Expr QFo = b_.vorticity_term(x, through, {}, through, {}), QFc = b_.vorticity_term(x, closed, {}, closed, {});
     if (fluxes) {
         Expr from_outside = constant(*zero1_, "0"); // 1 on the edges where the exterior state enters
         std::vector<Expr> brought(b_.densities.size(), from_outside);
@@ -496,7 +496,7 @@ std::vector<Expr> CurlFormOpenBoundary::through_slots(const StateExprs& x, const
         through.front() = e;
         return (*slot_flux_)(through);
     };
-    out[b_.v] = -b_.vorticity_term(x, {q_b, q_f_b}, with_flux(none), with_flux);
+    out[b_.v] = -b_.vorticity_term(x, {}, {q_b, q_f_b}, with_flux(none), with_flux);
     return out;
 }
 

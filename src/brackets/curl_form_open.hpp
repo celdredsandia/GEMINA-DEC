@@ -65,9 +65,9 @@ public:
         declib::NaryPtr wall_values;    ///< (residual, B) -> B with the values of closed walls; null: straight-on-primal
         declib::OpPtr no_flux;          ///< zero flux through every face, with wall_values
         std::function<declib::Expr(const StateExprs&)> potential_vorticity, coriolis_part; ///< (d v + f) / h and f / h
-        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux; the last puts the flux
-        /// through the open faces on a flux without it (or nothing).
-        std::function<declib::Expr(const StateExprs&, const CurlFormVorticityData& data, const declib::Expr& F,
+        /// Q(q) F for a flux that chooses the upwind sides, a potential vorticity with the boundary data (or none) and a flux; the
+        /// last puts the flux through the open faces on a flux without it (or nothing).
+        std::function<declib::Expr(const StateExprs&, const declib::Expr& sides, const CurlFormVorticityData& data, const declib::Expr& F,
                                    const std::function<declib::Expr(const declib::Expr&)>& through)>
             vorticity_term;
     };

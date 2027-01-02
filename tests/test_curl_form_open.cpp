@@ -455,6 +455,81 @@ TEST_F(CurlFormOpen, AJetLeavesThroughAPartOfASide)
     }
 }
 
+/// The options of the curl form that use DecLib++'s interior products, for twisted-on-primal.
+const std::vector<std::string> kInteriorProducts = {
+    "transport: {scheme: lie, reconstruction: weno5}", "vorticity: {scheme: interior-product, reconstruction: weno5}",
+    "transport: {scheme: lie, reconstruction: weno5}, mixing_ratios: {S: {carrier: h}}, vorticity: {scheme: interior-product, reconstruction: weno5}",
+    "transport: {scheme: lie, reconstruction: weno5, buoyancy: ratio-weno5}, vorticity: {scheme: interior-product, reconstruction: weno5}"};
+
+TEST_F(CurlFormOpen, InteriorProductsPassAUniformFlow)
+{
+    for (const auto& options : kInteriorProducts)
+        for (const std::string& boundaries : {std::string("{default: transmissive}"), kInflow, kParts}) {
+            SCOPED_TRACE(options + " " + boundaries);
+            Config c = open_case("twisted-on-primal", boundaries);
+            c.set("model.poisson_brackets", "[{type: curl-form, " + options + "}]");
+            c.set("initial-conditions.params.jump", "0.0");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            State xdot = sys.variables().make_state();
+            sys.rhs(0, sim.state(), xdot);
+            for (std::size_t i = 0; i < xdot.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-12 * (vmax(sim.state()[i]) + 1)) << sys.variables()[i].name;
+        }
+}
+
+TEST_F(CurlFormOpen, InteriorProductsKeepTheBudgets)
+{
+    for (const auto& options : kInteriorProducts)
+        for (const std::string& boundaries : {std::string("{default: transmissive}"), kInflow}) {
+            SCOPED_TRACE(options + " " + boundaries);
+            Config c = open_case("twisted-on-primal", boundaries);
+            c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.7, " + options + "}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = rough_state(sys, sim.state(), 0.05, 3);
+            State xdot = vars.make_state();
+            Gradient g = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            StatsRow row;
+            sys.statistics(0, x, row);
+            EXPECT_LT(std::abs(sys.pair(xdot, g) - row.get("boundary_energy_rate")), 1e-12 * xdot.norm2() * g.norm2());
+            for (const char* name : {"h", "S"})
+                EXPECT_LT(std::abs(total(xdot[vars.index(name)]) - row.get(std::string("boundary_mass_rate_") + name)), 1e-12 * l1(xdot[vars.index(name)]));
+        }
+}
+
+TEST_F(CurlFormOpen, InteriorProductsCarryPatchesAndJetsThroughOpenFaces)
+{
+    for (const auto& options : kInteriorProducts) {
+        for (const std::string start : {"[0.0, 0.3]", "[1.7, 1.5]", "jet"}) {
+            if (start == "[1.7, 1.5]" && options != kInteriorProducts.back()) continue;
+            SCOPED_TRACE(options + " " + start);
+            std::vector<Real> eh, ev;
+            for (int n : {16, 32}) {
+                Config c = start == "jet" ? Config::load_string(kJet) : open_case("twisted-on-primal", "{default: {type: inflow, moving: true}}");
+                c.set("mesh.grid_mapping", "twisted-on-primal");
+                c.set("model.poisson_brackets", "[{type: curl-form, coriolis: " + std::string(start == "jet" ? "1.0313e-4" : "0.0") + ", " + options + "}]");
+                set_cells(c, n);
+                if (start != "jet") {
+                    c.set("initial-conditions.params.center", start);
+                    c.set("initial-conditions.params.width", "0.25");
+                }
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                eh.push_back(sim.history().back().get("error_h"));
+                ev.push_back(sim.history().back().get("error_v"));
+            }
+            // The bounds of a mixing ratio know the cells inside alone, and cut off an extremum on its way through a face.
+            const bool cut = options.find("carrier") != std::string::npos && start == "[0.0, 0.3]";
+            EXPECT_LT(eh[1], cut ? 2e-3 : 5e-4);
+            EXPECT_GT(std::log2(eh[0] / eh[1]), cut ? 1.1 : 1.7) << eh[0] << " " << eh[1];
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
+        }
+    }
+}
+
 TEST_F(CurlFormOpen, TendencyHasItsDerivatives)
 {
     for (const auto& mapping : kMappings)
@@ -463,6 +538,8 @@ TEST_F(CurlFormOpen, TendencyHasItsDerivatives)
             SCOPED_TRACE(mapping + " " + boundaries);
             Config c = open_case(mapping, boundaries);
             if (boundaries == kFast) c.set("initial-conditions.params.velocity", "[1.5, 0.2]");
+            if (boundaries == kParts)
+                c.set("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie, reconstruction: centered}, vorticity: {scheme: interior-product, reconstruction: centered}}]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -639,10 +716,14 @@ TEST_F(CurlFormOpen, ConfigurationErrorsNameTheKey)
         return c;
     };
     const auto bracket = [&](const std::string& options) { return message(with("model.poisson_brackets", "[{type: curl-form, " + options + "}]")); };
-    EXPECT_NE(bracket("vorticity: {scheme: interior-product}").find("vorticity.scheme"), std::string::npos);
+    Config product = with("model.poisson_brackets", "[{type: curl-form, vorticity: {scheme: interior-product}}]");
+    product.set("mesh.grid_mapping", "straight-on-primal");
+    EXPECT_NE(message(product).find("vorticity.scheme"), std::string::npos);
     EXPECT_NE(bracket("vorticity: {wall_circulation: hold}").find("wall_circulation"), std::string::npos);
     EXPECT_NE(bracket("vorticity: {wall_rule: boundary-data}").find("wall_rule"), std::string::npos);
-    EXPECT_NE(bracket("transport: {scheme: lie}").find("transport.scheme"), std::string::npos);
+    Config lie = with("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie}}]");
+    lie.set("mesh.grid_mapping", "straight-on-primal");
+    EXPECT_NE(message(lie).find("transport.scheme"), std::string::npos);
     Config parts = open_case("straight-on-primal", "{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: transmissive}]}");
     EXPECT_NE(message(parts).find("x-low"), std::string::npos);
     Config fast = open_case("straight-on-primal", kInflow);

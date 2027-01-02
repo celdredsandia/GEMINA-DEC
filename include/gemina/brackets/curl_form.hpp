@@ -336,6 +336,7 @@ private:
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
     std::shared_ptr<const declib::DensityWeightedVelocity> velocity_;
     declib::OpPtr vorticity_flux_, vorticity_flux_adjoint_, to_straight_;
+    std::unique_ptr<declib::Form> face_weight_; // with them and walls across edges of v: 2 on the edges in the boundary, else 1
     mutable declib::ComposedPtr vorticity_graph_; // the diagnostic fields
 
     std::vector<WallLoop> loops_;                 // empty on a periodic mesh
