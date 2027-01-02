@@ -47,7 +47,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
   \item \textbf{Forms enter and leave cleanly.} After a disc has crossed the open box at most $4\cdot10^{-7}$ of it is left with every upwind-biased scheme of high order, and every bound holds at inflow and outflow walls (Section~\ref{sec:walls}).
   \item \textbf{At walls WENO7-Z leads, and the complex matters.} On the primal complex its largest error is 400 times smaller than that of the other schemes. On the dual complex forms with $k\ge1$ are second order with every scheme (Table~\ref{tab:wall-order}).
   \item \textbf{Centred schemes fail where the flow leaves}, and closed forms between slip walls need a velocity on their own complex (Section~\ref{sec:walls}).
-  \item \textbf{On smooth mapped grids the ranking stays, and the velocity sets the order.} A flux velocity makes every scheme second order. A vector velocity of order 4 keeps fifth-order schemes at their order and limits WENO7-Z and TENO6 to four for $k\ge1$ (Table~\ref{tab:grid-orders}). For forms with jumps the two agree to 2\,\%.
+  \item \textbf{On smooth mapped grids the ranking stays, and the velocity sets the order.} In these runs a flux velocity makes every scheme second order; this has been corrected since (Section~\ref{sec:mapped}). A vector velocity of order 4 keeps fifth-order schemes at their order and limits WENO7-Z and TENO6 to four for $k\ge1$ (Table~\ref{tab:grid-orders}). For forms with jumps the two agree to 2\,\%.
   \item \textbf{Rough grids need other choices.} Only 0-forms converge. Densities need a flux velocity and the geometric carrier, 0-forms and 1-forms a vector velocity (Table~\ref{tab:grid-velocity}).
   \item \textbf{Constant densities survive on rough grids} with the carrier and a flux velocity, with every finalist (Table~\ref{tab:grid-drift}). In the first runs WENO7-Z destroyed them, because of a defect in DecLib++ that is now repaired.
   \item \textbf{TENO6 keeps filaments best.} In a flow that winds forms up its errors are 29 to 47\,\% below those of WENO5 for every degree, and it leads on every smooth grid and between slip walls (Tables~\ref{tab:final-swirl} and~\ref{tab:final-grids}). It also overshoots most, by up to 30\,\% for densities.
@@ -91,7 +91,7 @@ Section~\ref{sec:next} lists what it leaves to the codes.}}
 \section{What remains}
 \label{sec:next}
 \begin{itemize}
-  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now, and takes open boundaries on mapped grids; the study has not run those. Slip walls that cut dual cells need a closure of their own (\texttt{TODO.md}, A15). For vector-valued forms the velocity gradient of a flux on mapped grids and the adjoint fiber term are still second order (A18).
+  \item \textbf{In GEMINA-DEC:} the model has all reconstructions, bounds, error norms on mapped grids and stage-consistent inflow data now, and takes open boundaries on mapped grids; the study has not run those. Slip walls that cut dual cells need a closure of their own (\texttt{TODO.md}, A15). For covector-valued densities the adjoint fiber term is still second order between walls (A18). The runs with a flux velocity on mapped grids predate its fourth-order average (Section~\ref{sec:mapped}) and have not been repeated.
   \item \textbf{In DecLib++:} faster kernels next to walls; more accurate closures; and whether constant forms with $0<k<n$ can be kept on mapped grids.
 \end{itemize}
 

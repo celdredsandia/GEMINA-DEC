@@ -99,7 +99,7 @@ $n$ & a density, $\partial_t\rho+\nabla\cdot(\rho X)=0$ & $\rho\ge0$ \\
 {\small Wavy grid, $128^2$, degrees 0, 1 and 2\par\medskip
 \setlength{\tabcolsep}{4pt}\input{generated/vector}\par}
 \begin{itemize}
-  \item A flux velocity caps every scheme at second order.
+  \item In these runs a flux velocity caps every scheme at second order (fourth order since January 2027).
   \item A vector velocity keeps the design order.
 \end{itemize}
 \end{frame}
@@ -249,7 +249,7 @@ About 2,500 runs of GEMINA-DEC: 14 reconstructions on rows and 2 on blocks, ever
 \setlength{\tabcolsep}{5pt}\input{generated/slide-grid-order}\par}
 \begin{itemize}
   \item About 3,000 runs on stretched, wavy and rough grids. Closed forms stay closed and \alert{every bound holds}.
-  \item A flux velocity makes every scheme second order. A vector velocity of order 4 is enough up to fifth order; WENO7-Z and TENO6 need order 6 for $k\ge1$.
+  \item A flux velocity made every scheme second order (corrected since). A vector velocity of order 4 is enough up to fifth order; WENO7-Z and TENO6 need order 6 for $k\ge1$.
   \item For forms with jumps both velocities agree to 2\,\%, and the ranking is that of the box.
 \end{itemize}
 \end{frame}

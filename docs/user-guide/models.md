@@ -258,8 +258,13 @@ to $t = 0.25$: order 2.0 for `centered` on every degree and orientation in
 `weno5` in 2D at CFL 0.2; 3.7 in a compressible 1D flow over one period;
 above 5 for tangent and cotangent forms in the smooth part of a vortex with `weno7-z` and
 SSPRK(10,4). The gradient of the velocity that turns their values (the fiber term) is fourth
-order when `velocity_order` is 4 or 6, else second order; so it is with a `flux` on a mapped
-mesh and in the adjoint fiber term (`fiber_term: adjoint`).
+order when `velocity_order` is 4 or 6, else second order, on mapped meshes and next to walls too.
+The adjoint fiber term (`fiber_term: adjoint`) is fourth order on periodic meshes and second order
+between walls.
+
+On mapped meshes a `flux` velocity has the order of `velocity_order`, at most 4, as a `vector`
+does: on a `wavy` mesh both give `weno7-z` the same error. With `geometric_carrier`, `density_bounds`
+or `flux_limiter` the scheme transports densities by the flux itself, and the velocity is second order there.
 
 Statistics, per variable: `mass_<q>` (degree $n$) and, on open grids,
 `mass_rate_<q>`, the rate at which it changes, which is the flow through the
