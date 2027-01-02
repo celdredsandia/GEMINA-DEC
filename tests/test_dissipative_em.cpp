@@ -773,6 +773,186 @@ TEST_F(DissipativeEMTest, SplitStepsWithStaggeredWavesAreSecondOrder)
     EXPECT_LT(run(strang("method: energy-conserving, energy-conserving: {stages: 1, quadrature_points: 4, rtol: 1e-13}", kExact, 8)).second, 1e-11);
 }
 
+// ---------------------------------------------------------------- conductivity that varies, good conductors
+
+namespace {
+
+/// `conductivity` of a slab that conducts next to an insulator, the interface on a grid plane of 10 cells.
+const char* const kSlab = "{shape: layers, axis: 0, interfaces: [0.3, 0.7], values: [0.0, 40.0, 0.0]}";
+const char* const kSmooth = "{shape: sine, background: 3.0, amplitude: 2.0, wavenumbers: [1, 1, 0]}";
+
+/// conducting() with 10 cells along each axis, @p sigma as the conductivity and @p eps as epsilon, in one group.
+Config conductor(const std::string& star, bool walls, const std::string& sigma, const std::string& eps, const std::string& how, Real dt, int steps)
+{
+    Config c = conducting(star, walls, "{method: leapfrog-ohmic, leapfrog-ohmic: {conduction: " + how + "}, dt: " + std::to_string(dt) +
+                                           ", num_steps: " + std::to_string(steps) + "}");
+    c.set("mesh.cells", "[10, 10, 10]");
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: " + sigma + "}]");
+    c.set("model.hamiltonian.epsilon", eps);
+    return c;
+}
+
+} // namespace
+
+TEST_F(DissipativeEMTest, ConductivityProfileIsAWeightInsideTheStar)
+{
+    // With E of a uniform medium the current M_sigma E is the D of a medium with sigma in the place of epsilon.
+    for (const char* star : {"{scheme: metric-averaged, sparse_side: primal}", kWhitney, kCollocation})
+        for (const char* place : {"edges", "vertices"})
+            for (const char* grid : {"box", "wavy"}) {
+                if (std::string(place) == "vertices" && star == kCollocation && std::string(grid) == "wavy") continue; // another metric stencil
+                const std::string what = std::string(star) + " " + place + " " + grid;
+                Config c = star_config(star, grid, false, 10, "", "hat", place);
+                c.set("model.hamiltonian.internal_energy", "{heat_capacity: 2.0}");
+                c.set("initial-conditions.params", "{wavenumbers: [0, 1, 1], polarization: [1, 0, 0]}");
+                c.set("model.metric_brackets", std::string("[{type: dissipative-em, temperature: ") + place + ", conductivity: " + kSmooth + "}]");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                c.set("model.hamiltonian.epsilon", kSmooth);
+                Simulation medium(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const std::size_t iD = sys.variables().index("D");
+                State xdot = sys.variables().make_state();
+                const TermSubsystem losses(sys, sys.select_terms({"dissipative-em"}, "terms", {"dissipative-em"}));
+                losses.rhs(0, sim.state(), xdot);
+                xdot[iD].scale(-1);
+                EXPECT_LT(relative_difference(xdot, medium.state(), iD), 1e-9) << what;
+            }
+    // A constant profile is the number, with every process and both forms of the coefficients.
+    for (const char* form : {"hat", "ottinger"})
+        for (const char* star : {"{scheme: diagonal}", kWhitney})
+            for (const char* place : {"edges", "vertices"}) {
+                Config c = star_config(star, "box", true, 8, "", form, place);
+                const auto tendency = [&](const std::string& sigma) {
+                    c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 0.3, magnetization_relaxation: 0.01,"
+                                                               " coefficients: ") + form + ", temperature: " + place + ", conductivity: " + sigma + "}]");
+                    Simulation sim(PETSC_COMM_WORLD, c);
+                    State xdot = sim.system().variables().make_state();
+                    sim.system().rhs(0, random_state(metriplectic(sim), 5), xdot);
+                    return xdot;
+                };
+                const State a = tendency("0.7"), b = tendency("{shape: constant, value: 0.7}");
+                for (std::size_t i = 0; i < a.size(); ++i) EXPECT_LT(relative_difference(b, a, i), 1e-9) << form << star << place << i;
+            }
+}
+
+TEST_F(DissipativeEMTest, BracketWithAConductivityProfileKeepsItsStructure)
+{
+    struct Case {
+        const char *star, *grid;
+        bool walls;
+        const char *form, *temperature;
+    };
+    for (const auto& [star, grid, walls, form, temperature] : // the averaged star takes no jump on a skewed grid
+         {Case{"{scheme: diagonal}", "box", true, "hat", "edges"}, Case{"{scheme: diagonal}", "box", false, "ottinger", "vertices"},
+          Case{kWhitney, "wavy", true, "hat", "edges"}, Case{kCollocation, "wavy", false, "hat", "vertices"},
+          Case{kCollocation, "box", true, "ottinger", "edges"}, Case{kAveraged, "wavy", true, "hat", "vertices"}}) {
+        const std::string what = std::string(star) + " " + grid + " " + form + " " + temperature;
+        Config c = star_config(star, grid, walls, 10, "", "hat", temperature);
+        c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1.0}");
+        c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 0.3, magnetization_relaxation: 0.01, coefficients: ") +
+                                           form + ", temperature: " + temperature + ", conductivity: " + (star == kAveraged ? kSmooth : kSlab) + "}]");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const State x = random_state(sys, 7);
+        Gradient a = sys.variables().make_gradient(), g = sys.variables().make_gradient(), dH = sys.variables().make_gradient();
+        randomize(a, 1);
+        randomize(g, 2);
+        sys.energy_gradient(x, dH);
+        const Real aa = metric_bilinear(sys, x, a, a);
+        EXPECT_GT(aa, 0) << what;
+        EXPECT_LT(std::abs(metric_bilinear(sys, x, a, g) - metric_bilinear(sys, x, g, a)), 1e-10 * aa) << what;
+        EXPECT_LT(std::abs(metric_bilinear(sys, x, a, dH)), 1e-10 * aa) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, LeapfrogOhmicConservesTheShadowEnergy)
+{
+    // The field energy with <B^(n+1/2), B^(n-1/2)> and the internal energy, for sigma dt / eps up to 40 and with a rate per edge,
+    // one rate and a solve; the entropy grows.
+    struct Case {
+        const char* star;
+        bool walls;
+        const char *sigma, *eps;
+    };
+    const char *const sine = "{shape: sine, background: 1.5, amplitude: 0.5, wavenumbers: [0, 1, 0]}", *const tight = "{scheme: collocation, order: 4, tolerance: 1e-14}",
+                      *const whitney = "{scheme: galerkin, tolerance: 1e-14}", *const averaged = "{scheme: metric-averaged, sparse_side: primal, tolerance: 1e-14}";
+    for (const auto& [star, walls, sigma, eps] :
+         {Case{"{scheme: diagonal}", false, "1000.0", "1.5"}, Case{"{scheme: diagonal}", true, kSlab, sine}, Case{tight, false, "1000.0", "1.5"},
+          Case{tight, true, "40.0", "1.0"}, Case{tight, false, kSlab, "1.5"}, Case{tight, true, "1000.0", sine}, Case{whitney, true, kSlab, sine},
+          Case{averaged, false, kSlab, sine}}) {
+        const std::string what = std::string(star) + (walls ? " walls " : " ") + sigma + " " + eps;
+        Simulation sim(PETSC_COMM_WORLD, conductor(star, walls, sigma, eps, "midpoint", 0.03, 10));
+        const Real S0 = metriplectic(sim).entropy(sim.state());
+        sim.run();
+        const auto& h = sim.history();
+        const Real first = h.front().get("shadow_energy");
+        for (const auto& row : h) EXPECT_NEAR(row.get("shadow_energy") / first, 1, 1e-12) << what;
+        EXPECT_GT(metriplectic(sim).entropy(sim.state()), S0) << what;
+        EXPECT_GT(h.front().get("electric_energy") - h.back().get("electric_energy"), 1e-2 * h.front().get("electric_energy")) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, LeapfrogOhmicSolvesTheBracket)
+{
+    // Second order in the step, with either rule, with profiles, and with a current that also drives the fields.
+    for (const char* star : {"{scheme: diagonal}", kCollocation})
+        for (const bool driven : {false, true}) {
+            const bool diagonal = std::string(star) == "{scheme: diagonal}";
+            const auto run = [&](const std::string& stepping) {
+                Config c = conductor(star, false, kSmooth, "1.5", "midpoint", 0.01, 1);
+                if (driven) c.set("model.forcings", Config::load_string(kDriven).child("model").child("forcings").dump());
+                c.set("timestepping", stepping);
+                // One temperature, so that the current of the bracket does not feel it.
+                c.set("initial-conditions.params", "{wavenumbers: [1, 1, 0], polarization: [0, 0, 1]}");
+                c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1e6}");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                return std::make_pair(sim.state().copy(), driven ? std::abs(sim.history().back().get("energy_balance")) : 0);
+            };
+            const State ref = run("{method: rk4, dt: 0.002, num_steps: 100}").first;
+            for (const char* how : {"midpoint", "exact"}) {
+                if (!diagonal && std::string(how) == "exact") continue; // refused: no single rate
+                Real error[2];
+                for (int r = 0; r < 2; ++r) {
+                    const int n = 10 << r;
+                    error[r] = relative_difference(run("{method: leapfrog-ohmic, leapfrog-ohmic: {conduction: " + std::string(how) + "}, dt: " +
+                                                       std::to_string(0.2 / n) + ", num_steps: " + std::to_string(n) + "}").first, ref, 0);
+                }
+                EXPECT_NEAR(std::log2(error[0] / error[1]), 2, 0.3) << star << how << driven << " " << error[0] << " " << error[1];
+            }
+        }
+}
+
+TEST_F(DissipativeEMTest, LeapfrogOhmicKeepsTheDiffusionInGoodConductors)
+{
+    // The slow mode of a wave in a good conductor, B_t = curl curl B / (sigma mu), against small steps: sigma dt / eps
+    // is 20 and 10. A split step has no diffusion left.
+    const auto run = [](const std::string& stepping) {
+        Config c = conducting("{scheme: diagonal}", false, stepping);
+        c.set("mesh.cells", "[10, 10, 10]");
+        c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 400.0}]");
+        c.set("model.hamiltonian.epsilon", "1.0");
+        c.set("initial-conditions.params", "{wavenumbers: [1, 1, 0], polarization: [0, 0, 1], conductivity: 400.0}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        return sim.state().copy();
+    };
+    const auto leapfrog = [](const char* how, int n) {
+        return std::string("{method: leapfrog-ohmic, leapfrog-ohmic: {conduction: ") + how + "}, dt: " + std::to_string(2.0 / n) +
+               ", num_steps: " + std::to_string(n) + "}";
+    };
+    const State ref = run(leapfrog("midpoint", 1000));
+    const auto error = [&](const std::string& stepping) { return relative_difference(run(stepping), ref, 1); };
+    const Real middle[2] = {error(leapfrog("midpoint", 40)), error(leapfrog("midpoint", 80))};
+    const Real exact[2] = {error(leapfrog("exact", 40)), error(leapfrog("exact", 80))};
+    EXPECT_NEAR(std::log2(middle[0] / middle[1]), 2, 0.2) << middle[0] << " " << middle[1];
+    EXPECT_LT(middle[0], 1e-4);
+    EXPECT_NEAR(std::log2(exact[0] / exact[1]), 1, 0.4) << exact[0] << " " << exact[1];
+    EXPECT_LT(exact[0], 1e-2);
+    EXPECT_GT(error("{method: split, split: {scheme: strang, groups: [{terms: [dissipative-em], method: exact-ohmic}, {terms: [model],"
+                    " method: stormer-verlet}]}, dt: 0.05, num_steps: 40}"), 0.1);
+}
+
 TEST_F(DissipativeEMTest, SplitStepsRefuseWhatTheyDoNotCover)
 {
     const auto refuses = [](const Config& c, const std::string& text) {
@@ -794,4 +974,16 @@ TEST_F(DissipativeEMTest, SplitStepsRefuseWhatTheyDoNotCover)
     // The staggered method still refuses the bracket in its own group, and the exact step anything but the bracket.
     refuses(conducting("{scheme: diagonal}", false, "{method: stormer-verlet, dt: 0.01, num_steps: 1}"), "metric brackets");
     refuses(conducting("{scheme: diagonal}", false, "{method: exact-ohmic, dt: 0.01, num_steps: 1}"), "split group");
+    // The step with the drift: what it covers, and what the exact rule does.
+    const char* const leapfrog = "{method: leapfrog-ohmic, dt: 0.01, num_steps: 1}";
+    c = conducting("{scheme: diagonal}", false, leapfrog);
+    c.set("model.metric_brackets", "[{type: dissipative-em, conductivity: 1.0, magnetization_relaxation: 0.1}]");
+    refuses(c, "conductivity alone");
+    refuses(conducting("{scheme: diagonal}", false, strang("method: leapfrog-ohmic", kExact, 1)), "terms: [model, dissipative-em]");
+    refuses(conductor(kCollocation, false, kSmooth, "1.0", "exact", 0.01, 1), "constant epsilon and conductivity");
+    refuses(conductor(kAveraged, false, kSmooth, "1.0", "midpoint", 0.01, 1), "sparse_side: primal");
+    refuses(conductor("{scheme: diagonal}", false, "1.0", "1.0", "both", 0.01, 1), "midpoint or exact");
+    c = conductor("{scheme: diagonal}", false, kSmooth, "1.0", "midpoint", 0.01, 1);
+    c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 1.0, thermoelectric: 0.1, conductivity: ") + kSmooth + "}]");
+    refuses(c, "constant conductivity");
 }

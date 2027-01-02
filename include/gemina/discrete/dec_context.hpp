@@ -139,11 +139,11 @@ struct MeshGeometry {
  *   `sheared` (`shear`): s_0 + shear s_1, for periodic axes 0 and 1; and `rough`
  *   (`amplitude`, at most 1 / (2 dim), and `seed`, default 0): every vertex
  *   moved at random by up to `amplitude` cell widths per coordinate, the
- *   same on any number of ranks, with walls that stay flat. These four take
- *   no `inflow` faces. On a mapped grid `lengths` and `origin` describe
- *   the reference box, boundary faces keep their reference names (`x-low`
- *   is the inner circle of an annulus) and segment ranges are physical
- *   coordinates of the face centres.
+ *   same on any number of ranks, with walls that stay flat. `wavy`, `sheared`
+ *   and `rough` take `inflow` faces with `prescribed-advection` only. On a
+ *   mapped grid `lengths` and `origin` describe the reference box, boundary
+ *   faces keep their reference names (`x-low` is the inner circle of an
+ *   annulus) and segment ranges are physical coordinates of the face centres.
  * - `layout`: where the cells of each axis lie (one name, or one per axis):
  *   `uniform-primal` (the default), `uniform-dual`, `shifted-dual` or
  *   `shifted-both`, DecLib++'s AxisLayout, which the high-order Hodge stars
@@ -221,6 +221,11 @@ public:
      * @throws ConfigError at the first such segment, naming @p who and the allowed types.
      */
     void check_boundary_types(const std::vector<BoundaryType>& allowed, const std::string& who) const;
+    /**
+     * @brief Refuse `inflow` faces on `wavy`, `sheared` and `rough` grids, for models that use beyond_face().
+     * @throws ConfigError at `mesh.geometry`, naming @p who.
+     */
+    void check_inflow_grid(const std::string& who) const;
     /// @brief The DecLib++ regions of the faces whose boundary() is @p t.
     [[nodiscard]] std::vector<declib::BoundaryRegion> regions(BoundaryType t) const;
     /// @brief The DecLib++ regions of every face of the non-periodic axes.
@@ -254,6 +259,12 @@ public:
     [[nodiscard]] bool keeps_box() const noexcept;
     /// @brief The point @p x of the grid at the point @p xi of the reference box (dim() entries each).
     void image(std::span<const Real> xi, std::span<Real> x) const;
+    /**
+     * @brief The point of the reference box that the grid's map takes to @p x, also beyond the walls (dim() entries each).
+     *
+     * On a `rough` grid and a `perturbed-line` one, whose walls are those of the box, it is @p x itself.
+     */
+    void preimage(std::span<const Real> x, std::span<Real> xi) const;
     /**
      * @brief The coordinates of the vertex planes along @p axis where they are planes of the
      *        physical grid (rectilinear and stretched), and of the reference grid otherwise.

@@ -230,7 +230,7 @@ $q_v - q_{sat}$ of second order in the supersaturation.
 ([Models](models.md)). The charge flux decays as $D \to e^{-\sigma\Delta t/\varepsilon} D$, and the energy that the field
 loses on an edge heats its two ends in equal parts. The energy is conserved to round-off for any step.
 It needs an `internal_energy`, `coefficients: hat`, the energy's own Hodge star in the bracket and, with a star that is not
-diagonal, a constant `epsilon`. A lossy wave with explicit steps for the Maxwell part:
+diagonal, constant `epsilon` and `conductivity`. A lossy wave with explicit steps for the Maxwell part:
 
 ```yaml
 timestepping:
@@ -246,7 +246,30 @@ timestepping:
 The split is second order, also with a fourth-order method for the waves. A split starts each step of `leapfrog-me4` anew, which lowers its
 limit on $\omega\Delta t$ from 5.69 to 3.23 and lets it damp the fastest waves; `stormer-verlet` keeps its limit of 2. In a good conductor, $\sigma\Delta t/\varepsilon \gg 1$,
 it is stable but wrong: the electric field is gone after each step, so the magnetic field no longer diffuses. Resolve
-$\sigma\Delta t/\varepsilon$, or use an unsplit implicit method there.
+$\sigma\Delta t/\varepsilon$, or use `leapfrog-ohmic` there.
+
+`leapfrog-ohmic` is Störmer–Verlet for `maxwell` with `dissipative-em` in one group, with `conductivity` alone. Its step of $D$ solves
+the conduction together with the curl of $\mathsf H$, so $B$ diffuses in a good conductor
+([Theory](../theory/time-integration.md#conduction-in-the-step-of-d)). It is explicit, stable for $\omega\Delta t < 2$ whatever
+$\sigma\Delta t/\varepsilon$ is, and second order.
+
+```yaml
+timestepping:
+  method: leapfrog-ohmic
+  leapfrog-ohmic: {conduction: midpoint}   # or exact
+  cfl: 0.5
+```
+
+- `conduction: midpoint` (default) takes $D$ at the mean of its two ends in the current, the semi-implicit Yee step. It conserves the energy with
+  the magnetic part $\langle B^{n+1/2}, B^{n-1/2}\rangle$, the statistic `shadow_energy`, to round-off. Where
+  $\sigma\Delta t/\varepsilon > 2$, a field that starts far from $\mathsf E = d\mathsf H/\sigma$ oscillates in sign while it decays.
+- `conduction: exact` solves the conduction exactly at a frozen $\mathsf H$. The field never oscillates, but in good conductors $B$ diffuses with an error
+  of first order in $\Delta t$.
+- It needs what `exact-ohmic` needs, but with `midpoint` a star that is not diagonal also takes an `epsilon` or `conductivity` that varies in space, by
+  one more solve per step. Such a star needs `sparse_side: primal`.
+- Forcings that depend on the time alone, such as `current`, may join. The other processes of `dissipative-em` may not: use an implicit method for them.
+
+Example: `configs/maxwell/conducting-slab.yaml`.
 
 ## Staggered methods
 

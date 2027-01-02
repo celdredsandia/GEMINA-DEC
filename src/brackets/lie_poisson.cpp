@@ -33,7 +33,7 @@ namespace {
 
 // The maps next to walls are small and run several times in a tendency, so they have kernels of their own also where the graphs run
 // node by node (-declib_kernels pernode), which would interpret them.
-const declib::ComposedOptions kernels = [] {
+const declib::ComposedOptions with_kernels = [] {
     declib::ComposedOptions o;
     o.evaluation = declib::Evaluation::Compiled;
     return o;
@@ -1195,7 +1195,7 @@ void LiePoissonBracket::build_wall_cells(const VariableSet& vars)
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "wall cells", normals, kernels);
+            "wall cells", normals, with_kernels);
     };
     across_walls_ = {map(U_)};
     across_walls_m_ = {map(M_)};
@@ -1255,7 +1255,7 @@ void LiePoissonBracket::build_fourth_order_wall_cells(
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "wall cells of order 4", normals, kernels);
+            "wall cells of order 4", normals, with_kernels);
     };
     for (int a = 0; a < n; ++a) {
         if (ctx_->periodic()[static_cast<std::size_t>(a)]) continue;
@@ -1539,7 +1539,7 @@ void LiePoissonBracket::build_first_faces()
                     for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
                 }
             },
-            "first faces inside open sides", normals, kernels);
+            "first faces inside open sides", normals, with_kernels);
     };
     first_faces_ = map(U_, false);
     first_faces_m_ = map(M_, true);
@@ -1587,7 +1587,7 @@ void LiePoissonBracket::build_first_faces()
                     });
                     s.assign(cell, out);
                 }
-            }, "cells beside an open side", {normal}, kernels));
+            }, "cells beside an open side", {normal}, with_kernels));
         }
         // (m, u, u_g, a, B, B_g, ...) -> weight (m (n . jump of u) + n (m . jump of u)) + n sum a (jump of B).
         std::vector<declib::SpacePtr> spaces{M_, U_, U_};
@@ -1610,7 +1610,7 @@ void LiePoissonBracket::build_first_faces()
                 });
                 for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
             }
-        }, "momentum beside an open side", {normal}, kernels);
+        }, "momentum beside an open side", {normal}, with_kernels);
     }
 }
 
@@ -1707,7 +1707,7 @@ void LiePoissonBracket::build_open_gradient()
                 for (int b = 0; b < n; ++b) s.assign(cell, out[static_cast<std::size_t>(b)], b);
             }
         },
-        "velocity gradient beside open sides", counts, kernels);
+        "velocity gradient beside open sides", counts, with_kernels);
 }
 
 std::vector<declib::Expr> LiePoissonBracket::boundary_expression(const StateExprs& x, const GradientExprs& frozen) const

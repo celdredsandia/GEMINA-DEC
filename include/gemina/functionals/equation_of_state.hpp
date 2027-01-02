@@ -6,13 +6,16 @@
 
 #include <memory>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <declib/operators/composed.hpp>
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/dual.hpp"
+#include "gemina/core/errors.hpp"
 #include "gemina/core/types.hpp"
+#include "gemina/kernels/eos.hpp"
 
 namespace gemina {
 
@@ -26,17 +29,12 @@ struct HelmholtzDerivatives {
     Real rrr = 0, rrT = 0, rTT = 0, TTT = 0; ///< the third derivatives
 };
 
-/**
- * @brief The point values of an equation of state at (rho, eta) in any number type of the
- *        forward-mode dual numbers: S = Real for values, Dual and HyperDual for their first and
- *        second derivatives (EquationOfState::point_values()).
- */
+/// @brief The point values of an equation of state at (rho, eta) (EquationOfState::point_values()).
 template <class S>
-struct EosPointValues {
-    S e{}, T{}, p{};  ///< specific internal energy, temperature, pressure
-    S c2{}, pT{};     ///< adiabatic sound speed squared (dp/drho)_eta, (dp/dT)_rho
-    Real cv = 0;      ///< the specific heat at constant volume (a constant)
-};
+using EosPointValues = kernels::PointValues<S>;
+
+/// @brief The equations of state that generated kernels can contain; empty (monostate) for one that is called.
+using KernelEos = std::variant<std::monostate, kernels::IdealGas, kernels::Nasg, kernels::VanDerWaals, kernels::Jwl>;
 
 /**
  * @brief A complete equation of state: the specific internal energy e as a
@@ -147,6 +145,10 @@ public:
         return false;
     }
 
+    /// @brief The equation of state as a plain type for generated kernels (GPUs included), with the values of
+    ///        evaluate(), response() and point_values(). Empty by default: kernels then call this object on the host.
+    [[nodiscard]] virtual KernelEos kernel() const { return {}; }
+
     /**
      * @brief The specific internal energy e(rho, eta) as an expression of two value forms of one
      *        space (the density and the specific entropy, cell by cell), or an empty Expr when the
@@ -208,11 +210,8 @@ public:
  */
 class GruneisenEquationOfState : public EquationOfState {
 public:
-    /// @brief e_c, L and their first four derivatives in rho (the third for helmholtz(), the fourth for
-    ///        the second derivatives of c^2 in point_values()).
-    struct Curves {
-        Scalar ec = 0, ec1 = 0, ec2 = 0, ec3 = 0, ec4 = 0, L = 0, L1 = 0, L2 = 0, L3 = 0, L4 = 0;
-    };
+    /// @brief e_c, L and their first four derivatives in rho.
+    using Curves = kernels::Curves;
 
     explicit GruneisenEquationOfState(Real cv) : cv_(cv) {}
 
@@ -244,6 +243,27 @@ public:
 
 protected:
     Real cv_;
+};
+
+/**
+ * @brief Any EquationOfState with the interface of the plain types of KernelEos: the point kernels of an equation of
+ *        state without kernel() call it through this, on the host.
+ */
+struct CalledEos {
+    const EquationOfState* eos;
+
+    template <class S>
+    void point_values(const S& rho, const S& eta, kernels::PointValues<S>& v) const
+    {
+        if (!eos->point_values(rho, eta, v)) throw Error("no point values of the equation of state " + eos->type());
+    }
+    void energy(Real rho, Real eta, Real& e, Real& T, Real& cv) const
+    {
+        Real p, c2, pT;
+        eos->evaluate(rho, eta, e, T, p);
+        eos->response(rho, eta, c2, cv, pT);
+    }
+    [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const { return eos->entropy(rho, p, eta); }
 };
 
 } // namespace gemina

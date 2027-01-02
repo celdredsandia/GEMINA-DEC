@@ -10,7 +10,7 @@ smooth weights, d3 lowest eigenvalues with smooth weights, d4 contrast, d5 const
 that a sheared grid stands for (c2 has that grid); with coefficients that jump: e1 layers on grid planes, e2 layers
 between grid planes, e3 checkerboard, e4 0-forms with the constant source 1; cost: f1 source problems with every
 solver, f2 the same for 0-forms, f3 solvers against skewness, contrast and anisotropy, f4 three dimensions, f5 lowest
-eigenvalues (times need --jobs 1, and a first pass with --warm, which compiles the kernels); twisted forms, which live on
+eigenvalues, f6 the auxiliary-space preconditioner in three dimensions with contrast and anisotropy (times need --jobs 1, and a first pass with --warm, which compiles the kernels); twisted forms, which live on
 the dual complex: g1 source problems, g2 lowest eigenvalues. Writes ../data/model-STAGE.csv, one row per measured value. A stage can be stopped and started
 again: runs that the file has already are skipped. A refused combination of star and grid gives one row, `refused`.
 """
@@ -83,8 +83,8 @@ SLOTS = {0: ("diffusion", {"mass": "density", "upper": "conductivity"}),
          2: ("diffusion", {"mass": "density", "lower": "conductivity"})}
 
 
-def coefficients(name: str, degree: int) -> dict:
-    """The model's `coefficients` in 2D (layers also in 1D): smooth, weights (constants), contrast-C (one weight between 1 and C),
+def coefficients(name: str, degree: int, dim: int = 2) -> dict:
+    """The model's `coefficients` in 2D (layers also in 1D, contrast and tensor also in 3D): smooth, weights (constants), contrast-C (one weight between 1 and C),
     tensor-R-A (eigenvalues R and 1, the first at A degrees to the x axis), shear-S (that of a grid sheared by S).
     Those that jump, along x: layers-C (1, C, 1 between planes of all grids), mu-C (the same in the permeability), half-C
     (1 and C, on either side of the middle), off-C (1, C, 1, never on a grid plane), each with an optional average and, for
@@ -110,23 +110,26 @@ def coefficients(name: str, degree: int) -> dict:
         return c | {main: {"shape": "checkerboard", "values": [float(arg[0]), 1]}, "allow_misaligned": True} | ({"gauge": 0.02} if degree == 1 else {})
     if kind == "contrast":
         top = float(arg[0])
-        return c | {main: sine((top + 1) / 2, (top - 1) / 2, [1, 1], [0.3, 0.1])}
+        return c | {main: sine((top + 1) / 2, (top - 1) / 2, [1, 1, 1][:dim], [0.3, 0.1, 0.2][:dim])}
     if kind == "shear":  # J^-1 J^-T of x = xi + S eta
         t = float(arg[0])
         return c | {main: [1 + t * t, -t, 1.0]}
     ratio, angle = float(arg[0]), math.radians(float(arg[1]))
     cc, ss, cs = math.cos(angle) ** 2, math.sin(angle) ** 2, math.cos(angle) * math.sin(angle)
+    if dim == 3:  # turned about the z axis
+        return c | {main: [ratio * cc + ss, (ratio - 1) * cs, 0, ratio * ss + cc, 0, 1]}
     return c | {main: [ratio * cc + ss, ratio * ss + cc] if angle == 0 else [ratio * cc + ss, (ratio - 1) * cs, ratio * ss + cc]}
 
 
 # How the Schur complement (for 0-forms the matrix) is preconditioned: with its own lumped complement or, `low`, with that
 # of the metric-averaged star; factored by MUMPS (lu), or by multigrid: smoothed or plain aggregation (gamg), BoomerAMG (hypre).
 SOLVERS = {"lu": "lu", "gamg": "gamg", "hypre": "hypre", "low-lu": "lu", "low-hypre": "hypre"}
+# `spaces`: the inner products of the spaces, with AMS and ADS of hypre (`preconditioner: auxiliary-space`).
 
 
 def limit(case: dict) -> int:
     """Seconds for one run of the stages f, with the start of the program and the error norms."""
-    return 600 if case["dim"] == 3 and case["solver"].startswith("low") else 60
+    return 600 if case["dim"] == 3 and case["solver"].startswith(("low", "spaces")) else 60
 
 
 def solver_options(case: dict) -> str:
@@ -175,7 +178,7 @@ def config(case: dict, out: str) -> dict:
     if case["degree"] > 0:
         model["formulation"] = "mixed"
     if case.get("coefficient", "unit") != "unit":
-        model["coefficients"] = coefficients(case["coefficient"], case["degree"])
+        model["coefficients"] = coefficients(case["coefficient"], case["degree"], case["dim"])
     params = {"family": "trig", "boundary_data": case["data"]}
     if case["problem"] == "eigen" and case["grid"] in MAPS:
         del params["boundary_data"]  # it has no effect on eigenvalues, and curved walls refuse `homogeneous`
@@ -197,7 +200,12 @@ def config(case: dict, out: str) -> dict:
         cfg["steady" if case["problem"] == "source" else "eigen"]["cost"] = True
         if case["problem"] == "source":
             cfg["steady"]["rtol"] = 1e-10
-            cfg["petsc"] = {"options": solver_options(case)}
+            if case["solver"] == "spaces":
+                model["preconditioner"] = "auxiliary-space"
+            else:
+                cfg["petsc"] = {"options": solver_options(case)}
+                if case["degree"] > 0 and case["star"] != "diagonal":
+                    model["preconditioner"] = "schur-complement"
             if case["solver"].startswith("low"):
                 model["preconditioner_star"] = {"scheme": "metric-averaged"}
     return cfg
@@ -387,6 +395,10 @@ def cost_cases(stage: str, add):
     elif stage == "f5":
         for g, stars in (("uniform", CORE), ("wavy-0.06", MAPPED)):
             yield from solved(["lu"], unit, "eigen", 2, [g], e, h, [1], stars, [16, 32, 64])
+    elif stage == "f6":
+        hard = ["unit", "contrast-1e2", "contrast-1e4", "tensor-100-45"]
+        for k, cells in ((1, [12, 24]), (2, [12, 16])):
+            yield from solved(["spaces"], hard, "source", 3, ["uniform"], e, i, [k], ["collocation-4", "mgd-4"], cells)
     else:
         raise SystemExit(f"unknown stage {stage}")
 

@@ -54,7 +54,9 @@ add_library(gemina
   src/core/scales.cpp
   src/discrete/box_maps.cpp
   src/discrete/dec_context.cpp
+  src/discrete/conduction_factors.cpp
   src/discrete/constrained_star.cpp
+  src/discrete/sampled_material.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
@@ -79,11 +81,13 @@ add_library(gemina
   src/time/staggered.cpp
   src/time/energy_conserving.cpp
   src/time/exact_ohmic.cpp
+  src/time/leapfrog_ohmic.cpp
   src/time/saturation_adjustment.cpp
   src/time/split.cpp
   src/models/prescribed_advection.cpp
   src/models/velocity_fields.cpp
   src/models/hodge_laplacian.cpp
+  src/models/hodge_preconditioner.cpp
   src/models/hodge_problem.cpp
   src/models/hodge_coefficients.cpp
   src/io/output_frame.cpp
@@ -140,11 +144,19 @@ target_link_libraries(gemina PUBLIC DecLib::declib yaml-cpp::yaml-cpp MPI::MPI_C
 target_compile_definitions(gemina PUBLIC OMPI_SKIP_MPICXX MPICH_SKIP_MPICXX)
 target_compile_options(gemina PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang>:-Wall -Wextra>)
 
+# The kernels that DecLib++ puts into the loops it generates, as text (kernel_headers()).
+if(GEMINA_BUILD_TESTS)
+  enable_testing()
+endif()
+declib_embed_kernel_headers(gemina NAMESPACE gemina_kernels OUTPUT gemina_kernels.hpp CHECK HEADERS
+  include/gemina/kernels/eos.hpp
+  include/gemina/kernels/euler.hpp
+  include/gemina/kernels/metric.hpp)
+
 add_executable(gemina-run apps/gemina_run.cpp)
 target_link_libraries(gemina-run PRIVATE gemina)
 
 if(GEMINA_BUILD_TESTS)
-  enable_testing()
   add_subdirectory(tests)
 endif()
 
