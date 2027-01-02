@@ -3,6 +3,7 @@
 #include <utility>
 
 #include "declib/declib.hpp"
+#include "boundary_faces.hpp"
 #include "entry_formulas.hpp"
 #include "gemina/core/errors.hpp"
 
@@ -72,6 +73,7 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
     mask = std::make_unique<declib::Form>(vw::constant(F, 1));
     const auto regions = ctx.boundary_regions();
     if (!regions.empty()) declib::boundary_projection(F, regions)->apply(vw::constant(F, 1), *mask);
+    open = std::make_unique<declib::Form>(detail::open_faces(ctx, F));
 
     // The fluxes of e_b on the reference grid are nonzero exactly on the faces normal to xi_b: they give the axis
     // and the orientation of every face.
@@ -150,18 +152,25 @@ void FaceGeometry::build(const DecContext& ctx, const declib::SpacePtr& vectors,
     area.clear();
     normal.clear();
     direction.clear();
+    beside.clear();
     for (int b = 0; b < n; ++b) axis.push_back(g.next("faces normal to an axis"));
     for (auto& f : physical) area.push_back(constant(std::move(f), "face areas"));
     for (int b = 0; b < n; ++b) normal.push_back(g.next("face normals"));
     for (int b = 0; b < n; ++b) direction.push_back(g.next("directions of the cell centers"));
+    if (!(open->norm2() > 0)) return;
+    for (int b = 0; b < n; ++b)
+        beside.push_back(constant(detail::evaluated_form({open.get()}, [&](const std::vector<declib::Expr>& x) {
+            return detail::nonzero((*meanT)(vw::multiply(axis[static_cast<std::size_t>(b)], x[0])));
+        }), "cells beside open sides"));
 }
 
 FaceStrain::FaceStrain(const FaceGeometry& g, Walls walls)
     : slip_(walls == Walls::Slip), n_(static_cast<std::size_t>(g.n)), C_(g.C), M_(g.M), mean_(g.mean), mean_t_(g.meanT), jump_(g.jump),
-      d_(g.d)
+      d_(g.d), axis_(g.axis), beside_(g.beside)
 {
     if (slip_ && g.mapped) throw Error("face strain: slip walls need a rectilinear mesh");
     const std::size_t nn = n_;
+    const bool opens = slip_ && !beside_.empty();
     for (std::size_t a = 0; a < nn; ++a) {
         std::vector<Scalar> e(nn, 0);
         e[a] = 1;
@@ -180,8 +189,8 @@ FaceStrain::FaceStrain(const FaceGeometry& g, Walls walls)
         }
     }
 
-    Constants c(detail::evaluated({g.mask.get()}, [&](const std::vector<declib::Expr>& x) {
-        const declib::Expr &inside = x[0], outside = vw::plus(-1.0 * inside, 1);
+    Constants c(detail::evaluated({g.mask.get(), g.open.get()}, [&](const std::vector<declib::Expr>& x) {
+        const declib::Expr &inside = x[0], &open = x[1], outside = vw::plus(-1.0 * (inside + open), 1);
         const auto &nv = g.normal, &tv = g.direction;
         // The derivative along +e_b is minus the jump times the orientation over the distance. The jump on a wall is
         // the value of the cell inside, half a cell away.
@@ -212,27 +221,43 @@ FaceStrain::FaceStrain(const FaceGeometry& g, Walls walls)
                 }
         if (!slip_) return out;
         for (std::size_t a = 0; a < nn; ++a)
-            for (std::size_t j = 0; j < nn; ++j) out.push_back(a == j ? vw::multiply(inside, g.area[j]) : 1.0 * g.area[j]);
-        out.push_back(vw::pow(g.volume, -1));
+            for (std::size_t j = 0; j < nn; ++j) out.push_back(a == j ? vw::multiply(inside + open, g.area[j]) : 1.0 * g.area[j]);
+        // The mean on an open face is the value of its cell, half a cell away: the gradient over the other half counts twice.
+        std::vector<declib::Expr> twice;
+        for (std::size_t j = 0; j < nn; ++j) {
+            twice.push_back(vw::plus((*mean_t_)(vw::multiply(g.axis[j], open)), 1));
+            out.push_back(vw::divide(twice[j], g.volume));
+        }
+        if (!opens) return out;
+        declib::Expr all;
+        for (std::size_t k = 0; k < nn; ++k) {
+            const declib::Expr part = vw::pow(twice[k], -1);
+            all = all ? vw::multiply(all, part) : part;
+            out.push_back(vw::multiply(out[1], g.axis[k] + vw::multiply(vw::plus(-1.0 * g.axis[k], 1), (*mean_)(part))));
+        }
+        out.push_back(all);
         return out;
     }));
     scale_ = c.next("normal differences");
-    volumes_ = c.next("face volumes");
+    volumes_.assign(nn, c.next("face volumes"));
     for (std::size_t i = 0; i < nn * nn; ++i) cd_.push_back(c.next_unless_zero("face gradient weights"));
     for (std::size_t i = 0; i < nn * nn * nn && nn > 1; ++i) cg_.push_back(c.next_unless_zero("face gradient weights"));
     if (!slip_) return;
     for (std::size_t i = 0; i < nn * nn; ++i) area_.push_back(c.next("face areas"));
-    inv_volume_ = c.next("1/|c|");
+    for (std::size_t j = 0; j < nn; ++j) inv_volume_.push_back(c.next("1/|c|"));
+    if (!opens) return;
+    for (auto& v : volumes_) v = c.next("face volumes");
+    divergence_weight_ = c.next("parts of the cells");
 }
 
 declib::Expr FaceStrain::slip_gradient(std::size_t a, std::size_t j, const declib::Expr& wa) const
 {
-    return vw::multiply(inv_volume_, (*d_)(vw::multiply(area_[a * n_ + j], (*mean_)(wa))));
+    return vw::multiply(inv_volume_[j], (*d_)(vw::multiply(area_[a * n_ + j], (*mean_)(wa))));
 }
 
 declib::Expr FaceStrain::slip_gradient_transpose(std::size_t a, std::size_t j, const declib::Expr& y) const
 {
-    return (*mean_t_)(vw::multiply(area_[a * n_ + j], (*jump_)(vw::multiply(inv_volume_, y))));
+    return (*mean_t_)(vw::multiply(area_[a * n_ + j], (*jump_)(vw::multiply(inv_volume_[j], y))));
 }
 
 declib::Expr FaceStrain::divergence(const declib::Expr& w) const
@@ -248,6 +273,14 @@ declib::Expr FaceStrain::divergence_transpose(const declib::Expr& p) const
     if (!slip_) throw Error("face strain: divergence() needs slip walls");
     declib::Expr sum;
     for (std::size_t a = 0; a < n_; ++a) add(sum, (*put_[a])(slip_gradient_transpose(a, a, p)));
+    return sum;
+}
+
+declib::Expr FaceStrain::divergence_transpose_at_sides(const declib::Expr& p) const
+{
+    if (!slip_) throw Error("face strain: divergence() needs slip walls");
+    declib::Expr sum;
+    for (std::size_t a = 0; a < n_ && !beside_.empty(); ++a) add(sum, (*put_[a])(vw::multiply(beside_[a], slip_gradient_transpose(a, a, p))));
     return sum;
 }
 
@@ -272,8 +305,9 @@ std::vector<declib::Expr> FaceStrain::operator()(const declib::Expr& w) const
     return psi;
 }
 
-declib::Expr FaceStrain::transpose(const std::vector<declib::Expr>& y) const
+declib::Expr FaceStrain::transposed(const std::vector<declib::Expr>& y, bool at_sides) const
 {
+    if (at_sides && (!slip_ || beside_.empty())) return {};
     // sum_ka D_a^T (cd_ka y_k) + sum_kaj Gbar_aj^T (cg_kaj y_k)
     const std::size_t nn = n_;
     declib::Expr out, sum;
@@ -281,7 +315,10 @@ declib::Expr FaceStrain::transpose(const std::vector<declib::Expr>& y) const
         declib::Expr fa;
         for (std::size_t k = 0; k < nn; ++k)
             if (cd_[k * nn + a]) add(fa, vw::multiply(cd_[k * nn + a], y.at(k)));
-        if (fa) add(out, (*put_[a])((*d_)(vw::multiply(scale_, fa))));
+        if (!fa) continue;
+        fa = vw::multiply(scale_, fa);
+        if (!at_sides) add(out, (*put_[a])((*d_)(fa)));
+        for (std::size_t b = 0; b < nn && at_sides; ++b) add(out, (*put_[a])(vw::multiply(beside_[b], (*d_)(vw::multiply(axis_[b], fa)))));
     }
     for (std::size_t a = 0; a < nn && nn > 1; ++a)
         for (std::size_t j = 0; j < nn; ++j) {
@@ -289,7 +326,10 @@ declib::Expr FaceStrain::transpose(const std::vector<declib::Expr>& y) const
             for (std::size_t k = 0; k < nn; ++k)
                 if (cg_[(k * nn + a) * nn + j]) add(fa, vw::multiply(cg_[(k * nn + a) * nn + j], y.at(k)));
             if (!fa) continue;
-            if (slip_) add(out, (*put_[a])(slip_gradient_transpose(a, j, (*mean_t_)(fa))));
+            if (slip_) {
+                const declib::Expr f = slip_gradient_transpose(a, j, (*mean_t_)(fa));
+                add(out, (*put_[a])(at_sides ? vw::multiply(beside_[j], f) : f));
+            }
             else add(sum, (*put_g_[a * nn + j])((*mean_t_)(fa)));
         }
     if (sum) add(out, (*grad_t_)(sum));

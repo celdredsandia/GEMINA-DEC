@@ -345,25 +345,26 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \take{A centred depth with an upwinded ratio $S/h$ cures CF, and leaves no noise in the buoyancy.}
 \end{frame}
 
-\begin{frame}{Open sides: LP for steady flows, CF for what is carried in and out}
+\begin{frame}{Open sides: with two options LP is as good as CF, or better}
 \begin{center}\small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Error of $S$ in $10^{-4}$, $64^2$ & jet & uniform flow & disc enters & left of 10 m hump \\
 \midrule
-CF, centred $h$, $S/h$ with WENO5 & 0.8 & 0.3 & \textbf{0.6} & \textbf{0.12\,m} \\
+CF, centred $h$, $S/h$ with WENO5 & 0.8 & 0.3 & 0.6 & \textbf{0.12\,m} \\
 LP, WENO5, $u$ of order 2 & 2.9 & 1.1 & 11 & 1.5\,m \\
 LP, WENO5, $u$ of order 4 & 0.9 & \textbf{0.05} & 11 & grows \\
 \quad with the characteristic condition & \textbf{0.4} & \textbf{0.05} & 11 & \textbf{0.09\,m} \\
+\quad and the values in the faces & \textbf{0.4} & \textbf{0.05} & \textbf{0.4} & \textbf{0.09\,m} \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}
   \item Mass and energy change by the fluxes through the sides only.
-  \item LP: \key{open\_condition: characteristic}, then only waves that travel inward come from outside; $u$ of order~4 for \key{inflow} sides, of order~2 for \key{transmissive} ones.
+  \item LP: \key{open\_condition: characteristic}, then only waves that travel inward come from outside, and \key{open\_values: faces}, then what is carried through has the density in the face, and nothing grows behind \key{inflow} sides in fast flow. Both are the defaults; $u$ of order~4 for \key{inflow} sides, of order~2 for \key{transmissive} ones.
   \item A \key{transmissive} side has no memory: in CF the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
 \end{itemize}
-\take{Use \key{inflow} wherever the state outside is known, and in LP the characteristic condition.}
+\take{Use \key{inflow} wherever the state outside is known. In a ring LP then has a quarter of CF's error.}
 \end{frame}
 
 \begin{frame}{Stage 5: with stars of order four both forms are equally fast in a periodic box}

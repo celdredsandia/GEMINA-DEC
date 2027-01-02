@@ -56,9 +56,10 @@ CurlFormBracket::CurlFormBracket(std::shared_ptr<const DecContext> ctx, const Co
     const auto refuse = [&](bool used, const std::string& key) {
         if (used) throw ConfigError(path_ + "." + key, "needs a mesh without open boundaries");
     };
-    refuse(vorticity_scheme_ != nullptr, "vorticity.scheme");
+    const declib::FormType velocity{1, declib::Orientation::Straight, declib::Bundle::scalar()};
+    if (vorticity_scheme_ && ctx_->space(velocity)->cells().complex == declib::Complex::Primal)
+        throw ConfigError(path_ + ".vorticity.scheme", "interior-product needs mesh.grid_mapping twisted-on-primal next to open boundaries");
     refuse(hold_wall_velocity_, "vorticity.wall_circulation");
-    refuse(lie_, "transport.scheme");
     const Config z = block.child_or_empty("vorticity");
     if (vorticity_.wall_rule == declib::QWallRule::BoundaryData) {
         refuse(!z.is_null() && z.has("wall_rule"), "vorticity.wall_rule");
@@ -314,8 +315,8 @@ void CurlFormBracket::bind(const VariableSet& vars)
     b.no_flux = no_flux_;
     b.potential_vorticity = [this](const StateExprs& x) { return potential_vorticity(x); };
     b.coriolis_part = [this](const StateExprs& x) { return potential_vorticity(x, Vorticity::Coriolis); };
-    b.vorticity_term = [this](const StateExprs& x, const CurlFormVorticityData& q, const declib::Expr& F,
-                              const auto& through) { return vorticity_term(x, {}, F, q, through); };
+    b.vorticity_term = [this](const StateExprs& x, const declib::Expr& Fg, const CurlFormVorticityData& q, const declib::Expr& F,
+                              const auto& through) { return vorticity_term(x, vorticity_scheme_ ? (*velocity_)(Fg, x.at(ih_)) : declib::Expr{}, F, q, through); };
     try {
         open_ = std::make_unique<CurlFormOpenBoundary>(ctx_, vars, std::move(b), path_);
     } catch (const declib::Error& e) {
@@ -430,6 +431,10 @@ void CurlFormBracket::bind_walls(const VariableSet& vars)
         wall_d_ = declib::BoundaryExteriorDerivative::create(dB_->domain());
         wall_mean_ = declib::BoundaryMean::create(dB_->domain());
         zero_ = std::make_unique<declib::Form>(S1->zeros());
+        if (vorticity_scheme_) {
+            face_weight_ = std::make_unique<declib::Form>((*no_flux_)(*one_twisted_));
+            face_weight_->scale(-1).axpy(2, *one_twisted_);
+        }
         if (vars.contains("v_wall")) iw_ = vars.index("v_wall");
     } else if (correct_half_cells_) {
         try {
@@ -671,8 +676,14 @@ declib::Expr CurlFormBracket::uncorrected_vorticity_term(const StateExprs& x, co
         // The skew part of F -> i_{F / h} eta. The pairing of 1-forms changes sign when its arguments swap.
         const declib::Expr w = inverse_depth(x);
         const std::vector<std::pair<declib::Form*, declib::Expr>> at{{X_frozen_.get(), X}, {eta_frozen_.get(), vorticity_form(x, advected_.kind)}};
-        advected = 0.5 * declib::frozen_apply(vorticity_flux_, at, vw::multiply(w, F), "vorticity flux") +
-               0.5 * vw::multiply((*to_straight_)(w), declib::frozen_apply(vorticity_flux_adjoint_, at, F, "vorticity flux adjoint"));
+        // An edge across the boundary takes half of its velocity along it from outside, which is absent: the other half counts twice.
+        const auto twice = [this](const declib::Expr& e, bool straight) {
+            if (!face_weight_) return e;
+            const declib::Expr two = declib::Expr::constant(face_weight_->copy(), "2 on the boundary");
+            return vw::multiply(straight ? (*to_straight_)(two) : two, e);
+        };
+        advected = 0.5 * twice(declib::frozen_apply(vorticity_flux_, at, vw::multiply(w, F), "vorticity flux"), true) +
+               0.5 * vw::multiply((*to_straight_)(w), declib::frozen_apply(vorticity_flux_adjoint_, at, twice(F, false), "vorticity flux adjoint"));
     } else {
         advected = vorticity_part_term(advected_, x, F, split && data.whole ? data.whole - data.coriolis : data.whole);
     }

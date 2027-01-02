@@ -4,6 +4,8 @@
 
 #include "declib/declib.hpp"
 #include "gemina/core/errors.hpp"
+#include "../discrete/boundary_faces.hpp"
+#include "../discrete/entry_formulas.hpp"
 
 namespace gemina {
 
@@ -34,6 +36,19 @@ declib::Form ones(const declib::SpacePtr& V)
 }
 
 declib::Expr constant(const declib::Form& f, const char* name) { return declib::Expr::constant(f.copy(), name); }
+
+std::unique_ptr<declib::Form> whole_cells(const DecContext& ctx, const declib::SpacePtr& C, int axis)
+{
+    if (!ctx.has_open_boundaries() || C->cells().complex == declib::Complex::Primal) return {};
+    std::vector<declib::BoundaryRegion> open;
+    for (const auto& s : ctx.boundary_segments())
+        if ((s.type == BoundaryType::Transmissive || s.type == BoundaryType::Inflow) && (axis < 0 || s.axis == axis))
+            open.push_back(declib::BoundaryRegion::face(s.axis, s.side == 0 ? declib::Side::Low : declib::Side::High));
+    if (open.empty()) return {};
+    const declib::SpacePtr V = C->dual_space(); // values at the vertices, which the cells are around
+    const declib::Form inside = (*declib::boundary_projection(V, open))(ones(V));
+    return std::make_unique<declib::Form>((*declib::layout_identity(V, C))(inside));
+}
 
 declib::Form pairing_signs(const declib::SpacePtr& V, const declib::SpacePtr& layout)
 {
@@ -161,6 +176,8 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         mean_transpose = [op](const declib::Expr& e) { return (*declib::transpose(op))(e); };
         divergence = faces_.d;
         weight = faces_.weight;
+        beside = faces_.beside;
+        if (!beside.empty()) axis = faces_.axis;
     } else {
         need_orthogonal(ctx);
         // The mean over the two cells of an edge is the transpose of Phi applied to a unit 1-form, up to the
@@ -178,8 +195,51 @@ CellPairs::CellPairs(const DecContext& ctx, const declib::SpacePtr& C)
         declib::Form w = (*declib::HodgeStar::create(S1))(unit);
         check(VecAbs(w.global_vec()));
         weight = declib::Expr::constant(std::move(w), "edge weights");
+        for (int a = 0; a < 2 && ctx.has_open_boundaries(); ++a) {
+            declib::Form normal = axis_orientation(T1, a), cells = C->zeros();
+            check(VecAbs(normal.global_vec()));
+            if (const auto whole = whole_cells(ctx, C, a)) cells = ones(C), cells.axpy(-1, *whole);
+            axis.push_back(declib::Expr::constant(std::move(normal), "edges normal to an axis"));
+            beside.push_back(declib::Expr::constant(std::move(cells), "cells beside open sides"));
+        }
     }
     jump = declib::transpose(divergence);
+}
+
+declib::Expr CellPairs::at_sides(const declib::Expr& J) const
+{
+    declib::Expr sum;
+    for (std::size_t a = 0; a < beside.size(); ++a) {
+        const declib::Expr part = vw::multiply(beside[a], (*divergence)(vw::multiply(axis[a], J)));
+        sum = sum ? sum + part : part;
+    }
+    return sum;
+}
+
+declib::Expr CellPairs::at_sides_transpose(const declib::Expr& c) const
+{
+    declib::Expr sum;
+    for (std::size_t a = 0; a < beside.size(); ++a) {
+        const declib::Expr part = vw::multiply(axis[a], (*jump)(vw::multiply(beside[a], c)));
+        sum = sum ? sum + part : part;
+    }
+    return sum;
+}
+
+std::array<declib::Form, 2> CellPairs::edges_at_sides() const
+{
+    const declib::Form one = ones(edges()), sides = faces_.open ? faces_.open->copy() : edges()->zeros();
+    auto f = detail::evaluated({&one, &sides}, [this](const std::vector<declib::Expr>& x) {
+        declib::Expr normal = x[1], along = x[1];
+        for (std::size_t a = 0; a < beside.size(); ++a) {
+            const declib::Expr cells = mean(beside[a]); // 1 between two cells beside the side, 1/2 from one of them inwards
+            along = along + vw::multiply(x[0] - axis[a], vw::step(vw::plus(cells, -0.75)));
+            // Primal cells end in the side with an edge, dual ones are halves around a vertex in it.
+            if (!faces_.open) normal = normal + vw::multiply(axis[a], vw::step(vw::plus(cells, -0.25)));
+        }
+        return std::vector<declib::Expr>{vw::min(normal, 1.0), vw::min(along, 1.0)};
+    });
+    return {std::move(f[0]), std::move(f[1])};
 }
 
 CurlFormForce::CurlFormForce(const DecContext& ctx, const VariableSet& vars)
@@ -201,6 +261,11 @@ CurlFormForce::CurlFormForce(const DecContext& ctx, const VariableSet& vars)
     const declib::SpacePtr B = vars.space("v_wall");
     to_wall_ = declib::layout_identity(T0->boundary_space(), B);
     no_flux_ = declib::boundary_projection(T1_, {declib::BoundaryRegion::all()});
+    if (ctx.has_open_boundaries()) {
+        declib::Form open = ones(T1_);
+        open.axpy(-1, detail::wall_faces(ctx, T1_));
+        no_flux_ = declib::diagonal(std::move(open));
+    }
     const declib::Expr g = declib::Expr::argument(B, "g");
     const auto probe = declib::ComposedOperator::create(
         {(*to_wall_)(at_walls(declib::with_boundary_values(declib::Expr::constant(S1_->zeros(), "0"), g)))}, {g},

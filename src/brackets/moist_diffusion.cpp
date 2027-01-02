@@ -84,7 +84,6 @@ MoistDiffusionBracket::MoistDiffusionBracket(std::shared_ptr<const DecContext> c
     block.expect_keys({"type", "conductivity", "vapour_diffusivity", "cloud_diffusivity", "rain_diffusivity", "correlations",
                        "odd_correlations", "trace_ratio"});
     if (ctx_->mapped()) throw ConfigError(path_, "moist-diffusion needs a rectilinear mesh (mesh.geometry: rectilinear)");
-    ctx_->check_boundary_types({BoundaryType::SlipWall}, "moist-diffusion");
     const std::array<const char*, kinds> keys{"conductivity", "vapour_diffusivity", "cloud_diffusivity", "rain_diffusivity"};
     for (std::size_t a = 0; a < kinds; ++a) {
         D_[a] = block.get<Real>(keys[a], 0.0);
@@ -356,7 +355,12 @@ std::vector<declib::Expr> MoistDiffusionBracket::stage_expression(StageGraph& st
     for (std::size_t a = 2; a < kinds; ++a)
         if (driven[a]) J[a] = vw::multiply(limit(a, kind_names[a], driven[a], false), driven[a]);
     stage.watch(or_zero(stopped, edge), capped_);
-    return tendency(J, b);
+    auto out = tendency(J, b);
+    if (edges_->beside.empty()) return out;
+    const auto sides = through_sides(J, b);
+    for (std::size_t i = 0; i < out.size(); ++i)
+        if (sides[i]) out[i] = out[i] + sides[i];
+    return out;
 }
 
 std::array<declib::Expr, MoistDiffusionBracket::kinds> MoistDiffusionBracket::forces(const GradientExprs& dH,
@@ -485,6 +489,23 @@ std::vector<declib::Expr> MoistDiffusionBracket::expression(const StateExprs& x,
 {
     (void)poisson;
     return tendency(fluxes(x, dH, dS, Part::All), dH);
+}
+
+std::vector<declib::Expr> MoistDiffusionBracket::boundary_expression(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS) const
+{
+    if (edges_->beside.empty()) return {};
+    return through_sides(fluxes(x, dH, dS, Part::All), dH);
+}
+
+std::vector<declib::Expr> MoistDiffusionBracket::through_sides(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const
+{
+    std::vector<declib::Expr> out(dH.size());
+    for (std::size_t a = 0; a < kinds; ++a) {
+        if (!J[a]) continue;
+        out[index_[a]] = -edges_->at_sides(J[a]);
+        if (a == 0) out[index_[0]] = vw::divide(out[index_[0]], cells_->point_values(dH.at(cells_->S)));
+    }
+    return out;
 }
 
 std::vector<declib::Expr> MoistDiffusionBracket::tendency(const std::array<declib::Expr, kinds>& J, const GradientExprs& dH) const

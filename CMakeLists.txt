@@ -58,6 +58,7 @@ add_library(gemina
   src/discrete/constrained_star.cpp
   src/discrete/sampled_material.cpp
   src/discrete/face_mean.cpp
+  src/discrete/boundary_faces.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
   src/discrete/wall_velocity.cpp
@@ -113,6 +114,7 @@ add_library(gemina
   src/brackets/step_limiter.cpp
   src/brackets/balanced_coriolis.cpp
   src/brackets/lie_poisson.cpp
+  src/brackets/open_values.cpp
   src/brackets/open_waves.cpp
   src/brackets/phase_change.cpp
   src/brackets/moist_diffusion.cpp
@@ -132,6 +134,7 @@ add_library(gemina
   src/forcings/current.cpp
   src/forcings/current_source.cpp
   src/forcings/rain_formation.cpp
+  src/forcings/sponge.cpp
   src/ic/shallow_water_fields.cpp
   src/ic/euler_fields.cpp
   src/ic/maxwell_fields.cpp

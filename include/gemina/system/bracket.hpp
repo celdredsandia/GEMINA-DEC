@@ -328,6 +328,17 @@ public:
         return {};
     }
     /**
+     * @brief What open sides (`transmissive`, `inflow`) add to expression(), outside of the symmetric bracket: the flux of momentum, heat or
+     *        vapour through them. Empty (the default, also for a bracket with limits_to_budget() inside its
+     *        stage_expression()): nothing.
+     */
+    [[nodiscard]] virtual std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH,
+                                                                        const GradientExprs& dS) const
+    {
+        (void)x, (void)dH, (void)dS;
+        return {};
+    }
+    /**
      * @brief @p xdot += M(x; dH) @p dS, with the coefficients frozen by the last prepare(): the
      *        hand-written bracket, for a bracket without an expression(). A bracket with an expression is only a
      *        graph, and the default throws.

@@ -35,6 +35,10 @@ namespace gemina {
  *   is the state with these values and the pressure s h^2 / 2 of the exterior state.
  * - `transmissive`: T is the state half a cell inside, which makes the condition u_t + (c + u) d_n u = 0.
  *
+ * With an exterior state faster than its waves, |u_T| > c, both waves go one way (`twisted-on-primal` alone). Where it enters,
+ * F_b is the flux h_T u_T, the head is the one above with |c + u_T| for c + u_T, and all ratios are those outside. Where it
+ * leaves, the face is a `transmissive` one, apart from the potential vorticity in it.
+ *
  * `twisted-on-primal`: the velocity through the face is a value of v, and B* a wall value of B_h. The gradient of the energy
  * gives F_b with the depth of the cell beside the face; it takes the depth in the face instead. Where the flow leaves, depth and
  * ratios are extrapolated from the cell and its inner edge, and where it enters the depth is that of the entering
@@ -61,17 +65,17 @@ public:
         declib::NaryPtr wall_values;    ///< (residual, B) -> B with the values of closed walls; null: straight-on-primal
         declib::OpPtr no_flux;          ///< zero flux through every face, with wall_values
         std::function<declib::Expr(const StateExprs&)> potential_vorticity, coriolis_part; ///< (d v + f) / h and f / h
-        /// Q(q) F for a potential vorticity with the boundary data (or none) and a flux; the last puts the flux
-        /// through the open faces on a flux without it (or nothing).
-        std::function<declib::Expr(const StateExprs&, const CurlFormVorticityData& data, const declib::Expr& F,
+        /// Q(q) F for a flux that chooses the upwind sides, a potential vorticity with the boundary data (or none) and a flux; the
+        /// last puts the flux through the open faces on a flux without it (or nothing).
+        std::function<declib::Expr(const StateExprs&, const declib::Expr& sides, const CurlFormVorticityData& data, const declib::Expr& F,
                                    const std::function<declib::Expr(const declib::Expr&)>& through)>
             vorticity_term;
     };
 
-    /// @throws ConfigError at @p path or at a segment that is not a whole face; declib::Error.
+    /// @throws ConfigError at @p path, or with straight-on-primal at a segment that is not a whole face; declib::Error.
     CurlFormOpenBoundary(std::shared_ptr<const DecContext> ctx, const VariableSet& vars, Bracket bracket, std::string path);
 
-    /// The open faces.
+    /// The sides with open faces.
     [[nodiscard]] static std::vector<declib::BoundaryRegion> regions(const DecContext& ctx);
 
     /// The boundary term at the state @p x with energy gradient @p g; @p closed is the tendency of v without it.
@@ -90,7 +94,8 @@ private:
     using Param = std::shared_ptr<declib::Form>;
     /// The exterior state on one face: values at the face, on the edges or cells that expression() reads.
     struct Exterior {
-        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step;
+        Param h, s, normal_energy, tangential_energy, tangential_step, b, u, flux, q, q_coriolis, column, pressure, pressure_step,
+            enters_fast, leaves_fast; // twisted-on-primal: 1 where the state enters or leaves faster than its waves
         std::vector<Param> ratios;
         mutable declib::ComposedPtr graph; // of a state and its gradient
         std::vector<Param> outputs;        // of the graph
@@ -112,6 +117,7 @@ private:
         std::unique_ptr<declib::Form> offset, inverse_slot;
         std::shared_ptr<const declib::TriskOpenBoundary> closure;
         std::unique_ptr<Exterior> exterior;
+        Param vertices; // twisted-on-primal, inflow: the part of the vorticity of a vertex that is the exterior one
     };
     /// The value in the face from that in the cell beside it and on_last_edge(), with the sign of the former and at most twice as
     /// large. It is that in the cell where @p leaves, if given, is 0: extrapolation against the flow is not stable.
@@ -146,6 +152,7 @@ private:
     std::unique_ptr<declib::Form> inv_vol_, one_, inverse_mean_, length_, edge_length_, unit_jump_, zero0_, zero1_, zeroq_;
     std::array<std::unique_ptr<declib::Form>, 2> unit_outward_; // the flux of the unit velocity out of a low and a high face
     declib::NaryPtr open_values_, circulation_, open_pv_, slot_flux_; // the last: (F, a flux per face) -> F with these through the faces
+    std::unique_ptr<declib::Form> walls_;   // twisted-on-primal: 1 on the closed edges of sides that are open in other parts
     std::unique_ptr<declib::Form> outflow_; // straight-on-primal: a flux out of every open face
 };
 

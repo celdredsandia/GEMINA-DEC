@@ -157,6 +157,10 @@ public:
      *        Called once, before initialized() and before the initial energy is recorded.
      */
     virtual void adjust_initial_state(State& x) const { (void)x; }
+    /// @brief An `initial-conditions` block `{name, params}` for a state that the forcing needs, or null for that of the run.
+    [[nodiscard]] virtual Config reference_state() const { return {}; }
+    /// @brief The discretized reference_state(), or the initial state after the adjustments. Called once, before initialized().
+    virtual void set_reference(const State& x) { (void)x; }
     /// @brief Called once with the initial state (for example to record initial budgets).
     virtual void initialized(const State& x) { (void)x; }
     /// @brief Extra statistics at time @p t (for example a conserved total).

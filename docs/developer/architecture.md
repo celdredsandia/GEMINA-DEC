@@ -12,7 +12,7 @@
 | system (forcings) | `include/gemina/system/forcing.hpp` | `Forcing`: physics outside the brackets, added to the tendency as a term of its own; `MetriplecticSystem::rhs_terms` evaluates any subset of the terms through its graph, and `TermSubsystem` is a view of one subset that split integrators advance |
 | brackets | `include/gemina/brackets/` | concrete brackets (`born-infeld`, `lie-poisson`, `curl-form`, and the metric brackets `dissipative-em`, `entropy-dissipation`, `moist-diffusion`, `phase-change`, `shallow-water-viscosity` and `viscous-regularization`) |
 | functionals | `include/gemina/functionals/` | concrete Hamiltonians (`maxwell`, `thermal-shallow-water`, `compressible-euler`) and entropies (`total-entropy`, `moist-shallow-water`); `FluidHamiltonian` gives metric brackets the thermodynamic state |
-| forcings | `include/gemina/forcings/` | concrete forcings (`rain-formation`, `current`) |
+| forcings | `include/gemina/forcings/` | concrete forcings (`rain-formation`, `current`, `sponge`) |
 | time | `include/gemina/time/` | tableaux, `ButcherRK`, `DiagonallyImplicitRK` (stage solves through DecLib++'s `LinearProblem` and `NonlinearProblem`, the tendency as a `declib::NonlinearOperator`), the staggered integrators, the energy-conserving collocation methods, quadrature and collocation polynomials, the `Integrator` interface and registry |
 | io | `include/gemina/io/` | statistics (`statistics.h5`), field output, run metadata |
 

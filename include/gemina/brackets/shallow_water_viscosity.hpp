@@ -59,6 +59,10 @@ class ShallowWaterCells;
  * without stress. In the Lie-Poisson form the normal strain at a wall is taken
  * over the half cell beside it, with u . n = 0 on the wall (Walls::Slip).
  *
+ * **Open sides.** The flux of momentum through the side is that through the next face inside, with its work.
+ * boundary_expression() adds it, outside of the symmetric bracket, and the statistics of the boundary hold it. The
+ * strain beside the side is that of the cells inside, so a uniform strain exerts no force anywhere.
+ *
  * Any entropy with dS/dS > 0 works: `moist-shallow-water`, or
  * `total-entropy` with `variable: S` for dry flows. pi > 0 is checked at
  * the start. An explicit integrator needs a step below about
@@ -85,11 +89,16 @@ public:
     /// @brief The tendency above, linear in @p dS, with exact derivatives.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
+    /// @brief The stress on open sides, that of the flow next to them.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH,
+                                                                const GradientExprs& dS) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
 private:
     struct CurlForm;
     struct LiePoisson;
+    /// expression(), or boundary_expression() with @p sides.
+    [[nodiscard]] std::vector<declib::Expr> tendency(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS, bool sides) const;
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
     Real nu_ = 0, lambda_ = 0;

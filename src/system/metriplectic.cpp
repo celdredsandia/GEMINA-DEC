@@ -477,10 +477,13 @@ StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const G
         for (const auto& p : parts) terms.push_back(p.tendency[i]);
         P[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
     }
-    std::vector<StateExprs> metric;
-    if (dS)
-        for (std::size_t k = 0; k < metric_.size(); ++k)
-            if (selected.at(k)) metric.push_back(metric_exprs(k, frozen, *dS, P));
+    std::vector<StateExprs> metric, sides;
+    const bool open = ctx_->has_open_boundaries();
+    for (std::size_t k = 0; k < metric_.size() && dS; ++k) {
+        if (!selected.at(k)) continue;
+        if (!boundary) metric.push_back(metric_exprs(k, frozen, *dS, P));
+        if (open) sides.push_back(metric_[k]->boundary_expression(x_, frozen, *dS));
+    }
     StateExprs out(m);
     for (std::size_t i = 0; i < m; ++i) {
         std::vector<declib::Expr> terms;
@@ -492,6 +495,8 @@ StateExprs MetriplecticSystem::bracket_part(const GradientExprs& frozen, const G
         if (poisson)
             for (const auto& p : parts)
                 if (!p.boundary.empty()) terms.push_back(p.boundary[i]);
+        for (const auto& e : sides)
+            if (!e.empty()) terms.push_back(e.at(i));
         out[i] = sum_of_terms(terms, vars_.space(vars_[i].name));
     }
     return out;
@@ -547,7 +552,7 @@ void MetriplecticSystem::build_graphs()
 
     // The boundary term of open faces, and the rates of statistics().
     if (ctx_->has_open_boundaries()) {
-        boundary_ = constrained(bracket_part(dH_, nullptr, true, true, every), all_);
+        boundary_ = constrained(bracket_part(dH_, S_ ? &dS_ : nullptr, true, true, every), all_);
         boundary_graph_ = declib::ComposedOperator::create(boundary_, x_, "boundary term");
         declib::ScalarExpr rate;
         for (std::size_t i = 0; i < m; ++i) rate = rate + declib::pair(boundary_[i], dH_[i] ? dH_[i] : zero_expr(vars_.dual_space(vars_[i].name)));
@@ -850,7 +855,17 @@ void MetriplecticSystem::initialize(const InitialCondition& ic, State& x) const
     inflow_time_ = 0;
     stages_.clear(); // the bounds of a step_limiter may be those of the initial state
     for (const auto& b : poisson_) b->initialized(x);
-    for (const auto& f : forcings_) f->initialized(x);
+    for (const auto& f : forcings_) {
+        if (const Config state = f->reference_state(); state.is_null()) {
+            f->set_reference(x);
+        } else {
+            State reference = vars_.make_state();
+            const auto source = make_initial_condition(state.get<std::string>("name"), state.child("name").path(), ctx_, state.child_or_empty("params"));
+            discretize_state(*source, reference);
+            f->set_reference(reference);
+        }
+        f->initialized(x);
+    }
     H0_ = energy(x);
     have_H0_ = true;
 }
@@ -1101,6 +1116,8 @@ StateExprs MetriplecticSystem::stage_exprs(StageGraph& stage, const StateExprs& 
         }
         if (part.empty()) throw Error("a step_limiter needs brackets with an expression graph, unlike '" + metric_[k]->name() + "'");
         take(part);
+        if (!ctx_->has_open_boundaries() || metric_[k]->limits_to_budget()) continue;
+        if (const StateExprs sides = metric_[k]->boundary_expression(x, g, sigma); !sides.empty()) take(sides);
     }
     StateExprs out(m);
     for (std::size_t i = 0; i < m; ++i) out[i] = sum_of_terms(terms[i], vars_.space(vars_[i].name));

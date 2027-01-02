@@ -112,11 +112,12 @@ class MoistShallowWaterEntropy;
  *     a_t = -d K_a F,   v_t = -Q(q) F - sum_a K_a^+ d B_a,   K_a = i_( . / h_e) a,
  *
  * a among h, S and the rest, and K_a^+ the adjoint. `per_variable` and `mixing_ratios` are those of the `lie-poisson` bracket.
- * With walls it needs `twisted-on-primal`.
+ * With walls or open faces it needs `twisted-on-primal`.
  *
  * `vorticity.scheme: interior-product` builds the vorticity term from the interior product of
  * d v + f: Q F = (K F + K^+ F) / 2, K = i_( . / h_e) (d v + f). It is skew too, since the pairing of
- * 1-forms changes sign when its arguments swap,
+ * 1-forms changes sign when its arguments swap. An edge that crosses the boundary takes the velocity along it from the cell inside
+ * alone, so K has twice its row there. The term keeps h, S and the energy,
  * but q = 1 does not stay 1, and next to `straight-on-primal` walls the circulation of
  * the walls drifts.
  *
@@ -124,8 +125,8 @@ class MoistShallowWaterEntropy;
  * flux F_b of h and sigma_a F_b of the others with its head B* = K + s (h + b), so that the energy changes by
  * -sum F_b B* exactly. sigma_a is the value inside where the flow leaves and that of the exterior state T where it enters. The
  * condition B* - B*_T = (c + u_T) (u - u_T), c = sqrt(s h_T), u outward, lets waves normal to the face leave. For `transmissive` faces T is
- * the state beside the face; for `inflow` faces it has to flow through the face more slowly than its waves.
- * The options `lie`, `interior-product`, `wall_circulation: hold` and `wall_rule: boundary-data`
+ * the state beside the face. An exterior state faster than its waves fixes the flux as well, or nothing. That, sides in several segments and
+ * `interior-product` need `twisted-on-primal`, and `wall_circulation: hold` and `wall_rule: boundary-data`
  * are not for open faces. With `step_limiter` what leaves takes no more than the bounds of its cell allow.
  *
  * Walls (`slip-wall` boundaries) with `mesh.grid_mapping: straight-on-primal`. The
@@ -336,6 +337,7 @@ private:
     std::unique_ptr<declib::Form> X_frozen_, eta_frozen_;
     std::shared_ptr<const declib::DensityWeightedVelocity> velocity_;
     declib::OpPtr vorticity_flux_, vorticity_flux_adjoint_, to_straight_;
+    std::unique_ptr<declib::Form> face_weight_; // with them and walls across edges of v: 2 on the edges in the boundary, else 1
     mutable declib::ComposedPtr vorticity_graph_; // the diagnostic fields
 
     std::vector<WallLoop> loops_;                 // empty on a periodic mesh

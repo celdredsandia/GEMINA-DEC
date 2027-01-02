@@ -36,6 +36,12 @@ timestepping: {method: rk4, cfl: 0.5, final_time: 1.0}
 )";
 
 /// A jet in thermal geostrophic balance in a channel, in physical units.
+// For a flow faster than its waves.
+const std::string kFast = "{default: {type: inflow}}";
+
+// Sides in parts: twisted-on-primal only.
+const std::string kParts = "{default: inflow, x-low: [{type: inflow, y: [0.0, 0.75]}, {type: transmissive}], x-high: [{type: transmissive, y: [0.5, 1.25]}, {type: inflow}]}";
+
 const char* const kJet = R"(
 mesh:
   dim: 2
@@ -106,11 +112,13 @@ TEST_F(CurlFormOpen, UniformFlowPassesThroughOpenFaces)
 TEST_F(CurlFormOpen, EnergyAndMassesChangeByTheBoundaryFluxesAlone)
 {
     for (const auto& mapping : kMappings)
-        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kMixed}) {
+        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kMixed, kFast}) {
+            if (boundaries == kFast && mapping != "twisted-on-primal") continue;
             SCOPED_TRACE(mapping + " " + boundaries);
             Config c = open_case(mapping, boundaries == kMixed ? std::string("{default: inflow}") : boundaries);
             c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.7}]");
             c.set("model.hamiltonian.topography", "{shape: gaussian, amplitude: 0.1, width: 0.4}");
+            if (boundaries == kFast) c.set("initial-conditions.params.velocity", "[1.5, 0.2]");
             if (boundaries == kMixed) {
                 c.set("mesh.boundaries", kMixed);
                 c.set("initial-conditions", "{name: density-wave}");
@@ -159,6 +167,62 @@ TEST_F(CurlFormOpen, PatchEntersAndLeavesAtSecondOrder)
             EXPECT_GT(std::log2(eh[0] / eh[1]), 1.7) << eh[0] << " " << eh[1];
             EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
         }
+}
+
+TEST_F(CurlFormOpen, FlowFasterThanTheWavesEntersAndLeaves)
+{
+    // With |u| = 1.5 c along x all values come from outside on one side and none on the other.
+    for (const std::string velocity : {"[1.5, 0.2]", "[-1.5, 0.2]"})
+        for (const bool enters : {true, false}) {
+            SCOPED_TRACE(velocity + (enters ? " enters" : " leaves"));
+            std::vector<Real> eh, ev;
+            for (int n : {16, 32}) {
+                Config c = open_case("twisted-on-primal", "{default: {type: inflow, moving: true}}");
+                set_cells(c, n);
+                c.set("initial-conditions.params.velocity", velocity);
+                c.set("initial-conditions.params.center", enters == (velocity[1] != '-') ? "[0.0, 0.8]" : "[1.6, 0.8]");
+                c.set("initial-conditions.params.width", "0.25");
+                c.set("timestepping.final_time", "0.3");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                eh.push_back(sim.history().back().get("error_h"));
+                ev.push_back(sim.history().back().get("error_v"));
+            }
+            EXPECT_LT(eh[1], 2e-3);
+            EXPECT_GT(std::log2(eh[0] / eh[1]), 1.7) << eh[0] << " " << eh[1];
+            EXPECT_LT(ev[1], 5e-5);
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.4) << ev[0] << " " << ev[1];
+        }
+}
+
+TEST_F(CurlFormOpen, FlowFasterThanTheWavesForgetsItsStartAndTheStateBehindIt)
+{
+    // The exterior states have a depth of 1, and the flow starts with 1.02: it keeps that while the state behind it
+    // is another, and takes the depth and the velocity of the one in front within a few crossings of the
+    // slow wave, up to waves as short as the grid, which centred values carry slowly.
+    const auto state = [](const std::string& H0) {
+        return "{type: inflow, state: {name: buoyancy-patch, params: {velocity: [1.5, 0.0], s0: 1.0, H0: " + H0 + ", jump: 0.0}}}";
+    };
+    Config c = open_case("twisted-on-primal", "{default: transmissive, x-low: " + state("1.02") + ", x-high: " + state("1.0") + "}");
+    c.set("initial-conditions.params", "{velocity: [1.5, 0.0], s0: 1.0, H0: 1.02, jump: 0.0}");
+    {
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        for (std::size_t i = 0; i < xdot.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-12) << sys.variables()[i].name;
+    }
+    c.set("mesh.boundaries", "{default: transmissive, x-low: " + state("1.0") + ", x-high: " + state("1.02") + "}");
+    c.set("timestepping.final_time", "8.0");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const State start = sim.state().copy();
+    sim.run();
+    const auto h = metriplectic(sim).variables().index("h"), v = metriplectic(sim).variables().index("v");
+    declib::Form depth = sim.state()[h].copy(), velocity = sim.state()[v].copy();
+    depth.axpy(-1 / 1.02, start[h]);
+    velocity.axpy(-1, start[v]);
+    EXPECT_LT(vmax(depth), 2e-3 * vmax(start[h]));
+    EXPECT_LT(vmax(velocity), 2e-3 * vmax(start[v]));
 }
 
 TEST_F(CurlFormOpen, GeostrophicFlowRunsAlongOpenFacesAndThroughOpenCorners)
@@ -331,12 +395,151 @@ TEST_F(CurlFormOpen, WavesAndPatchesLeave)
         }
 }
 
+TEST_F(CurlFormOpen, SidesInPartsPassAUniformFlow)
+{
+    // Inflow, a transmissive part and an exterior state of its own, on the sides the flow crosses and on those it runs along.
+    for (const std::string sides : {kParts,
+                                    std::string("{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: inflow}], y-low: [{type: transmissive, x: [0.5, 1.0]}, {type: inflow}]}")}) {
+        SCOPED_TRACE(sides);
+        Config c = open_case("twisted-on-primal", sides);
+        c.set("initial-conditions.params.jump", "0.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        State xdot = sys.variables().make_state();
+        sys.rhs(0, sim.state(), xdot);
+        for (std::size_t i = 0; i < xdot.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-12 * (vmax(sim.state()[i]) + 1)) << sys.variables()[i].name;
+    }
+}
+
+TEST_F(CurlFormOpen, SidesWithWallsInPartsKeepTheBudgets)
+{
+    Config c = open_case("twisted-on-primal", "{default: slip-wall, x-low: [{type: inflow, y: [0.5, 1.5]}, {type: slip-wall}], x-high: [{type: transmissive, y: [0.75, 2.0]}, {type: slip-wall}]}");
+    c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.7}]");
+    c.set("initial-conditions", "{name: density-wave}");
+    Simulation sim(PETSC_COMM_WORLD, c);
+    const auto& sys = metriplectic(sim);
+    const auto& vars = sys.variables();
+    const State x = rough_state(sys, sim.state(), 0.05, 3);
+    State xdot = vars.make_state(), held = vars.make_state();
+    Gradient g = vars.make_gradient();
+    sys.rhs(0, x, xdot);
+    sys.energy_gradient(x, g);
+    StatsRow row;
+    sys.statistics(0, x, row);
+    EXPECT_GT(std::abs(row.get("boundary_energy_rate")), 1e-6);
+    EXPECT_LT(std::abs(sys.pair(xdot, g) - row.get("boundary_energy_rate")), 1e-12 * xdot.norm2() * g.norm2());
+    EXPECT_LT(std::abs(total(xdot[vars.index("h")]) - row.get("boundary_mass_rate_h")), 1e-12 * l1(xdot[vars.index("h")]));
+    // Without the constraint of the energy the head alone holds the walls: the tendency of v there is zero.
+    const Real before = vmax(xdot[vars.index("v")]);
+    held[vars.index("v")] = xdot[vars.index("v")].copy();
+    sys.hamiltonian().constrain(held, {vars.index("v")});
+    held[vars.index("v")].axpy(-1, xdot[vars.index("v")]);
+    EXPECT_LT(vmax(held[vars.index("v")]), 1e-13 * before);
+}
+
+TEST_F(CurlFormOpen, AJetLeavesThroughAPartOfASide)
+{
+    // The errors are those of the same condition on the whole side: the place where two parts meet adds none.
+    const auto error = [](const std::string& high, int n) {
+        Config c = Config::load_string(kJet);
+        c.set("mesh.grid_mapping", "twisted-on-primal");
+        c.set("mesh.boundaries", "{default: slip-wall, x-low: [{type: inflow, y: [0.0, 1.0e+7]}, {type: inflow}], x-high: " + high + "}");
+        set_cells(c, n);
+        Simulation sim(PETSC_COMM_WORLD, c);
+        sim.run();
+        return sim.history().back().get("error_v");
+    };
+    for (const int n : {16, 32}) {
+        EXPECT_LT(error("[{type: inflow, y: [0.0, 1.0e+7]}, {type: inflow}]", n), 1.01 * error("inflow", n)) << n;
+        EXPECT_LT(error("[{type: inflow, y: [0.0, 1.0e+7]}, {type: transmissive}]", n), 1.05 * error("transmissive", n)) << n;
+    }
+}
+
+/// The options of the curl form that use DecLib++'s interior products, for twisted-on-primal.
+const std::vector<std::string> kInteriorProducts = {
+    "transport: {scheme: lie, reconstruction: weno5}", "vorticity: {scheme: interior-product, reconstruction: weno5}",
+    "transport: {scheme: lie, reconstruction: weno5}, mixing_ratios: {S: {carrier: h}}, vorticity: {scheme: interior-product, reconstruction: weno5}",
+    "transport: {scheme: lie, reconstruction: weno5, buoyancy: ratio-weno5}, vorticity: {scheme: interior-product, reconstruction: weno5}"};
+
+TEST_F(CurlFormOpen, InteriorProductsPassAUniformFlow)
+{
+    for (const auto& options : kInteriorProducts)
+        for (const std::string& boundaries : {std::string("{default: transmissive}"), kInflow, kParts}) {
+            SCOPED_TRACE(options + " " + boundaries);
+            Config c = open_case("twisted-on-primal", boundaries);
+            c.set("model.poisson_brackets", "[{type: curl-form, " + options + "}]");
+            c.set("initial-conditions.params.jump", "0.0");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            State xdot = sys.variables().make_state();
+            sys.rhs(0, sim.state(), xdot);
+            for (std::size_t i = 0; i < xdot.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-12 * (vmax(sim.state()[i]) + 1)) << sys.variables()[i].name;
+        }
+}
+
+TEST_F(CurlFormOpen, InteriorProductsKeepTheBudgets)
+{
+    for (const auto& options : kInteriorProducts)
+        for (const std::string& boundaries : {std::string("{default: transmissive}"), kInflow}) {
+            SCOPED_TRACE(options + " " + boundaries);
+            Config c = open_case("twisted-on-primal", boundaries);
+            c.set("model.poisson_brackets", "[{type: curl-form, coriolis: 0.7, " + options + "}]");
+            Simulation sim(PETSC_COMM_WORLD, c);
+            const auto& sys = metriplectic(sim);
+            const auto& vars = sys.variables();
+            const State x = rough_state(sys, sim.state(), 0.05, 3);
+            State xdot = vars.make_state();
+            Gradient g = vars.make_gradient();
+            sys.rhs(0, x, xdot);
+            sys.energy_gradient(x, g);
+            StatsRow row;
+            sys.statistics(0, x, row);
+            EXPECT_LT(std::abs(sys.pair(xdot, g) - row.get("boundary_energy_rate")), 1e-12 * xdot.norm2() * g.norm2());
+            for (const char* name : {"h", "S"})
+                EXPECT_LT(std::abs(total(xdot[vars.index(name)]) - row.get(std::string("boundary_mass_rate_") + name)), 1e-12 * l1(xdot[vars.index(name)]));
+        }
+}
+
+TEST_F(CurlFormOpen, InteriorProductsCarryPatchesAndJetsThroughOpenFaces)
+{
+    for (const auto& options : kInteriorProducts) {
+        for (const std::string start : {"[0.0, 0.3]", "[1.7, 1.5]", "jet"}) {
+            if (start == "[1.7, 1.5]" && options != kInteriorProducts.back()) continue;
+            SCOPED_TRACE(options + " " + start);
+            std::vector<Real> eh, ev;
+            for (int n : {16, 32}) {
+                Config c = start == "jet" ? Config::load_string(kJet) : open_case("twisted-on-primal", "{default: {type: inflow, moving: true}}");
+                c.set("mesh.grid_mapping", "twisted-on-primal");
+                c.set("model.poisson_brackets", "[{type: curl-form, coriolis: " + std::string(start == "jet" ? "1.0313e-4" : "0.0") + ", " + options + "}]");
+                set_cells(c, n);
+                if (start != "jet") {
+                    c.set("initial-conditions.params.center", start);
+                    c.set("initial-conditions.params.width", "0.25");
+                }
+                Simulation sim(PETSC_COMM_WORLD, c);
+                sim.run();
+                eh.push_back(sim.history().back().get("error_h"));
+                ev.push_back(sim.history().back().get("error_v"));
+            }
+            // The bounds of a mixing ratio know the cells inside alone, and cut off an extremum on its way through a face.
+            const bool cut = options.find("carrier") != std::string::npos && start == "[0.0, 0.3]";
+            EXPECT_LT(eh[1], cut ? 2e-3 : 5e-4);
+            EXPECT_GT(std::log2(eh[0] / eh[1]), cut ? 1.1 : 1.7) << eh[0] << " " << eh[1];
+            EXPECT_GT(std::log2(ev[0] / ev[1]), 1.5) << ev[0] << " " << ev[1];
+        }
+    }
+}
+
 TEST_F(CurlFormOpen, TendencyHasItsDerivatives)
 {
     for (const auto& mapping : kMappings)
-        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow}) {
+        for (const std::string boundaries : {std::string("{default: transmissive}"), kInflow, kParts, kFast}) {
+            if ((boundaries == kParts || boundaries == kFast) && mapping != "twisted-on-primal") continue;
             SCOPED_TRACE(mapping + " " + boundaries);
             Config c = open_case(mapping, boundaries);
+            if (boundaries == kFast) c.set("initial-conditions.params.velocity", "[1.5, 0.2]");
+            if (boundaries == kParts)
+                c.set("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie, reconstruction: centered}, vorticity: {scheme: interior-product, reconstruction: centered}}]");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
@@ -513,13 +716,17 @@ TEST_F(CurlFormOpen, ConfigurationErrorsNameTheKey)
         return c;
     };
     const auto bracket = [&](const std::string& options) { return message(with("model.poisson_brackets", "[{type: curl-form, " + options + "}]")); };
-    EXPECT_NE(bracket("vorticity: {scheme: interior-product}").find("vorticity.scheme"), std::string::npos);
+    Config product = with("model.poisson_brackets", "[{type: curl-form, vorticity: {scheme: interior-product}}]");
+    product.set("mesh.grid_mapping", "straight-on-primal");
+    EXPECT_NE(message(product).find("vorticity.scheme"), std::string::npos);
     EXPECT_NE(bracket("vorticity: {wall_circulation: hold}").find("wall_circulation"), std::string::npos);
     EXPECT_NE(bracket("vorticity: {wall_rule: boundary-data}").find("wall_rule"), std::string::npos);
-    EXPECT_NE(bracket("transport: {scheme: lie}").find("transport.scheme"), std::string::npos);
-    EXPECT_NE(message(with("mesh.boundaries", "{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: transmissive}]}")).find("x-low"),
-              std::string::npos);
-    Config fast = open_case("twisted-on-primal", kInflow);
+    Config lie = with("model.poisson_brackets", "[{type: curl-form, transport: {scheme: lie}}]");
+    lie.set("mesh.grid_mapping", "straight-on-primal");
+    EXPECT_NE(message(lie).find("transport.scheme"), std::string::npos);
+    Config parts = open_case("straight-on-primal", "{default: transmissive, x-low: [{type: inflow, y: [0.0, 1.0]}, {type: transmissive}]}");
+    EXPECT_NE(message(parts).find("x-low"), std::string::npos);
+    Config fast = open_case("straight-on-primal", kInflow);
     fast.set("initial-conditions.params.velocity", "[1.5, 0.0]");
     EXPECT_NE(message(fast).find("faster than its gravity waves"), std::string::npos);
 }

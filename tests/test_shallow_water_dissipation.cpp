@@ -37,7 +37,7 @@ const char* const kViscosity = "{type: shallow-water-viscosity, nu: 0.02, lambda
 const char* const kDiffusion = "{type: moist-diffusion, conductivity: 0.03, vapour_diffusivity: 0.04}";
 
 struct Model {
-    std::string name, bracket, mapping, periodic;
+    std::string name, bracket, mapping, periodic, boundaries = "{default: slip-wall}";
 };
 
 std::vector<Model> models(const std::vector<std::string>& boundaries)
@@ -50,6 +50,25 @@ std::vector<Model> models(const std::vector<std::string>& boundaries)
     return out;
 }
 
+/// The brackets with open sides: two between walls, and all four.
+std::vector<Model> open_models()
+{
+    std::vector<Model> out;
+    for (const char* sides : {"{default: slip-wall, x-low: inflow, x-high: transmissive}", "{default: inflow}"})
+        for (Model m : models({"[false, false]"})) {
+            m.name += std::string(" ") + sides;
+            m.boundaries = sides;
+            out.push_back(m);
+        }
+    return out;
+}
+
+std::vector<Model> with_open(std::vector<Model> closed)
+{
+    for (const Model& m : open_models()) closed.push_back(m);
+    return closed;
+}
+
 const std::vector<std::string> kBoundaries{"[true, true]", "[true, false]", "[false, false]"};
 
 Config config(const Model& m, const std::string& metric)
@@ -57,6 +76,7 @@ Config config(const Model& m, const std::string& metric)
     Config c = Config::load_string(kModel);
     c.set("mesh.grid_mapping", m.mapping);
     c.set("mesh.periodic", m.periodic);
+    if (m.periodic.find("false") != std::string::npos) c.set("mesh.boundaries", m.boundaries);
     c.set("model.poisson_brackets", "[" + m.bracket + "]");
     c.set("model.metric_brackets", "[" + metric + "]");
     return c;
@@ -194,7 +214,7 @@ protected:
 
 TEST_F(ShallowWaterDissipation, BracketsAreSymmetricPositiveAndDegenerateOnTheEnergy)
 {
-    for (const auto& m : models(kBoundaries))
+    for (const auto& m : with_open(models(kBoundaries)))
         for (const char* metric : {kViscosity, kDiffusion}) {
             const std::string what = m.name + " " + metric;
             Simulation sim(PETSC_COMM_WORLD, config(m, metric));
@@ -301,6 +321,70 @@ TEST_F(ShallowWaterDissipation, TendenciesConvergeToTheContinuousOnesAtSecondOrd
     }
 }
 
+TEST_F(ShallowWaterDissipation, BudgetsCloseWithTheFluxThroughOpenSides)
+{
+    for (const auto& m : open_models()) {
+        Simulation sim(PETSC_COMM_WORLD, config(m, std::string(kViscosity) + ", " + kDiffusion));
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        const State x = rough_state(sys);
+        State xdot = vars.make_state(), part = vars.make_state();
+        Gradient dH = vars.make_gradient();
+        sys.rhs(0, x, xdot);
+        sys.energy_gradient(x, dH);
+        StatsRow row;
+        sys.statistics(0, x, row);
+        EXPECT_NEAR(sys.pair(xdot, dH) / row.get("boundary_energy_rate"), 1, 1e-10) << m.name;
+        for (const char* q : {"h", "Qv"}) {
+            EXPECT_LT(std::abs(total(xdot[vars.index(q)]) - row.get(std::string("boundary_mass_rate_") + q)), 1e-12 * l1(xdot[vars.index(q)])) << m.name << " " << q;
+        }
+        // The metric brackets have a part in it.
+        sys.rhs_terms(0, x, part, sys.select_terms({"shallow-water-viscosity"}, "test"));
+        EXPECT_GT(std::abs(sys.pair(part, dH)), 1e-4) << m.name;
+        sys.rhs_terms(0, x, part, sys.select_terms({"moist-diffusion"}, "test"));
+        EXPECT_GT(std::abs(total(part[vars.index("Qv")])), 1e-6) << m.name;
+    }
+}
+
+TEST_F(ShallowWaterDissipation, OpenSidesExertNoStressOnAUniformFlow)
+{
+    for (const auto& m : open_models()) {
+        if (m.boundaries.find("slip-wall") != std::string::npos) continue;
+        Config c = config(m, std::string(kViscosity) + ", " + kDiffusion);
+        c.set("model.hamiltonian.topography", "0.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = vars.make_state(), xdot = vars.make_state();
+        for (const char* q : {"h", "S", "Qv"}) x[vars.index(q)] = density(vars.space(q), [](Real, Real) { return 1.0; });
+        const std::string name = vars.contains("v") ? "v" : "m";
+        x[vars.index(name)] = velocity(vars[vars.index(name)], vars.space(name), [](Real, Real) { return std::array<Real, 2>{0.3, -0.2}; });
+        sys.rhs_terms(0, x, xdot, sys.select_terms({"shallow-water-viscosity", "moist-diffusion"}, "test"));
+        for (std::size_t i = 0; i < vars.size(); ++i) EXPECT_LT(vmax(xdot[i]), 1e-13) << m.name << " " << vars[i].name;
+    }
+}
+
+TEST_F(ShallowWaterDissipation, StressesBesideOpenSidesAreThoseOfTheFlow)
+{
+    // With a uniform rate of strain the stress is uniform, so it exerts no force, also beside the sides.
+    for (const auto& m : open_models()) {
+        if (m.boundaries.find("slip-wall") != std::string::npos) continue;
+        Config c = config(m, kViscosity);
+        c.set("model.hamiltonian.topography", "0.0");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& sys = metriplectic(sim);
+        const auto& vars = sys.variables();
+        State x = vars.make_state(), xdot = vars.make_state();
+        for (const char* q : {"h", "S", "Qv"}) x[vars.index(q)] = density(vars.space(q), [](Real, Real) { return 1.0; });
+        const std::string name = vars.contains("v") ? "v" : "m";
+        const auto& variable = vars[vars.index(name)];
+        x[vars.index(name)] = velocity(variable, vars.space(name), [](Real a, Real b) { return std::array<Real, 2>{0.3 * a + 0.1 * b, 0.2 * a - 0.5 * b}; });
+        sys.rhs_terms(0, x, xdot, sys.select_terms({"shallow-water-viscosity"}, "test"));
+        EXPECT_LT(vmax(xdot[vars.index(name)]), 1e-13) << m.name;
+        EXPECT_GT(vmax(xdot[vars.index("S")]), 1e-5) << m.name;
+    }
+}
+
 TEST_F(ShallowWaterDissipation, VelocityAlongTheWallsFollowsTheStressFreeFlow)
 {
     // v_wall of the curl form on twisted-on-primal, against the exact acceleration along the walls y = 0 and y = 1.5.
@@ -333,7 +417,7 @@ TEST_F(ShallowWaterDissipation, VelocityAlongTheWallsFollowsTheStressFreeFlow)
 
 TEST_F(ShallowWaterDissipation, TendencyHasItsDerivatives)
 {
-    for (const auto& m : models({"[true, false]"})) {
+    for (const auto& m : with_open(models({"[true, false]"}))) {
         Simulation sim(PETSC_COMM_WORLD, config(m, std::string(kViscosity) + ", " + kDiffusion));
         const auto& sys = metriplectic(sim);
         const auto& vars = sys.variables();

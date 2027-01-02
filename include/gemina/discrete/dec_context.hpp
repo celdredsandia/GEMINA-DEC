@@ -304,6 +304,9 @@ public:
     [[nodiscard]] Real turn_beyond_face(int axis, int side) const;
     /// @brief Whether the vertex @p x lies on the @p side face of @p axis, on grids with flat faces and on an annulus.
     [[nodiscard]] bool on_face(int axis, int side, std::span<const Real> x) const;
+    /// @brief The distance of a point @p x of the domain to the @p side face of @p axis, on an annulus along a radius or a circle, else
+    ///        along the axis to the flat face.
+    [[nodiscard]] Real distance_to_face(int axis, int side, std::span<const Real> x) const;
     /// @brief The grid mapping name as given in YAML.
     [[nodiscard]] const std::string& grid_mapping_name() const noexcept { return mapping_name_; }
 
