@@ -12,19 +12,11 @@
 #include <declib/operators/exterior_derivative.hpp>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/auxiliary_space.hpp"
 #include "gemina/discrete/dec_context.hpp"
 #include "gemina/discrete/hodge_options.hpp"
 
 namespace gemina {
-
-bool auxiliary_space_available() noexcept
-{
-#if defined(PETSC_HAVE_HYPRE)
-    return true;
-#else
-    return false;
-#endif
-}
 
 namespace {
 
@@ -91,8 +83,6 @@ struct Preconditioner {
     std::array<Block, 2> blocks;
     std::array<IS, 2> rows{}; // of the nest
     Owned<Mat> d, mass;
-    std::vector<Owned<Mat>> derivatives;
-    std::vector<Owned<Vec>> edges;
 };
 
 PetscErrorCode apply(PC pc, Vec r, Vec y)
@@ -148,80 +138,6 @@ void eliminate(Mat A, const declib::SpacePtr& space)
     IS is = essential(space);
     check(MatZeroRowsColumnsIS(A, is, 1, nullptr, nullptr), "MatZeroRowsColumnsIS");
     check(ISDestroy(&is), "ISDestroy");
-}
-
-void set_default(const std::string& prefix, const char* name, const char* value)
-{
-    const std::string key = "-" + prefix + name;
-    PetscBool set = PETSC_FALSE;
-    check(PetscOptionsHasName(nullptr, nullptr, key.c_str(), &set), "PetscOptionsHasName");
-    if (!set) check(PetscOptionsSetValue(nullptr, key.c_str(), value), "PetscOptionsSetValue");
-}
-
-/// The hypre method for D^T M D + M on the forms of degree @p degree.
-void set_space_pc(Preconditioner& p, KSP ksp, const declib::SpacePtr& space, int degree, const std::string& prefix)
-{
-    const auto& manifold = space->manifold();
-    const int n = manifold.dimension();
-    PC pc = nullptr;
-    check(KSPGetPC(ksp, &pc), "KSPGetPC");
-    if (degree == n) {
-        check(PCSetType(pc, PCJACOBI), "PCSetType");
-        return;
-    }
-#if defined(PETSC_HAVE_HYPRE)
-    const declib::Orientation o = space->type().orientation;
-    check(PCSetType(pc, PCHYPRE), "PCSetType");
-    check(PCHYPRESetType(pc, degree == 0 ? "boomeramg" : degree == 1 ? "ams" : "ads"), "PCHYPRESetType");
-    if (degree == 0) {
-        set_default(prefix, "pc_hypre_boomeramg_strong_threshold", n == 3 ? "0.5" : "0.25");
-        set_default(prefix, "pc_hypre_boomeramg_relax_type_all", "symmetric-SOR/Jacobi");
-        return;
-    }
-    const auto derivative = [&](int j) -> Mat {
-        p.derivatives.emplace_back(declib::ExteriorDerivative::create(manifold.space(j, o))->assemble(MATAIJ));
-        return p.derivatives.back();
-    };
-    check(PCHYPRESetDiscreteGradient(pc, derivative(0)), "PCHYPRESetDiscreteGradient");
-    if (degree == 1) {
-        // The constant fields along the axes, as 1-forms.
-        std::array<Vec, 3> e{};
-        for (int a = 0; a < n; ++a) {
-            const declib::Form f = manifold.space(1, o)->from_function(
-                [a](std::span<const Real>, std::span<Real> v) {
-                    std::ranges::fill(v, 0);
-                    v[static_cast<std::size_t>(a)] = 1;
-                },
-                declib::FieldKind::OneForm);
-            Owned<Vec> v;
-            check(VecDuplicate(f.global_vec(), v.out()), "VecDuplicate");
-            check(VecCopy(f.global_vec(), v), "VecCopy");
-            e[static_cast<std::size_t>(a)] = v;
-            p.edges.push_back(std::move(v));
-        }
-        check(PCHYPRESetEdgeConstantVectors(pc, e[0], e[1], e[2]), "PCHYPRESetEdgeConstantVectors");
-        return;
-    }
-    check(PCHYPRESetDiscreteCurl(pc, derivative(1)), "PCHYPRESetDiscreteCurl");
-    // The vertices, as the array of a vector with one block per vertex.
-    std::vector<PetscScalar> x;
-    PetscInt local = 0;
-    Owned<Vec> all;
-    for (int a = 0; a < n; ++a) {
-        const declib::Form f = manifold.space(0, o)->from_function(
-            [a](std::span<const Real> q, std::span<Real> v) { v[0] = q[static_cast<std::size_t>(a)]; });
-        if (!all) {
-            check(VecGetLocalSize(f.global_vec(), &local), "VecGetLocalSize");
-            x.resize(static_cast<std::size_t>(local * n));
-            check(VecCreateMPIWithArray(PetscObjectComm(reinterpret_cast<PetscObject>(pc)), n, local * n, PETSC_DETERMINE, x.data(), all.out()),
-                  "VecCreateMPIWithArray");
-        }
-        check(VecStrideScatter(f.global_vec(), a, all, INSERT_VALUES), "VecStrideScatter");
-    }
-    check(PCSetCoordinates(pc, n, local, x.data()), "PCSetCoordinates");
-#else
-    (void)p, (void)prefix;
-#endif
 }
 
 } // namespace
@@ -315,7 +231,9 @@ void set_auxiliary_space_preconditioner(KSP ksp, const HodgeProblem& problem, co
         check(KSPSetOperators(h.ksp, h.shell, h.low), "KSPSetOperators");
         check(KSPSetType(h.ksp, KSPCG), "KSPSetType");
         check(KSPSetTolerances(h.ksp, 1e-3, PETSC_DEFAULT, PETSC_DEFAULT, 1000), "KSPSetTolerances");
-        set_space_pc(*p, h.ksp, i == 0 ? S : V, degree - 1 + i, prefix);
+        PC inner = nullptr;
+        check(KSPGetPC(h.ksp, &inner), "KSPGetPC");
+        set_auxiliary_space_pc(inner, i == 0 ? S : V, degree - 1 + i, prefix);
         check(KSPSetFromOptions(h.ksp), "KSPSetFromOptions");
         check(PetscObjectCompose(reinterpret_cast<PetscObject>(pc), ("gemina_block_" + std::to_string(i)).c_str(),
                                  reinterpret_cast<PetscObject>(static_cast<KSP>(h.ksp))),

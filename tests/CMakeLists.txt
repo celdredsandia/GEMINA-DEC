@@ -19,6 +19,7 @@ add_executable(gemina-tests
   test_maxwell.cpp
   test_maxwell_stars.cpp
   test_maxwell_open.cpp
+  test_maxwell_implicit.cpp
   test_dissipative_em.cpp
   test_shallow_water.cpp
   test_lie_poisson_open.cpp

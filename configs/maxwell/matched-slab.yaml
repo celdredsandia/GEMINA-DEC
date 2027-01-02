@@ -1,8 +1,8 @@
 # A pulse crossing a discontinuous impedance-matched slab (eps = mu = 4 for 0.375 < x < 0.625):
 # no reflection in the continuum, so any reflected wave is the interface treatment's error.
 # The pulse shrinks fourfold inside the slab: 10 cells across its width there.
-# The interfaces lie on vertex planes for any multiple of 8 cells; off the planes the error is
-# first order with an erratic constant (8.7e-2, 1.3e-2, 2.2e-2 at 256, 512, 1024 cells for 0.4 < x < 0.6).
+# The interfaces lie on vertex planes for any multiple of 8 cells. Anywhere else the error is of second
+# order too (6.5e-2, 1.6e-2, 3.9e-3 at 256, 512, 1024 cells for 0.4 < x < 0.6).
 mesh:
   dim: 3
   cells: [512, 4, 4]
