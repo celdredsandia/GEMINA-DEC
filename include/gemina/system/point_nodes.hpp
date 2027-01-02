@@ -52,22 +52,6 @@ private:
 };
 
 /**
- * @brief A PointKernel without derivatives, from a callable `operator()(const Real* in, Real* out)`: an
- *        iteration whose result no graph differentiates. Its derivatives throw.
- */
-template <class K>
-class ValueKernelOf final : public PointKernel {
-public:
-    explicit ValueKernelOf(K k) : k_(std::move(k)) {}
-    void eval(const Real* in, Real* out) const override { k_(in, out); }
-    void eval(const Dual*, Dual*) const override { throw Error("a point kernel without derivatives"); }
-    void eval(const HyperDual*, HyperDual*) const override { throw Error("a point kernel without derivatives"); }
-
-private:
-    K k_;
-};
-
-/**
  * @brief How the derivatives of point_nodes() apply their Jacobians.
  *
  * Both give the same exact derivative to round-off; they trade memory for kernel calls.
@@ -128,22 +112,34 @@ struct PointLayout {
 /// @brief What kernel_function() needs beside its kernel.
 struct KernelOptions {
     /// The message for the error number that the kernel returned at the inputs @p x.
-    std::function<std::string(int error, const Real* x)> message;
+    std::function<std::string(int error, const Real* x)> message = {};
     bool iterates = false; ///< it iterates until convergence: kernels for the host call it, those for a GPU contain it
     bool piecewise = false; ///< PointLayout::piecewise
     bool code = true;      ///< false for a kernel that only runs on the host: it is called everywhere
+    std::vector<declib::KernelTable> tables = {}; ///< what the kernel's pointers point into
 };
 
 /// @brief A kernel of `gemina/kernels` as a point function whose code the generated loops contain.
+///
+/// @p device is the kernel for a GPU, whose pointers are to KernelTable::device().
 template <class K>
-[[nodiscard]] std::shared_ptr<const declib::PointFunction> kernel_function(std::string name, const K& k, KernelOptions options = {})
+[[nodiscard]] std::shared_ptr<const declib::PointFunction> kernel_function(std::string name, const K& k, const K& device,
+                                                                           KernelOptions options)
 {
     declib::KernelFunctionOptions o;
     if (options.code) o.headers = kernel_headers();
     o.iterates = options.iterates;
     o.piecewise = options.piecewise;
     o.message = std::move(options.message);
-    return std::make_shared<const declib::KernelFunction<K>>(std::move(name), k, std::move(o));
+    o.tables = std::move(options.tables);
+    return std::make_shared<const declib::KernelFunction<K>>(std::move(name), k, device, std::move(o));
+}
+
+/// @brief The same for a kernel without pointers.
+template <class K>
+[[nodiscard]] std::shared_ptr<const declib::PointFunction> kernel_function(std::string name, const K& k, KernelOptions options = {})
+{
+    return kernel_function(std::move(name), k, k, std::move(options));
 }
 
 /// @brief point_nodes() with the kernel @p k given as a callable (see PointKernelOf).

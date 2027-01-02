@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gemina/core/types.hpp"
+#include "gemina/kernels/gibbs_duhem.hpp"
 #include "gemina/system/point_nodes.hpp"
 #include "gemina/variables/variable_set.hpp"
 
@@ -29,16 +30,8 @@ struct CellThermodynamics {
     std::vector<Real> pressure_temperature; ///< (dp/dT) at fixed rho (rho R for an ideal gas)
 };
 
-/**
- * @brief The first and second derivatives of the density rho(mu, T) and the entropy density
- *        s(mu, T) of the states of FluidHamiltonian::intensive_state() (rho = dp/dmu and
- *        s = dp/dT, so the first derivatives are the Hessian of the pressure p(mu, T)).
- */
-struct IntensiveDerivatives {
-    Real rho_mu = 0, rho_T = 0, s_mu = 0, s_T = 0;
-    Real rho_mumu = 0, rho_muT = 0, rho_TT = 0; ///< second derivatives of rho
-    Real s_mumu = 0, s_muT = 0, s_TT = 0;       ///< second derivatives of s
-};
+/// @brief The derivatives of the states of FluidHamiltonian::intensive_state() in (mu, T).
+using IntensiveDerivatives = kernels::IntensiveDerivatives;
 
 /**
  * @brief A Hamiltonian of a fluid with a mass density and an entropy

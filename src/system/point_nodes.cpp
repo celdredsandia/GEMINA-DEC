@@ -442,7 +442,7 @@ PointJacobians point_jacobians_of(const Config& block)
 const std::vector<declib::KernelHeader>& kernel_headers()
 {
     static const std::vector<declib::KernelHeader> all{gemina_kernels::eos_header(), gemina_kernels::euler_header(),
-                                                       gemina_kernels::metric_header()};
+                                                       gemina_kernels::gibbs_duhem_header(), gemina_kernels::metric_header()};
     return all;
 }
 

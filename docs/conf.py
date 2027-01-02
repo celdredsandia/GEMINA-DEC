@@ -65,7 +65,7 @@ nitpick_ignore_regex = [
     ("cpp:identifier", r"(Dual|HyperDual)"), # its number types, which namespace gemina uses by their names
     ("cpp:identifier", r"(Vec|Mat|MatType|DM|IS|SNES|KSP|MPI_Comm|PetscScalar|PetscReal|PetscInt|Petsc[A-Za-z]+)"),
     ("cpp:identifier", r"YAML(::.*)?"),
-    ("cpp:identifier", r"std::.*"),
+    ("cpp:identifier", r"std::.*|__builtin_.*"),
     ("py:class", r"(argparse|os|pathlib|collections\.abc|typing|numpy)\..*"),
 ]
 

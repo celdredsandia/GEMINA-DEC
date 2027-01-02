@@ -138,16 +138,20 @@ wedges and Lie derivatives, models use:
   the density).
   The kernels in `include/gemina/kernels` are plain types whose text the
   build embeds (`declib_embed_kernel_headers()`), so that the generated
-  loops contain their code and run on a GPU: the closed-form equations of
-  state (`eos.hpp`), the cells of the Euler energy (`euler.hpp`) and the
-  cells and faces of the metric brackets (`metric.hpp`).
+  loops contain their code, also those for a GPU: the equations of state
+  (`eos.hpp`, the table of `mie-gruneisen` as a `declib::KernelTable`), the
+  cells of the Euler energy (`euler.hpp`), the Gibbs–Duhem face values,
+  which invert the equation of state and bisect their quadrature
+  (`gibbs_duhem.hpp`), and the cells and faces of the metric brackets
+  (`metric.hpp`). Loops for the host call the kernels that iterate
+  (`KernelOptions::iterates`) in place of containing them.
   `kernel_function<K>(name, eos, n)` picks the type by dimension and
   `EquationOfState::kernel()`. These headers use the functions of
   `declib/kernel` only, allocate nothing, and return the number of an error
   in place of an exception; the test `kernel-headers/gemina_kernels` checks
-  that. An equation of state without a plain type (`mie-gruneisen`, or one
-  of your own) is called on the host by the same kernels (`CalledEos`), and
-  so are the Gibbs–Duhem face values, which invert it;
+  that. An equation of state of your own without a plain type
+  (`EquationOfState::kernel()`) is called on the host by the same kernels
+  (`CalledEos`);
 - graphs outside the tendency: `ScalarNodes` (statistics: the largest wave
   speed and Mach number, the smallest temperature and pressure) and
   `FormNodes` (the state weights and the cell energy balance of the

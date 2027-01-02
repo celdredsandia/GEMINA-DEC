@@ -10,6 +10,7 @@
 #include <vector>
 
 #include <declib/operators/composed.hpp>
+#include <declib/operators/kernel_function.hpp>
 
 #include "gemina/core/config.hpp"
 #include "gemina/core/dual.hpp"
@@ -19,22 +20,16 @@
 
 namespace gemina {
 
-/**
- * @brief The second and third derivatives of the Helmholtz energy per unit volume F(rho, T):
- *        F_rho = mu, F_T = -s, so that the Hessian of the pressure p(mu, T) = rho mu - F is the
- *        inverse of F's Hessian in rho at fixed T (the Legendre transform in rho).
- */
-struct HelmholtzDerivatives {
-    Real rr = 0, rT = 0, TT = 0;            ///< F_rho rho, F_rho T, F_TT
-    Real rrr = 0, rrT = 0, rTT = 0, TTT = 0; ///< the third derivatives
-};
+/// @brief The derivatives of the Helmholtz energy per unit volume (EquationOfState::helmholtz()).
+using HelmholtzDerivatives = kernels::HelmholtzDerivatives;
 
 /// @brief The point values of an equation of state at (rho, eta) (EquationOfState::point_values()).
 template <class S>
 using EosPointValues = kernels::PointValues<S>;
 
 /// @brief The equations of state that generated kernels can contain; empty (monostate) for one that is called.
-using KernelEos = std::variant<std::monostate, kernels::IdealGas, kernels::Nasg, kernels::VanDerWaals, kernels::Jwl>;
+using KernelEos = std::variant<std::monostate, kernels::IdealGas, kernels::Nasg, kernels::VanDerWaals, kernels::Jwl,
+                               kernels::MieGruneisen>;
 
 /**
  * @brief A complete equation of state: the specific internal energy e as a
@@ -148,6 +143,16 @@ public:
     /// @brief The equation of state as a plain type for generated kernels (GPUs included), with the values of
     ///        evaluate(), response() and point_values(). Empty by default: kernels then call this object on the host.
     [[nodiscard]] virtual KernelEos kernel() const { return {}; }
+    /// @brief kernel() with its pointers to KernelTable::device() of tables().
+    [[nodiscard]] virtual KernelEos device_kernel() const { return kernel(); }
+    /// @brief The tables that kernel() points into.
+    [[nodiscard]] virtual std::vector<declib::KernelTable> tables() const { return {}; }
+
+    /// @brief The message for a density that kernel() has no values at (in_table() is false).
+    [[nodiscard]] virtual std::string outside(Real rho) const
+    {
+        return type() + ": density " + std::to_string(rho) + " outside the equation of state";
+    }
 
     /**
      * @brief The specific internal energy e(rho, eta) as an expression of two value forms of one
@@ -264,6 +269,24 @@ struct CalledEos {
         eos->response(rho, eta, c2, cv, pT);
     }
     [[nodiscard]] bool entropy(Real rho, Real p, Real& eta) const { return eos->entropy(rho, p, eta); }
+    [[nodiscard]] Real entropy_at_temperature(Real rho, Real T) const { return eos->entropy_at_temperature(rho, T); }
+    [[nodiscard]] Real isothermal_stiffness(Real rho, Real T) const { return eos->isothermal_stiffness(rho, T); }
+    void pressure_and_potential(Real rho, Real eta, Real& p, Real& mu) const { eos->pressure_and_potential(rho, eta, p, mu); }
+    [[nodiscard]] Real pressure(Real rho, Real eta, Real T) const
+    {
+        Real gamma, R;
+        if (eos->ideal_gas(gamma, R)) return rho * R * T;
+        Real e, t, p;
+        eos->evaluate(rho, eta, e, t, p);
+        return p;
+    }
+    [[nodiscard]] Real cold_pressure(Real rho) const { return eos->cold_pressure(rho); }
+    [[nodiscard]] Real min_density() const { return eos->min_density(); }
+    [[nodiscard]] Real max_density() const { return eos->max_density(); }
+    [[nodiscard]] bool intensive_state(Real mu, Real T, Real& rho, Real& eta) const { return eos->intensive_state(mu, T, rho, eta); }
+    [[nodiscard]] bool helmholtz(Real rho, Real T, HelmholtzDerivatives& h) const { return eos->helmholtz(rho, T, h); }
+    /// The object throws its own message (EquationOfState::outside()).
+    [[nodiscard]] bool in_table(Real) const { return true; }
 };
 
 } // namespace gemina
