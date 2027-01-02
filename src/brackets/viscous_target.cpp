@@ -66,137 +66,21 @@ struct Layout {
     [[nodiscard]] std::size_t L(std::size_t e) const { return Y(k()) + e; }
 };
 
-/// The face's secant mobility for the target: from the means of the cells' K^-1 (k (k + 1) / 2), the jumps z of the
-/// entropy variables (k) and d of the conservative variables (k), the difference dF of the central and the Lie-Poisson
-/// flux (k) and the weight w = |f| W; the k^2 entries of w L and the flux -w L z of the bracket on dS (k).
-///
-/// The target adds dF to the diffusive flux w [U]. The secant mobility reproduces the sum where it produces entropy
-/// (z . d > 0) and is the mean mobility elsewhere.
-struct TargetFaceKernel {
-    int n = 1;
-
-    void operator()(const Real* in, Real* out) const
-    {
-        const int k = n + 2, t = k * (k + 1) / 2;
-        const Real *z = in + t, *jump = z + k, *dF = jump + k, w = dF[k];
-        std::array<Real, 25> L{};
-        std::array<Real, 5> d{};
-        detail::from_triangle(k, in, L.data());
-        for (int i = 0; i < k; ++i) d[i] = jump[i] + (w > 0 ? dF[i] / w : 0);
-        detail::secant_update(k, L.data(), z, d.data());
-        for (int i = 0; i < k; ++i) {
-            Real v = 0;
-            for (int j = 0; j < k; ++j) {
-                v += L[i * k + j] * z[j];
-                out[i * k + j] = w * L[i * k + j];
-            }
-            out[k * k + i] = -w * v;
-        }
-    }
-};
-
-/// The entropy bound of a cell inside a step, E - |m|^2 / (2 rho) >= U(rho, sigma_min rho), a concave condition on
-/// the cell integrals U = (rho, m, E).
-struct EntropyBound {
-    const FluidHamiltonian* fluid = nullptr;
-    int n = 1;
-
-    [[nodiscard]] bool holds(const Real* U, Real volume, Real smin) const
-    {
-        if (!(U[0] > 0)) return false;
-        Real m2 = 0;
-        for (int a = 0; a < n; ++a) m2 += U[1 + a] * U[1 + a];
-        const Real kinetic = 0.5 * m2 / U[0], internal = U[n + 1] - kinetic, w = 1 / volume;
-        const Real bound = volume * fluid->internal_energy(U[0] * w, smin * U[0] * w);
-        return internal - bound + 1e-13 * std::abs(internal) +
-                   8 * std::numeric_limits<Real>::epsilon() * (std::abs(U[n + 1]) + kinetic) >= 0;
-    }
-};
-
-/// 1 where the bound holds, 0 elsewhere: inputs U (k), the volume, sigma_min.
-struct BoundKernel {
-    EntropyBound bound;
-    void operator()(const Real* in, Real* out) const
-    {
-        const int k = bound.n + 2;
-        out[0] = bound.holds(in, in[k], in[k + 1]) ? 1 : 0;
-    }
-};
-
-/// The largest factors in [0, 1] of the antidiffusive fluxes through a cell's two faces along an axis (incidence +1,
-/// then -1) for which the low-order state plus 2 n dt times each flux keeps the bound: found by bisection with values
-/// of the internal energy only. Inputs: the low-order state (k), the mean S (k) and the difference D (k) of the two
-/// fluxes (one of them is zero at a wall), the volume, sigma_min, dt, whether the low-order state keeps the bound, half
-/// the number of interior faces and the sum of their incidences.
-struct StepLimiterKernel {
-    EntropyBound bound;
-
-    void operator()(const Real* in, Real* out) const
-    {
-        const int k = bound.n + 2;
-        const Real *UL = in, *S = in + k, *D = S + k, *rest = D + k;
-        const Real volume = rest[0], smin = rest[1], dt = rest[2], share = rest[4], balance = rest[5];
-        const bool ok = rest[3] != 0;
-        const auto side = [&](Real incidence, Real mean, Real difference) -> Real {
-            std::array<Real, 5> P{}, U{};
-            bool any = false;
-            for (int i = 0; i < k; ++i) {
-                P[i] = 2.0 * bound.n * dt * incidence * (mean * S[i] + difference * D[i]);
-                any = any || P[i] != 0;
-            }
-            if (!any) return 1;
-            if (!ok) return 0;
-            Real t = 1;
-            if (P[0] < 0) t = std::min(t, (UL[0] - 1e-12 * std::abs(UL[0])) / (-P[0]));
-            t = std::clamp<Real>(t, 0, 1);
-            const auto good = [&](Real s) {
-                for (int i = 0; i < k; ++i) U[i] = UL[i] + s * P[i];
-                return bound.holds(U.data(), volume, smin);
-            };
-            if (good(t)) return t;
-            Real lo = 0, hi = t;
-            for (int it = 0; it < 40; ++it) {
-                const Real mid = 0.5 * (lo + hi);
-                (good(mid) ? lo : hi) = mid;
-            }
-            return lo;
-        };
-        out[0] = out[1] = 1;
-        if (share > 0.75) {
-            out[0] = side(1, 1, 0.5);
-            out[1] = side(-1, 1, -0.5);
-        } else if (share > 0.25) {
-            if (balance > 0) out[0] = side(1, 2, 0);
-            else out[1] = side(-1, 2, 0);
-        }
-    }
-};
-
-/// The entropy of a cell from its state U = (rho, m, E) (k), its volume and a guess: the cell integral, and 1 where the
-/// equation of state has no such state (the guess is then returned), 0 elsewhere.
-struct EntropyOfStateKernel {
-    const FluidHamiltonian* fluid = nullptr;
-    int n = 1;
-
-    void operator()(const Real* in, Real* out) const
-    {
-        const Real rho = in[0], volume = in[n + 2], guess = in[n + 3], w = 1 / volume;
-        Real m2 = 0, s = std::numeric_limits<Real>::quiet_NaN();
-        for (int a = 0; a < n; ++a) m2 += in[1 + a] * in[1 + a];
-        if (rho > 0) s = fluid->entropy_at_energy(rho * w, (in[n + 1] - 0.5 * m2 / rho) * w, guess * w) * volume;
-        out[1] = std::isfinite(s) ? 0 : 1;
-        out[0] = std::isfinite(s) ? s : guess;
-    }
-};
-
-template <class K>
 std::vector<declib::Expr> value_nodes(const std::string& name, const std::vector<declib::Expr>& in, const declib::SpacePtr& V,
-                                      std::size_t outputs, K k)
+                                      std::size_t outputs, std::shared_ptr<const declib::PointFunction> f)
 {
     return point_nodes(name, in,
                        PointLayout{std::vector<int>(in.size(), 1), std::vector<declib::SpacePtr>(outputs, V),
                                    std::vector<int>(outputs, 1)},
-                       std::make_shared<const ValueKernelOf<K>>(std::move(k)));
+                       std::move(f));
+}
+
+/// The options of a kernel that iterates.
+KernelOptions iterates()
+{
+    KernelOptions o;
+    o.iterates = true;
+    return o;
 }
 
 declib::StencilValue number(const Values& v, Real c) { return v[0].stencil()->constant(c); }
@@ -377,7 +261,7 @@ void ViscousRegularization::prepare_target(const State& x, const Gradient& dH, c
         const auto central = central_fluxes(q.u, q.th[0], q.th[5], q.th[4]);
         for (std::size_t i = 0; i < k; ++i) in.push_back(vw::multiply(o.inside, central[i] - v[3][i]));
         in.push_back(base);
-        const auto face = value_nodes("guermond-popov face mobility", in, o.F, k * k + k, TargetFaceKernel{o.n});
+        const auto face = value_nodes("guermond-popov face mobility", in, o.F, k * k + k, kernel_function<kernels::TargetFace>("target face", o.n));
         std::vector<declib::Expr> y{nu.nu, nu.factor ? nu.factor : declib::Expr::constant(vw::constant(o.F, 1), "1"),
                                     q.r, chain.invT, chain.rT, q.th[0], q.th[5], q.th[3]};
         y.insert(y.end(), chain.u.begin(), chain.u.end());
@@ -530,7 +414,7 @@ void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const
     // scheme at x0, U_L = U0 + dt (rem0 + d(flux0)), flux0 = -F*_0 + Y1_0, plus dt (rem - rem0). The face flux
     // becomes flux0 + theta A, A = (-F* + c_H Y1) - flux0, with theta the largest value in [0, 1] for which
     // U_L + 2 n dt inc theta A keeps rho > 0 and s >= sigma_min rho in both cells of the face: the update is
-    // the mean of these states over the cell's faces (StepLimiterKernel).
+    // the mean of these states over the cell's faces (kernels::StepLimiter).
     // c_H and sigma_min are those of x0, and from the fourth sweep on theta does not increase, so that the
     // iteration settles.
     const auto& o = *ops_;
@@ -596,7 +480,6 @@ void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const
         {&A, t.star.get(), &rem, &start.U, &start.low, &start.rem, &start.flux, &start.factor, &start.bounds}, "sweep of a step",
         [&](const auto& v) {
             const declib::Expr &cH = v[7][0], &smin = v[8][0], &dt = v[8][2];
-            const EntropyBound bound{fluid_, o.n};
             // The antidiffusive flux and the low-order state of the sweep.
             std::vector<declib::Expr> flux, low;
             for (std::size_t i = 0; i < k; ++i) {
@@ -605,7 +488,8 @@ void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const
             }
             std::vector<declib::Expr> in = low;
             in.insert(in.end(), {o.volume, smin});
-            const declib::Expr ok = value_nodes("entropy bound", in, o.C, 1, BoundKernel{bound})[0];
+            const declib::Expr ok = value_nodes("entropy bound", in, o.C, 1,
+                                                kernel_function<kernels::EntropyBound>("entropy bound", fluid_->eos(), o.n))[0];
             // Along every axis a cell has a face with incidence +1 and one with -1 (one of them at a wall): their
             // fluxes are S + D / 2 and S - D / 2 from the mean S and the difference D = d(y) of the face values.
             declib::Expr theta;
@@ -615,7 +499,8 @@ void ViscousRegularization::step_limit(const State& x, const Gradient& dH, const
                 for (const auto& f : y) cell.push_back((*o.meanT)(f));
                 for (const auto& f : y) cell.push_back((*o.d)(f));
                 cell.insert(cell.end(), {o.volume, smin, dt, ok, o.share[b], o.balance[b]});
-                const auto factor = value_nodes("step limiter", cell, o.C, 2, StepLimiterKernel{bound});
+                const auto factor = value_nodes("step limiter", cell, o.C, 2,
+                                                kernel_function<kernels::StepLimiter>("step limiter", fluid_->eos(), o.n, iterates()));
                 // theta of a face: the smaller of the values of its two cells (the jump is the value at incidence +1
                 // minus the one at -1).
                 const declib::Expr low_side = (*o.mean)(factor[0]) + 0.5 * o.inner_jump(factor[0]);
@@ -670,7 +555,8 @@ void ViscousRegularization::subcycle_low_order(const State& x, Real budget) cons
             const declib::MultiForm& e = t.graphs({&U, &s}, "entropy of a substep", [&](const auto& v) {
                 std::vector<declib::Expr> in = v[0];
                 in.insert(in.end(), {o.volume, v[1][0]});
-                return value_nodes("entropy of a state", in, o.C, 2, EntropyOfStateKernel{fluid_, o.n});
+                return value_nodes("entropy of a state", in, o.C, 2,
+                                   kernel_function<kernels::EntropyOfState>("entropy of a state", fluid_->eos(), o.n, iterates()));
             });
             VecCopy(e[0].global_vec(), s[0].global_vec());
             bad = sum(e[1]);
@@ -709,7 +595,7 @@ void ViscousRegularization::subcycle_low_order(const State& x, Real budget) cons
                 for (const auto& p : o.pick) u.push_back((*p)(uM));
                 const declib::Expr speed = point_nodes("viscous-regularization wave speed", {uM, th[2], th[1]},
                                                        PointLayout{{o.n, 1, 1}, {o.C}, {1}, point_jacobians_},
-                                                       detail::WaveSpeedKernel{o.n, "viscous-regularization"})[0];
+                                                       detail::wave_speed("viscous-regularization", o.n))[0];
                 const declib::Expr base = vw::multiply(vw::multiply(o.weight, o.distance), o.face_max(c_max_ * speed));
                 const auto central = central_fluxes(u, th[0], th[5], th[4]);
                 std::vector<declib::Expr> density{th[0]}, y;

@@ -216,7 +216,7 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \end{column}
 \begin{column}{.46\textwidth}\includegraphics[width=\linewidth]{weights}\end{column}
 \end{columns}
-\src{One-dimensional model with a fourth-order star and 50\,\% temperature variation. W4 is not in GEMINA-DEC yet.}
+\src{One-dimensional model with a fourth-order star and 50\,\% temperature variation. In GEMINA-DEC W4 is \code{temperature: vertices}.}
 \end{frame}
 
 \begin{frame}{Stage 6: the damping heats the medium, and that costs high order}
@@ -228,6 +228,20 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Fourier's law: second order with every star. The entropy grew in every step, also from a hot spot of one cell.
 \end{itemize}
 \src{GEMINA-DEC, periodic box, RK4 with small steps. Left and middle: all processes. Middle: solid, the energy's star in the bracket; dashed, the diagonal star.}
+\end{frame}
+
+\begin{frame}{The temperature at the vertices gives high order back}
+\[
+M=\sum_vM_v,\quad M_v\ge0:\qquad (A,G)=\sum_k\hat C_k\sum_v\tfrac1{T_v}\bigl(a_{s,v}F_k-T_vG_k(a)\bigr)\T M_v\bigl(g_{s,v}F_k-T_vG_k(g)\bigr)
+\]
+\centering\includegraphics[width=.62\linewidth]{bracket_vertices}
+
+\begin{itemize}\small
+\item $T_v$ cancels, so the fields don't feel $T$. Symmetry, energy and entropy growth stay exact.
+\item $T$ from 1 to 6, $N=40$: the error of collocation 4 falls by a factor of 69, that of collocation 6 by 19\,000, at about the same cost per step.
+\item Heat conduction stays of second order, and polarization relaxation keeps one temperature per edge.
+\end{itemize}
+\src{GEMINA-DEC, periodic box, Ohmic conduction and magnetization relaxation in a hot spot, $t=0.2$. Left: $T$ from 1 to 6. Right: $N=20$.}
 \end{frame}
 
 \begin{frame}{Stiff conduction: exact energy or strong damping, not both}
@@ -274,7 +288,7 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Wavy grid with walls: metric-averaged from the dual side for errors above $10^{-3}$
 \item Impose walls before inverting the star
 \item Use symmetric stars only
-\item The energy's star in the metric bracket too
+\item The energy's star in the metric bracket too, and the temperature at the vertices if the star is of high order
 \item Dissipation: RK4 or a split step for $\sigma\dt/\varepsilon\lesssim0.1$, energy-conserving to about 4, SDIRK2 beyond
 \end{itemize}
 \end{column}
@@ -284,7 +298,7 @@ On to stage 2: diagonal, Whitney, metric-averaged, \code{Full} 4, collocation 4 
 \item Timings on several cores; a preconditioned implicit step
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
-\item More than second order when $T$ varies: W4 needs an addition to DecLib++
+\item More than second order for heat conduction
 \item An explicit step that keeps the diffusion of $B$ in good conductors
 \item A conductivity that varies in space
 \end{itemize}

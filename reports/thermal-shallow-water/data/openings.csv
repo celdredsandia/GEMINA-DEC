@@ -83,18 +83,6 @@ hump | LP weno5 | 64,hump,LP weno5,64,ok,239,14.76,,,,1.492798e+00,4.227888e-01,
 "disc leaves | LP weno5, velocity gradient | 64",disc leaves,"LP weno5, velocity gradient",64,ok,326,87.21,2.798305e-04,3.284548e-04,3.097471e-04,,,5.820192e-08,1.992411e-08
 "disc enters | LP weno5, velocity gradient | 64",disc enters,"LP weno5, velocity gradient",64,ok,326,68.09,1.063822e-03,1.112609e-03,1.058495e-03,,,-4.547010e-08,-1.218622e-08
 "hump | LP weno5, velocity gradient | 64",hump,"LP weno5, velocity gradient",64,ok,239,16.51,,,,1.497510e+00,4.266647e-01,9.983960e-09,1.929704e-08
-"jet, transmissive | LP weno7-z, order 4 velocity | 32","jet, transmissive","LP weno7-z, order 4 velocity",32,ok,352,16.65,1.493304e-01,1.471500e-01,3.233418e+00,,,3.186233e-07,1.790360e-06
-"jet, inflow | LP weno7-z, order 4 velocity | 32","jet, inflow","LP weno7-z, order 4 velocity",32,ok,352,19.32,6.893032e-04,6.555945e-04,1.254487e-02,,,-3.581576e-09,-1.875434e-09
-"uniform flow, inflow | LP weno7-z, order 4 velocity | 32","uniform flow, inflow","LP weno7-z, order 4 velocity",32,ok,425,12.8,2.707784e-05,2.585342e-05,1.852674e-04,,,1.985016e-10,4.154418e-10
-"disc leaves | LP weno7-z, order 4 velocity | 32",disc leaves,"LP weno7-z, order 4 velocity",32,ok,163,14.97,7.932598e-04,8.436630e-04,7.860816e-04,,,2.370112e-07,8.311580e-08
-"disc enters | LP weno7-z, order 4 velocity | 32",disc enters,"LP weno7-z, order 4 velocity",32,ok,163,11.72,9.599364e-03,9.328509e-03,1.819014e-02,,,-2.001185e-07,-6.993318e-08
-"hump | LP weno7-z, order 4 velocity | 32",hump,"LP weno7-z, order 4 velocity",32,ok,120,4.15,,,,3.823525e+00,2.427115e+00,-1.999223e-07,-4.066872e-07
-"jet, transmissive | LP weno7-z, order 4 velocity | 64","jet, transmissive","LP weno7-z, order 4 velocity",64,ok,704,76.5,9.782106e-02,9.677462e-02,2.035472e+00,,,1.215067e-06,-5.861517e-04
-"jet, inflow | LP weno7-z, order 4 velocity | 64","jet, inflow","LP weno7-z, order 4 velocity",64,ok,704,85.34,1.040653e-04,1.008463e-04,2.826246e-03,,,-5.677474e-10,-1.730465e-10
-"uniform flow, inflow | LP weno7-z, order 4 velocity | 64","uniform flow, inflow","LP weno7-z, order 4 velocity",64,ok,851,90.69,7.745169e-05,6.004344e-05,1.255800e-03,,,2.289720e-12,1.818085e-11
-"disc leaves | LP weno7-z, order 4 velocity | 64",disc leaves,"LP weno7-z, order 4 velocity",64,ok,326,99.53,7.976686e-03,7.962700e-03,2.069002e-02,,,-1.089594e-07,-3.563073e-07
-"disc enters | LP weno7-z, order 4 velocity | 64",disc enters,"LP weno7-z, order 4 velocity",64,ok,326,108.93,1.564014e-02,1.535166e-02,4.039987e-02,,,-5.873161e-07,-2.080087e-06
-"hump | LP weno7-z, order 4 velocity | 64",hump,"LP weno7-z, order 4 velocity",64,ok,239,44.95,,,,5.147821e+02,7.636332e+01,-1.931907e-05,-7.486934e-05
 "jet, transmissive | LP weno5, order 4 velocity | 32","jet, transmissive","LP weno5, order 4 velocity",32,ok,352,9.93,1.081916e-01,1.066046e-01,2.341282e+00,,,2.504610e-08,7.898266e-07
 "jet, inflow | LP weno5, order 4 velocity | 32","jet, inflow","LP weno5, order 4 velocity",32,ok,352,11.9,5.061594e-04,4.975996e-04,8.440517e-03,,,-4.151112e-09,-3.149878e-09
 "jet, inflow | LP weno5, order 4 velocity, star | 32","jet, inflow","LP weno5, order 4 velocity, star",32,ok,352,11.95,4.592273e-04,4.455209e-04,1.699594e-02,,,-2.392798e-09,-4.893067e-08
@@ -131,3 +119,51 @@ hump | LP weno5 | 64,hump,LP weno5,64,ok,239,14.76,,,,1.492798e+00,4.227888e-01,
 "hump | LP weno5, order 4 velocity, velocity gradient | 64",hump,"LP weno5, order 4 velocity, velocity gradient",64,ok,239,23.92,,,,4.316148e+02,6.843289e+01,-1.402100e-05,-4.864322e-05
 "disc enters | LP weno5, order 4 velocity, star | 64",disc enters,"LP weno5, order 4 velocity, star",64,ok,326,81.46,1.065023e-03,1.109944e-03,1.064851e-03,,,-4.527087e-08,-1.167170e-08
 "hump | LP weno5, order 4 velocity, star | 64",hump,"LP weno5, order 4 velocity, star",64,ok,239,17.31,,,,2.011553e+03,8.811307e+02,-1.265362e-04,1.013503e-01
+"jet, inflow | LP weno5, order 4 velocity, characteristic | 32","jet, inflow","LP weno5, order 4 velocity, characteristic",32,ok,352,9.21,1.735509e-04,1.682893e-04,3.606950e-03,,,-3.342094e-09,-2.123155e-09
+"jet, inflow | LP weno7-z, order 4 velocity | 32","jet, inflow","LP weno7-z, order 4 velocity",32,ok,352,9.35,5.226842e-04,5.115090e-04,8.620186e-03,,,-3.597778e-09,-1.935559e-09
+"jet, inflow | LP weno5, characteristic | 32","jet, inflow","LP weno5, characteristic",32,ok,352,9.84,1.336042e-03,1.319135e-03,2.029633e-02,,,-4.111090e-09,-3.277279e-07
+"jet, inflow | LP weno7-z, order 4 velocity, characteristic | 32","jet, inflow","LP weno7-z, order 4 velocity, characteristic",32,ok,352,13.28,1.746803e-04,1.691958e-04,3.623015e-03,,,-3.755062e-09,-3.044276e-09
+"jet, transmissive | LP weno5, characteristic | 32","jet, transmissive","LP weno5, characteristic",32,ok,352,6.35,1.360121e-03,1.342926e-03,2.043323e-02,,,-6.849339e-09,-3.605213e-07
+"jet, transmissive | LP weno7-z, order 4 velocity | 32","jet, transmissive","LP weno7-z, order 4 velocity",32,ok,352,8.6,1.369426e-01,1.347721e-01,3.084525e+00,,,2.253260e-07,1.326505e-06
+"jet, transmissive | LP weno5, order 4 velocity, characteristic | 32","jet, transmissive","LP weno5, order 4 velocity, characteristic",32,ok,352,8.5,6.661774e-03,6.578305e-03,9.322516e-02,,,-4.502963e-09,-2.366046e-09
+"jet, transmissive | LP weno7-z, order 4 velocity, characteristic | 32","jet, transmissive","LP weno7-z, order 4 velocity, characteristic",32,ok,352,9.44,6.706233e-03,6.623991e-03,9.388431e-02,,,-5.051925e-09,-3.575366e-09
+"uniform flow, inflow | LP weno5, characteristic | 32","uniform flow, inflow","LP weno5, characteristic",32,ok,425,7.62,3.428663e-04,4.412819e-04,2.408950e-03,,,-4.734900e-10,-1.097110e-08
+"uniform flow, inflow | LP weno7-z, order 4 velocity | 32","uniform flow, inflow","LP weno7-z, order 4 velocity",32,ok,425,10.1,1.803346e-05,2.104351e-05,1.661228e-04,,,1.849085e-10,3.960054e-10
+"uniform flow, inflow | LP weno5, order 4 velocity, characteristic | 32","uniform flow, inflow","LP weno5, order 4 velocity, characteristic",32,ok,425,11.68,1.473278e-05,1.884864e-05,1.506204e-04,,,1.248649e-10,2.620977e-10
+"uniform flow, inflow | LP weno7-z, order 4 velocity, characteristic | 32","uniform flow, inflow","LP weno7-z, order 4 velocity, characteristic",32,ok,425,10.82,1.499110e-05,1.921298e-05,1.516963e-04,,,8.294680e-11,2.264159e-10
+"disc leaves | LP weno7-z, order 4 velocity | 32",disc leaves,"LP weno7-z, order 4 velocity",32,ok,163,9.89,7.932587e-04,8.436622e-04,7.860802e-04,,,2.372972e-07,8.287783e-08
+"disc leaves | LP weno5, characteristic | 32",disc leaves,"LP weno5, characteristic",32,ok,163,9.79,7.958923e-04,8.497454e-04,7.896912e-04,,,2.308270e-07,7.202189e-08
+"disc leaves | LP weno5, order 4 velocity, characteristic | 32",disc leaves,"LP weno5, order 4 velocity, characteristic",32,ok,163,11.1,7.953713e-04,8.503108e-04,7.904994e-04,,,2.321737e-07,7.339368e-08
+"disc enters | LP weno5, characteristic | 32",disc enters,"LP weno5, characteristic",32,ok,163,10.32,2.095480e-03,2.192793e-03,2.097563e-03,,,-1.786398e-07,-5.339914e-08
+"disc enters | LP weno7-z, order 4 velocity | 32",disc enters,"LP weno7-z, order 4 velocity",32,ok,163,10.91,2.093482e-03,2.191016e-03,2.096433e-03,,,-1.728517e-07,-4.288438e-08
+"disc leaves | LP weno7-z, order 4 velocity, characteristic | 32",disc leaves,"LP weno7-z, order 4 velocity, characteristic",32,ok,163,12.97,7.914911e-04,8.452145e-04,7.871317e-04,,,2.319375e-07,7.341015e-08
+"hump | LP weno7-z, order 4 velocity | 32",hump,"LP weno7-z, order 4 velocity",32,ok,120,3.43,,,,3.821221e+00,2.425704e+00,-1.996975e-07,-4.062331e-07
+"hump | LP weno5, characteristic | 32",hump,"LP weno5, characteristic",32,ok,120,3.62,,,,1.907210e-01,-7.559470e-02,6.765673e-09,8.620654e-09
+"disc enters | LP weno5, order 4 velocity, characteristic | 32",disc enters,"LP weno5, order 4 velocity, characteristic",32,ok,163,11.83,2.094744e-03,2.193108e-03,2.097463e-03,,,-1.773270e-07,-4.996203e-08
+"hump | LP weno5, order 4 velocity, characteristic | 32",hump,"LP weno5, order 4 velocity, characteristic",32,ok,120,4.41,,,,1.140103e-01,-4.089793e-02,5.874699e-10,-3.814183e-09
+"hump | LP weno7-z, order 4 velocity, characteristic | 32",hump,"LP weno7-z, order 4 velocity, characteristic",32,ok,120,5.51,,,,1.139581e-01,-4.086821e-02,5.732101e-10,-3.842744e-09
+"disc enters | LP weno7-z, order 4 velocity, characteristic | 32",disc enters,"LP weno7-z, order 4 velocity, characteristic",32,ok,163,14.71,2.093469e-03,2.191172e-03,2.096943e-03,,,-1.773215e-07,-4.990044e-08
+"jet, inflow | LP weno7-z, order 4 velocity | 64","jet, inflow","LP weno7-z, order 4 velocity",64,ok,704,68.23,9.144091e-05,8.925093e-05,2.173316e-03,,,-5.644488e-10,-1.672511e-10
+"jet, inflow | LP weno5, order 4 velocity, characteristic | 64","jet, inflow","LP weno5, order 4 velocity, characteristic",64,ok,704,77.06,3.673431e-05,3.522349e-05,8.555239e-04,,,-5.005827e-10,-1.208031e-10
+"jet, inflow | LP weno7-z, order 4 velocity, characteristic | 64","jet, inflow","LP weno7-z, order 4 velocity, characteristic",64,ok,704,80.45,3.704537e-05,3.550820e-05,8.611214e-04,,,-5.117661e-10,-1.460684e-10
+"jet, inflow | LP weno5, characteristic | 64","jet, inflow","LP weno5, characteristic",64,ok,704,82.13,2.894691e-04,2.857481e-04,5.065146e-03,,,-2.645300e-10,-1.295178e-08
+"jet, transmissive | LP weno7-z, order 4 velocity | 64","jet, transmissive","LP weno7-z, order 4 velocity",64,ok,704,50.65,9.786133e-02,9.570095e-02,1.944002e+00,,,5.704994e-09,-2.066142e-04
+"jet, transmissive | LP weno5, characteristic | 64","jet, transmissive","LP weno5, characteristic",64,ok,704,53.37,2.936563e-04,2.898855e-04,5.077480e-03,,,-4.132302e-10,-1.368840e-08
+"jet, transmissive | LP weno5, order 4 velocity, characteristic | 64","jet, transmissive","LP weno5, order 4 velocity, characteristic",64,ok,704,67.33,3.559058e-03,3.514198e-03,5.005325e-02,,,-6.742055e-10,-2.137581e-10
+"jet, transmissive | LP weno7-z, order 4 velocity, characteristic | 64","jet, transmissive","LP weno7-z, order 4 velocity, characteristic",64,ok,704,74.39,3.601474e-03,3.557840e-03,5.068145e-02,,,-7.260278e-10,-3.186327e-10
+"uniform flow, inflow | LP weno5, characteristic | 64","uniform flow, inflow","LP weno5, characteristic",64,ok,851,61.69,8.007893e-05,1.059197e-04,5.747702e-04,,,-3.957174e-11,-6.354980e-10
+"uniform flow, inflow | LP weno7-z, order 4 velocity | 64","uniform flow, inflow","LP weno7-z, order 4 velocity",64,ok,851,77.42,3.878769e-06,4.849269e-06,4.172050e-05,,,1.178511e-11,2.603780e-11
+"uniform flow, inflow | LP weno5, order 4 velocity, characteristic | 64","uniform flow, inflow","LP weno5, order 4 velocity, characteristic",64,ok,851,81.78,3.715940e-06,4.754501e-06,3.972061e-05,,,9.701530e-12,2.179677e-11
+"uniform flow, inflow | LP weno7-z, order 4 velocity, characteristic | 64","uniform flow, inflow","LP weno7-z, order 4 velocity, characteristic",64,ok,851,77.29,3.724997e-06,4.767995e-06,3.980630e-05,,,8.310365e-12,2.140956e-11
+"disc leaves | LP weno5, characteristic | 64",disc leaves,"LP weno5, characteristic",64,ok,326,67.65,2.946983e-04,3.122071e-04,2.935248e-04,,,5.655440e-08,1.701964e-08
+"disc leaves | LP weno7-z, order 4 velocity | 64",disc leaves,"LP weno7-z, order 4 velocity",64,ok,326,72.12,2.920902e-04,3.089245e-04,2.907469e-04,,,5.827004e-08,1.989922e-08
+"disc leaves | LP weno5, order 4 velocity, characteristic | 64",disc leaves,"LP weno5, order 4 velocity, characteristic",64,ok,326,84.85,2.946047e-04,3.123152e-04,2.936388e-04,,,5.688869e-08,1.737324e-08
+"disc leaves | LP weno7-z, order 4 velocity, characteristic | 64",disc leaves,"LP weno7-z, order 4 velocity, characteristic",64,ok,326,85.96,2.918239e-04,3.091627e-04,2.910060e-04,,,5.687739e-08,1.736039e-08
+"disc enters | LP weno7-z, order 4 velocity | 64",disc enters,"LP weno7-z, order 4 velocity",64,ok,326,83.61,1.063998e-03,1.111603e-03,1.064745e-03,,,-4.527587e-08,-1.174094e-08
+"disc enters | LP weno5, characteristic | 64",disc enters,"LP weno5, characteristic",64,ok,326,88.12,1.063877e-03,1.111193e-03,1.064512e-03,,,-4.666289e-08,-1.424680e-08
+"hump | LP weno7-z, order 4 velocity | 64",hump,"LP weno7-z, order 4 velocity",64,ok,239,14.11,,,,5.846341e+02,7.538395e+01,-2.593655e-05,-1.133140e-04
+"hump | LP weno5, characteristic | 64",hump,"LP weno5, characteristic",64,ok,239,20.33,,,,1.419992e-01,-7.714862e-02,6.073766e-10,5.747821e-10
+"hump | LP weno5, order 4 velocity, characteristic | 64",hump,"LP weno5, order 4 velocity, characteristic",64,ok,239,28.26,,,,9.394344e-02,-4.336469e-02,1.760307e-10,-2.904720e-10
+"hump | LP weno7-z, order 4 velocity, characteristic | 64",hump,"LP weno7-z, order 4 velocity, characteristic",64,ok,239,24.75,,,,9.397202e-02,-4.340121e-02,1.745526e-10,-2.934490e-10
+"disc enters | LP weno5, order 4 velocity, characteristic | 64",disc enters,"LP weno5, order 4 velocity, characteristic",64,ok,326,95.8,1.063659e-03,1.111286e-03,1.064482e-03,,,-4.633866e-08,-1.340733e-08
+"disc enters | LP weno7-z, order 4 velocity, characteristic | 64",disc enters,"LP weno7-z, order 4 velocity, characteristic",64,ok,326,93.48,1.064009e-03,1.111622e-03,1.064855e-03,,,-4.633911e-08,-1.340609e-08

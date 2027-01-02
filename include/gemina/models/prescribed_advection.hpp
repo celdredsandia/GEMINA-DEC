@@ -245,6 +245,8 @@ private:
     /// Discretize X at @p t (a time-dependent velocity or an advected density only).
     void set_time(Real t) const;
     /// The velocity (or mass flux) X at @p t into @p X, with its exterior values on open grids.
+    /// The flux as d of the velocity's potential, divergence-free to round-off, where the field has one that fits the mesh.
+    [[nodiscard]] std::optional<declib::Form> flux_of_potential(Real t) const;
     void discretize_velocity(Real t, declib::Form& X) const;
     /// @p x with the inflow data at @p t in the exterior values, in @p w (or @p x itself on periodic grids).
     [[nodiscard]] const State& with_inflow(Real t, const State& x, State& w, InflowTime& held) const;

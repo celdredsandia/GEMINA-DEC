@@ -11,6 +11,8 @@ leaves the error of space. Parts:
   temperature  the same plane wave with a temperature that varies: the fields should not feel it
   heat         a sine of T without fields that decays by Fourier's law, against the exact profile put on the grid by GEMINA-DEC itself
   thermo       thermoelectric relaxation of a small temperature wave, against the solution of the linear equations
+  vertices     the varying temperature again, on every grid, with the bracket's `temperature: vertices` (bracket_star = "vertices"),
+               against its `edges`; and Fourier's law and the hot spots with it
   spot         a hot spot of the size of a cell: does T leave its initial range, does the entropy fall?
 """
 import argparse
@@ -29,7 +31,7 @@ import numpy as np
 from cases import GRIDS, STARS, exists
 
 FINALISTS = ["diagonal", "whitney", "averaged", "collocation4", "collocation6", "mgd4"]
-PROCESSES = {"Ohmic": (2.0, 0, 0), "magnetization": (0, 0.02, 0), "polarization": (0, 0, 0.02), "all": (2.0, 0.02, 0.02)}
+PROCESSES = {"Ohmic": (2.0, 0, 0), "magnetization": (0, 0.02, 0), "polarization": (0, 0, 0.02), "both": (2.0, 0.02, 0), "all": (2.0, 0.02, 0.02)}
 # shape of T: (block, largest T).
 GAUSSIAN = "{{shape: gaussian, amplitude: {}, background: 1.0, widths: [0.15, 0.15, 0]}}"
 TEMPERATURES = {"uniform": ("1.0", 1.0), "held": ("1.0", 1.0), "1 to 1.5": (GAUSSIAN.format(0.5), 1.5), "1 to 6": (GAUSSIAN.format(5.0), 6.0), "1 to 100": (GAUSSIAN.format(99.0), 100.0)}
@@ -43,6 +45,8 @@ def simulate(program, star, own, grid, cells, lengths, bracket, initial, final, 
     h = min(l / n for l, n in zip(lengths, cells))
     steps = steps or math.ceil(final / min(0.15 * h, 0.4 * h * h / (12 * diffusivity) if diffusivity else 1))
     width = {2: 3, 3: 3, 5: 4, 7: 6, 8: 4, 12: 6}[STARS[star][1]]
+    if own == "vertices":
+        bracket, own = bracket + ", temperature: vertices", ""
     hodge = lambda s: f", hodge_star: {STARS[s][0]}"
     with tempfile.TemporaryDirectory() as tmp:
         path = pathlib.Path(tmp) / "case.yaml"
@@ -94,7 +98,7 @@ def fields(program, problem, star, own, grid, n):
                else "name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [1, -1, 1], ")
     cells, lengths = shape(star, grid, n, True)
     r = simulate(program, star, own, grid, cells, lengths, damping, initial + damping + f", temperature: {TEMPERATURES[temperature][0]}}}", 0.2,
-                 max(magnetization, polarization) * (4 if own else 1),  # two different stars: a stiffer product, most for the Galerkin stars
+                 max(magnetization, polarization) * (4 if own not in ("", "vertices") else 1),  # two different stars: a stiffer product, most for the Galerkin stars
                  "{heat_capacity: 1.0e8}" if temperature == "held" else "{heat_capacity: 1.0}")
     if isinstance(r, str):
         return {"message": r}
@@ -155,7 +159,12 @@ def spot(program, problem, star, own, grid, n):
     return dict(steps=steps, min_T=s["min_T"].min(), max_T=s["max_T"].max(), entropy_min_rise=np.diff(s["entropy"]).min(), energy_change=abs(s["energy_change"][-1]), seconds=seconds)
 
 
-PARTS = {"damped": fields, "temperature": fields, "heat": heat, "thermo": thermo, "spot": spot}
+def vertices(program, problem, star, own, grid, n):
+    kind, _, rest = problem.partition(": ")
+    return PARTS[kind](program, rest, star, own, grid, n)
+
+
+PARTS = {"damped": fields, "temperature": fields, "vertices": vertices, "heat": heat, "thermo": thermo, "spot": spot}
 
 
 def cases():
@@ -189,6 +198,22 @@ def cases():
                     for process in ("Ohmic", "all"):
                         if own or contrast != "uniform":
                             yield "temperature", f"{process}, T {contrast}", star, own, "box periodic", n
+        for contrast in ("uniform", "1 to 1.5", "1 to 6", "1 to 100"):  # "both": Ohmic and magnetization
+            for own in ("", "vertices"):
+                for n in (14 if star == "collocation6" else 10, 20, 40) if star != "mgd4" else (10, 20, 30):
+                    yield "vertices", f"temperature: both, T {contrast}", star, own, "box periodic", n
+        for grid in ("box walls", "wavy periodic", "wavy walls"):
+            if exists(star, grid) and star != "mgd4":
+                for own in ("", "vertices"):
+                    # The Galerkin star integrates over the cells anew in every application with weights: no 30^3 cells.
+                    for n in (14, 20) if star == "collocation6" else (10, 20) if star == "whitney" else (10, 20, 30):
+                        yield "vertices", "temperature: both, T 1 to 6", star, own, grid, n
+        for contrast in ("1 to 1.5", "1 to 19"):
+            for n in (14 if star == "collocation6" else 10, 20, 40) if star != "mgd4" else (10, 20, 30):
+                yield "vertices", f"heat: {contrast}", star, "vertices", "box periodic", n
+        for law in ("fourier", "coefficients"):
+            for contrast in (2, 100):
+                yield "vertices", f"spot: {law}, 1 to {contrast}", star, "vertices", "box periodic", 14
         for n in (16, 32, 64):
             yield "thermo", "linear", star, "", "box periodic", n
         for grid in ("box periodic", "wavy periodic"):

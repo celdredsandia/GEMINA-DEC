@@ -217,6 +217,7 @@ public:
     /// @brief The fluxes through the open faces of the mesh and the heads there.
     [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& frozen) const override;
     [[nodiscard]] bool reads_state_inside() const override { return open_ != nullptr; }
+    [[nodiscard]] bool velocity_along_mesh() const override { return true; }
     void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
                            const Gradient& d_outer) const override;
     void statistics(const State& x, StatsRow& row) const override;

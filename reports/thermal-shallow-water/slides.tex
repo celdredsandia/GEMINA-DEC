@@ -345,24 +345,25 @@ LP, WENO5, balanced & \textbf{0.35\,\%} & \textbf{0.09\,\%} \\
 \take{A centred depth with an upwinded ratio $S/h$ cures CF, and leaves no noise in the buoyancy.}
 \end{frame}
 
-\begin{frame}{Open sides: CF for what enters and leaves, LP as good for steady flows}
+\begin{frame}{Open sides: LP for steady flows, CF for what is carried in and out}
 \begin{center}\small
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
 Error of $S$ in $10^{-4}$, $64^2$ & jet & uniform flow & disc enters & left of 10 m hump \\
 \midrule
-CF, centred $h$, $S/h$ with WENO5 & \textbf{0.8} & \textbf{0.3} & \textbf{0.6} & \textbf{0.12\,m} \\
+CF, centred $h$, $S/h$ with WENO5 & 0.8 & 0.3 & \textbf{0.6} & \textbf{0.12\,m} \\
 LP, WENO5, $u$ of order 2 & 2.9 & 1.1 & 11 & 1.5\,m \\
 LP, WENO5, $u$ of order 4 & 0.9 & \textbf{0.05} & 11 & grows \\
+\quad with the characteristic condition & \textbf{0.4} & \textbf{0.05} & 11 & \textbf{0.09\,m} \\
 \bottomrule
 \end{tabular}
 \end{center}
 \begin{itemize}
   \item Mass and energy change by the fluxes through the sides only.
-  \item LP: $u$ of order~4 for \key{inflow} sides, of order~2 for \key{transmissive} ones; WENO5, as WENO7-Z grows in inflow corners.
-  \item A \key{transmissive} side has no memory: the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
+  \item LP: \key{open\_condition: characteristic}, then only waves that travel inward come from outside; $u$ of order~4 for \key{inflow} sides, of order~2 for \key{transmissive} ones.
+  \item A \key{transmissive} side has no memory: in CF the jet drifts by about 1\,\% in five days, with \key{inflow} it does not.
 \end{itemize}
-\take{At open sides take CF, with \key{inflow} wherever the state outside is known.}
+\take{Use \key{inflow} wherever the state outside is known, and in LP the characteristic condition.}
 \end{frame}
 
 \begin{frame}{Stage 5: with stars of order four both forms are equally fast in a periodic box}
