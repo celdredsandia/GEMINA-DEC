@@ -217,7 +217,7 @@ A(r, t) = \frac{\mu c\,w^2 J_0}{4r}\int_0^t g(s)\,\big[e^{-(r - c(t-s))^2/w^2} -
 $$
 
 then $B = \nabla\times A$, and $D = \int_0^t (\nabla\times B/\mu - J)\,ds$ contains the static dipole that the current leaves
-behind. Every number is an integral over a face, a dual face or a dual cell, as in the run. The errors are relative L2
+behind. $D$ and $B$ are integrals over the dual faces and faces, as in the run, and $T$ is the value at the vertices. The errors are relative L2
 errors: of `D` and `B` for a current, of `T` (relative to the change of the temperature) and `D` for a temperature. The
 two linearized solutions are exact up to the relative size of the change, so keep it small. The `yee` method stores one
 field half a step late, which the comparison takes into account.

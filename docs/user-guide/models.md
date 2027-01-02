@@ -1117,6 +1117,7 @@ at the configs' resolutions:
 | `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
 | `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
+| `heat-conduction-high-order.yaml` | heat conduction alone, `heat_form: potential` with a fourth-order star | internal energy to 1e-12 |
 | `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
@@ -1140,6 +1141,7 @@ model:
       magnetization_relaxation: 0.005 # C_HH
       polarization_relaxation: 0.005  # C_EE
       heat_law: coefficients          # or fourier: heat_conduction is the conductivity of Fourier's law
+      heat_form: weighted             # or potential: heat conduction at the order of the star
       temperature: edges              # or vertices: the fields don't feel a T that varies, with any star
       # hodge_star: {scheme: galerkin} # default: the stars of the energy
   hamiltonian:
@@ -1193,6 +1195,12 @@ any coefficients and any state (see
   $-\hat C_{qq}T\,\nabla T$. `heat_law: fourier` takes `heat_conduction` as the conductivity $\kappa$ of
   Fourier's law, heat flux $-\kappa\nabla T$, instead: $c\,T_t = \kappa\Delta T$ in a medium without fields. It
   does not combine with `thermoelectric`.
+- **Form of the heat conduction.** `heat_form: weighted` (the default) has a mean temperature inside the star and is second order with
+  every star. `heat_form: potential` takes the gradient of $\varphi(T)$ with $\varphi'$ the conductivity, for each heat law and both
+  kinds of coefficients, and keeps order 4 with `{scheme: collocation, order: 4}` on uniform periodic grids (24 cells per wave:
+  error $4\cdot10^{-5}$ instead of $10^{-2}$). Energy is conserved as before. The entropy grows for certain with the diagonal star, where the two forms
+  are close, and with `ottinger` coefficients. With the others it can fall where the grid does not resolve the temperature, such as at a jump, so keep `weighted` there.
+  It does not combine with `thermoelectric`. `leapfrog-ohmic` solves the same equations. Example: `configs/maxwell/heat-conduction-high-order.yaml`.
 - **Hodge star.** The terms use the stars of the energy: the electric one for Ohmic and heat conduction and
   polarization relaxation, the magnetic one for magnetization relaxation. A `hodge_star` block in the
   bracket (the same keys as in the energy) picks others. Energy conservation, symmetry and the growth of
@@ -1210,12 +1218,12 @@ any coefficients and any state (see
   - A step costs about the same with collocation stars on orthogonal meshes and about twice as much on others. With the Galerkin
     stars it costs 10 to 20 times as much, because they integrate over the cells anew in every application. Second-order stars gain
     little from it.
-  - Heat conduction stays of second order. By Fourier's law and where $T$ varies tenfold, it is up to 1.8 times less accurate
+  - Heat conduction stays of second order (see `heat_form`). By Fourier's law and where $T$ varies tenfold, it is up to 1.8 times less accurate
     than with `edges`.
   - It takes every star but `high-order` (use `collocation`), and `discrete-geometric` only where DecLib++ can split it, which
     fails in 3D. On meshes that are not orthogonal the energy's collocation star enters with `metric_stencil: split`,
     whatever stencil the energy has: another star of the same order, which DecLib++ can split on every mesh. The Galerkin stars need `mesh.stencil_width` of the order plus one.
-  - Polarization relaxation keeps the temperatures of the edges, so with it the fields still feel $T$ by $O(h^2)$.
+  - Polarization relaxation takes up to three solves with the star's mass matrix per evaluation instead of one.
 - **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls, or [open faces](#maxwell-open-boundaries), adiabatic too, whose
   waves heat nothing. At conducting walls
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization

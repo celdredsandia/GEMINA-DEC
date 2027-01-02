@@ -462,19 +462,20 @@ bool MaxwellHamiltonian::discretize(std::size_t var, const InitialCondition& ic,
 {
     if (thermal_ && var == is_) {
         if (t > 0) return false;
-        // s = c ln(T / T0) per unit volume, integrated over the dual cells; T0 without an initial T.
+        // s = c V ln(T / T0) with the T of the vertex, the value that exp(s / c V) gives back; T0 without an initial T.
         const ScalarField* T = ic.scalar("T");
         if (!T) {
             out.fill(0);
             return true;
         }
-        const Real c = heat_capacity_, T0 = T0_;
-        declib::Form g = out.space().from_function([T, c, T0](std::span<const Real> x, std::span<Scalar> v) {
+        const Real T0 = T0_;
+        const auto vertices = ctx_->space(declib::FormType{0, declib::Orientation::Straight, declib::Bundle::scalar()});
+        const declib::Form g = vertices->from_function([T, T0](std::span<const Real> x, std::span<Scalar> v) {
             const Real Tx = (*T)(x);
             if (!(Tx > 0)) throw ConfigError("initial-conditions", "the initial temperature T must be positive");
-            v[0] = c * std::log(Tx / T0);
+            v[0] = std::log(Tx / T0);
         });
-        out.fill(0).axpy(1, g);
+        PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(out.global_vec(), g.global_vec(), inv_cV_->global_vec()));
         return true;
     }
     if (var != iD_ && var != iB_) return false;

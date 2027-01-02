@@ -140,7 +140,7 @@ namespace {
 /// The unit box with n^3 cells, every process on, and @p star in the energy (and in the bracket unless @p bracket names
 /// another): the damped plane wave, or the damped (1, 1, 1) mode with walls.
 Config star_config(const std::string& star, const std::string& grid, bool walls, int n, const std::string& bracket = "",
-                   const std::string& form = "hat", const std::string& temperature = "edges")
+                   const std::string& form = "hat", const std::string& temperature = "edges", bool potential = false)
 {
     const std::string N = std::to_string(n), damping = "conductivity: 2.0, magnetization_relaxation: 0.01, polarization_relaxation: 0.01";
     const std::string geometry = grid == "wavy" ? ", geometry: {type: wavy, amplitude: 0.04}" : "";
@@ -149,7 +149,7 @@ Config star_config(const std::string& star, const std::string& grid, bool walls,
         "mesh: {dim: 3, cells: [" + N + ", " + N + ", " + N + "], stencil_width: 4, grid_mapping: straight-on-primal, periodic: " +
         (walls ? "false" : "true") + geometry + "}\n" +
         "model:\n  poisson_brackets: [{type: born-infeld}]\n  metric_brackets: [{type: dissipative-em, temperature: " + temperature + ", coefficients: " + form +
-        ", heat_conduction: 0.3, " + (form == "hat" ? "" : "thermoelectric: 0.2, ") + damping +
+        ", heat_conduction: 0.3, " + (potential ? "heat_form: potential, " : form == "hat" ? "" : "thermoelectric: 0.2, ") + damping +
         (bracket.empty() ? "" : ", hodge_star: " + bracket) + "}]\n  hamiltonian: {type: maxwell, internal_energy: {heat_capacity: 1e8}, hodge_star: " +
         star + "}\n  entropy: {type: total-entropy}\n" + "initial-conditions: " +
         (walls ? "{name: cavity-mode, params: {modes: [1, 1, 1], polarization: [1, -2, 1], "
@@ -170,8 +170,9 @@ TEST_F(DissipativeEMTest, EveryStarKeepsSymmetryEnergyAndPositiveProduction)
         bool walls;
         const char *bracket, *form;
         const char* temperature = "edges";
+        bool potential = false;
     };
-    for (const auto& [star, grid, walls, bracket, form, temperature] :
+    for (const auto& [star, grid, walls, bracket, form, temperature, potential] :
          {Case{kAveraged, "wavy", true, "", "hat"}, Case{kAveraged, "wavy", false, "", "ottinger"},
           Case{kWhitney, "wavy", true, "", "ottinger"}, Case{kWhitney, "box", false, "{scheme: diagonal}", "hat"},
           Case{kCollocation, "box", true, "", "hat"}, Case{kCollocation, "wavy", false, kWhitney, "ottinger"},
@@ -179,9 +180,10 @@ TEST_F(DissipativeEMTest, EveryStarKeepsSymmetryEnergyAndPositiveProduction)
           Case{"{scheme: diagonal}", "box", true, "", "hat", "vertices"}, Case{"{scheme: diagonal}", "box", false, "", "ottinger", "vertices"},
           Case{kAveraged, "wavy", true, "", "ottinger", "vertices"}, Case{kWhitney, "wavy", true, "", "hat", "vertices"},
           Case{kWhitney, "wavy", false, "", "ottinger", "vertices"}, Case{kCollocation, "wavy", true, "", "hat", "vertices"},
-          Case{kCollocation, "box", false, "", "ottinger", "vertices"}}) {
-        const std::string what = std::string(star) + " " + grid + (walls ? " walls " : " ") + form + " " + bracket + " " + temperature;
-        Config c = star_config(star, grid, walls, walls && star == kCollocation ? 10 : 8, bracket, form, temperature);
+          Case{kCollocation, "box", false, "", "ottinger", "vertices"}, Case{"{scheme: diagonal}", "box", true, "", "hat", "edges", true},
+          Case{kCollocation, "box", false, "", "ottinger", "vertices", true}, Case{kWhitney, "wavy", true, "", "ottinger", "edges", true}}) {
+        const std::string what = std::string(star) + " " + grid + (walls ? " walls " : " ") + form + " " + bracket + " " + temperature + (potential ? " potential" : "");
+        Config c = star_config(star, grid, walls, walls && star == kCollocation ? 10 : 8, bracket, form, temperature, potential);
         // A heat capacity of one, so that the random entropies are strong temperature contrasts.
         c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1.0}");
         Simulation sim(PETSC_COMM_WORLD, c);
@@ -237,28 +239,30 @@ TEST_F(DissipativeEMTest, DampedModesConvergeAtTheOrderOfTheStar)
 
 TEST_F(DissipativeEMTest, TemperatureAtTheVerticesDoesNotReachTheFields)
 {
-    // The tendency of D from the conductivity and the magnetization relaxation at two temperature fields: the same to
+    // The tendencies of D and B from the losses of the fields at two temperature fields: the same to
     // round-off with `temperature: vertices`, for every star; with `edges` only for the diagonal one.
     for (const char* star : {"{scheme: diagonal}", kAveraged, kWhitney, kCollocation})
         for (const char* place : {"vertices", "edges"}) {
             const bool diagonal = std::string(star).find("diagonal") != std::string::npos;
             Config c = star_config(star, diagonal ? "box" : "wavy", true, star == kCollocation ? 10 : 8, "", "hat", place);
-            c.set("model.metric_brackets", std::string("[{type: dissipative-em, conductivity: 0.5, magnetization_relaxation: 0.01, "
+            c.set("model.metric_brackets", std::string("[{type: dissipative-em, conductivity: 0.5, magnetization_relaxation: 0.01, polarization_relaxation: 0.01, "
                                                        "temperature: ") + place + "}]");
             c.set("model.hamiltonian.internal_energy", "{heat_capacity: 1.0}");
             Simulation sim(PETSC_COMM_WORLD, c);
             const auto& sys = metriplectic(sim);
             const auto& vars = sys.variables();
-            const std::size_t iD = vars.index("D"), is = vars.index("s");
+            const std::size_t iD = vars.index("D"), iB = vars.index("B"), is = vars.index("s");
             State x = random_state(sys, 7);
             State a = vars.make_state(), b = vars.make_state();
             sys.rhs(0, x, a);
             x[is].scale(0);
             sys.rhs(0, x, b);
-            const Real size = a[iD].norm2();
-            a[iD].axpy(-1, b[iD]);
-            if (diagonal || std::string(place) == "vertices") EXPECT_LT(a[iD].norm2(), 1e-12 * size) << star << " " << place;
-            else EXPECT_GT(a[iD].norm2(), 1e-6 * size) << star << " " << place;
+            for (const std::size_t v : {iD, iB}) {
+                const Real size = a[v].norm2();
+                a[v].axpy(-1, b[v]);
+                if (diagonal || std::string(place) == "vertices") EXPECT_LT(a[v].norm2(), 1e-12 * size) << star << " " << place << " " << v;
+                else EXPECT_GT(a[v].norm2(), 1e-6 * size) << star << " " << place << " " << v;
+            }
         }
 }
 
@@ -271,10 +275,10 @@ TEST_F(DissipativeEMTest, HighOrderFieldsInAMediumWithAHotSpot)
         Real e[2];
         for (int r = 0; r < 2; ++r) {
             Config c = star_config(kCollocation, "box", false, 8 << r, "", "hat", p == 0 ? "vertices" : "edges");
-            c.set("model.metric_brackets", std::string("[{type: dissipative-em, conductivity: 2.0, magnetization_relaxation: 0.01, "
+            c.set("model.metric_brackets", std::string("[{type: dissipative-em, conductivity: 2.0, magnetization_relaxation: 0.01, polarization_relaxation: 0.01, "
                                                        "temperature: ") + (p == 0 ? "vertices" : "edges") + "}]");
             c.set("initial-conditions", "{name: plane-wave, params: {wavenumbers: [1, 1, 0], polarization: [1, -1, 1], conductivity: 2.0, "
-                                        "magnetization_relaxation: 0.01, temperature: {shape: gaussian, amplitude: 4.0, background: 1.0, "
+                                        "magnetization_relaxation: 0.01, polarization_relaxation: 0.01, temperature: {shape: gaussian, amplitude: 4.0, background: 1.0, "
                                         "width: 0.2}}}");
             Simulation sim(PETSC_COMM_WORLD, c);
             sim.run();
@@ -322,6 +326,59 @@ TEST_F(DissipativeEMTest, FouriersLawIsTheDiscreteHeatEquation)
             // Only approximately with a mass matrix, which couples edges with different temperatures.
             EXPECT_LT(rate.norm_max(), (*star ? 0.1 : 1e-12) * scale) << form << star;
             EXPECT_LT(std::abs(sys.pair(xdot, dH)), 1e-13) << form << star;
+        }
+}
+
+TEST_F(DissipativeEMTest, HeatConductionInAPotentialIsFourthOrder)
+{
+    // T s' = div(phi'(T) grad T) at the vertices, for T = 1 + 0.5 sin(2 pi x).
+    const Real pi = std::acos(-1.0), C = 0.3;
+    for (const char* law : {"fourier", "hat", "ottinger"})
+        for (const char* form : {"potential", "weighted"}) {
+            Real e[2];
+            for (int r = 0; r < 2; ++r) {
+                const std::string n = std::to_string(12 << r);
+                Config c = Config::load_string(kPeriodic);
+                c.set("mesh.cells", "[" + n + ", 8, 8]");
+                c.set("mesh.stencil_width", "4");
+                c.set("model.hamiltonian.hodge_star", kCollocation);
+                const bool fourier = std::string(law) == "fourier";
+                c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 0.3, heat_form: ") + form + ", " +
+                                                   (fourier ? "heat_law: fourier" : std::string("coefficients: ") + law) + "}]");
+                c.set("initial-conditions.params.temperature", "{shape: sine, wavenumbers: [1, 0, 0], amplitude: 0.5, background: 1.0}");
+                Simulation sim(PETSC_COMM_WORLD, c);
+                const auto& sys = metriplectic(sim);
+                const std::size_t is = sys.variables().index("s");
+                State xdot = sys.variables().make_state();
+                Gradient dH = sys.variables().make_gradient();
+                sys.rhs(0, sim.state(), xdot);
+                sys.energy_gradient(sim.state(), dH);
+                const declib::Form T = dH[is].copy();
+                // |grad T|^2 = k^2 (1/4 - (T - 1)^2) and the Laplacian is -k^2 (T - 1), whatever the phase.
+                declib::Form rate = T.copy(), exact = T.copy();
+                VecPointwiseMult(rate.global_vec(), T.global_vec(), xdot[is].global_vec());
+                const Real k2 = 4 * pi * pi, volume = 1.0 / (64 * (12 << r));
+                const PetscScalar* t = nullptr;
+                PetscScalar* y = nullptr;
+                PetscInt m = 0;
+                VecGetLocalSize(T.global_vec(), &m);
+                VecGetArrayRead(T.global_vec(), &t);
+                VecGetArray(exact.global_vec(), &y);
+                for (PetscInt i = 0; i < m; ++i) {
+                    const Real g = k2 * (0.25 - (t[i] - 1) * (t[i] - 1)), lap = -k2 * (t[i] - 1);
+                    const Real q = fourier ? lap : std::string(law) == "hat" ? t[i] * lap + g : lap / (t[i] * t[i]) - 2 * g / (t[i] * t[i] * t[i]);
+                    y[i] = C * volume * q;
+                }
+                VecRestoreArrayRead(T.global_vec(), &t);
+                VecRestoreArray(exact.global_vec(), &y);
+                const Real size = exact.norm2();
+                rate.axpy(-1, exact);
+                e[r] = rate.norm2() / size;
+            }
+            const Real order = std::log2(e[0] / e[1]);
+            PetscPrintf(PETSC_COMM_WORLD, "  %s %s: %.2e order %.2f\n", law, form, static_cast<double>(e[1]), static_cast<double>(order));
+            if (std::string(form) == "potential") EXPECT_GT(order, 3.5) << law;
+            else EXPECT_LT(order, 2.5) << law;
         }
 }
 
@@ -959,7 +1016,7 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicTakesTheOtherLosses)
 TEST_F(DissipativeEMTest, LeapfrogOhmicSolvesTheBracketWithTheOtherLosses)
 {
     // Second order in the step against RK4 on the bracket, in the fields, and in the entropy where the two share the heat alike (heat
-    // conduction with the diagonal star).
+    // conduction with the diagonal star, or in its potential form).
     struct Case {
         const char *star, *losses;
         bool driven;
@@ -968,7 +1025,8 @@ TEST_F(DissipativeEMTest, LeapfrogOhmicSolvesTheBracketWithTheOtherLosses)
     for (const auto& [star, losses, driven, var] :
          {Case{"{scheme: diagonal}", "magnetization_relaxation: 0.02, conductivity: 1.0", false, 0}, Case{kCollocation, "magnetization_relaxation: 0.01", true, 0},
           Case{"{scheme: diagonal}", "polarization_relaxation: 0.02", true, 1}, Case{kCollocation, "polarization_relaxation: 0.01", false, 1},
-          Case{"{scheme: diagonal}", "heat_conduction: 0.05", false, 2}, Case{"{scheme: diagonal}", "heat_conduction: 0.05, heat_law: fourier", false, 2}}) {
+          Case{"{scheme: diagonal}", "heat_conduction: 0.05", false, 2}, Case{"{scheme: diagonal}", "heat_conduction: 0.05, heat_law: fourier", false, 2},
+          Case{kCollocation, "heat_conduction: 0.05, heat_form: potential", false, 2}}) {
         const auto run = [&, star = star, losses = losses, driven = driven, var = var](const std::string& stepping) {
             Config c = conductor(star, false, "1.0", "1.5", "midpoint", 0.01, 1);
             c.set("model.metric_brackets", std::string("[{type: dissipative-em, ") + losses + "}]");

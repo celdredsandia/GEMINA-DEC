@@ -327,7 +327,7 @@ def thermoelectric_mode(k: float, time: float, *, heat: float = 0.0, conductivit
 
 def thermoelectric_fields(nodes, *, wavenumbers, amplitude: float, time: float, background: float = 1.0, eps: float = 1.0,
                           **coefficients) -> tuple[Any, list]:
-    """Mean T - ``background`` over the dual cells, and the fluxes of D, of the linearized relaxation of
+    """T - ``background`` at the nodes, and the fluxes of D, of the linearized relaxation of
     T = background + amplitude prod_a sin(2 pi m_a (x_a - origin_a) / L_a) in a periodic box (a factor is 1 for m_a = 0),
     the ``sine`` profile."""
     np, _ = _numpy()
@@ -346,14 +346,14 @@ def thermoelectric_fields(nodes, *, wavenumbers, amplitude: float, time: float, 
     def product(f):
         return f[0][:, None, None] * f[1][None, :, None] * f[2][None, None, :]
 
-    T = amplitude * theta * product(mean)
+    T = amplitude * theta * product([np.sin(kk * (x - x[0])) if kk else np.ones(x.size) for kk, x in zip(k, nodes)])
     D = [amplitude * eps * e / size * h[(i + 1) % 3] * h[(i + 2) % 3] * product([slope[j] if j == i else mean[j] for j in range(3)])
          for i in range(3)]
     return T, D
 
 
 def conduction_temperature(nodes, *, center, width: float, amplitude: float, time: float, diffusivity: float):
-    """Mean T - T0 over the dual cells at ``time`` for T_t = diffusivity * laplace(T) from
+    """T - T0 at the nodes at ``time`` for T_t = diffusivity * laplace(T) from
     T0 + amplitude exp(-r^2 / width^2), r the distance from center, in a box with adiabatic walls. The solution is a product of cosine
     series, one per axis."""
     np, _ = _numpy()
@@ -365,9 +365,7 @@ def conduction_temperature(nodes, *, center, width: float, amplitude: float, tim
         n = np.arange(math.ceil(14 * L / width / math.pi) + 8)
         kn = math.pi * n / L
         coeff = np.cos(kn[:, None] * y) @ (w * start) * np.where(n == 0, 1, 2) / L * np.exp(-diffusivity * kn**2 * time)
-        ends = np.concatenate([[0.0], (x[1:] + x[:-1]) / 2 - x[0], [L]])
-        integral = np.concatenate([[ends], np.sin(kn[1:, None] * ends) / kn[1:, None]])
-        parts.append(coeff @ np.diff(integral, axis=1) / np.diff(ends))
+        parts.append(coeff @ np.cos(kn[:, None] * (x - x[0])))
     return amplitude * parts[0][:, None, None] * parts[1][None, :, None] * parts[2][None, None, :]
 
 

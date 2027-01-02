@@ -91,10 +91,13 @@ def test_conduction_keeps_the_heat_and_starts_from_the_spot():
     nodes = _nodes((8, 10, 12), (1.0, 1.0, 1.0), (0.0, 0.0, 0.0))
     width = [np.where((np.arange(x.size) % (x.size - 1)) == 0, 0.5, 1.0) * (x[1] - x[0]) for x in nodes]
     args = {"center": [0.5, 0.4, 0.3], "width": 0.2, "amplitude": 2.0, "diffusivity": 0.1}
-    heat = [np.einsum("ijk,i,j,k", maxwell.conduction_temperature(nodes, time=t, **args), *width) for t in (0.0, 0.3, 50.0)]
+    heat = [np.einsum("ijk,i,j,k", maxwell.conduction_temperature(nodes, time=t, **args), *width) for t in (0.3, 50.0)]
     erf = [math.erf((1 - c) / 0.2) + math.erf(c / 0.2) for c in args["center"]]
     assert heat[0] == pytest.approx(2.0 * (0.1 * math.sqrt(math.pi)) ** 3 * math.prod(erf), rel=1e-12)
-    assert heat[1:] == pytest.approx([heat[0]] * 2, rel=1e-12)
+    assert heat[1] == pytest.approx(heat[0], rel=1e-12)
+    start = maxwell.conduction_temperature(nodes, time=0.0, **{**args, "width": 0.05})
+    r2 = sum(np.meshgrid(*[(x - c) ** 2 for x, c in zip(nodes, args["center"])], indexing="ij"))
+    assert np.allclose(start, 2.0 * np.exp(-r2 / 0.05**2), rtol=0, atol=1e-9)
     end = maxwell.conduction_temperature(nodes, time=50.0, **args)
     assert np.allclose(end, heat[0], rtol=1e-12)
 

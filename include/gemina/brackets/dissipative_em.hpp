@@ -104,6 +104,12 @@ class AbsorbingBoundary;
  * diagonal star the internal energy then follows the discrete heat equation c T_t = kappa div_h grad_h T exactly.
  * It takes no `thermoelectric` coefficient.
  *
+ * **Form of the heat conduction.** `heat_form: weighted` (default) is the bracket above, with a mean temperature inside the
+ * star: second order. `heat_form: potential` is T s_t = -L phi(T) with L = d0^T M d0 and phi' the conductivity, as the
+ * form -1/2 sum_ij L_ij k_ij T_i T_j (a_i / T_i - a_j / T_j)(g_i / T_i - g_j / T_j), k_ij = (phi_i - phi_j) / (T_i - T_j):
+ * symmetric, zero on a = T, and of the order of the star. It is positive where L has no positive entries off the diagonal (the
+ * diagonal star) and for `ottinger`, where it is a square; with other stars only for temperatures that the grid resolves.
+ *
  * **Hodge star.** `hodge_star`, as the `maxwell` energy takes it (read_maxwell_stars()), picks the stars of the
  * weights: the electric one for the edges and dual faces, the magnetic one for the primal faces. The default is the
  * energy's. A star other than the diagonal one is a mass matrix M, which couples dofs with different temperatures;
@@ -123,8 +129,8 @@ class AbsorbingBoundary;
  * `coefficients: hat` the current is J* = C_jj M E for any temperature and any star: the fields keep the order of the
  * star. Symmetry, degeneracy, positivity and, vertex by vertex, a nonnegative heat F^T M_v F C_k hold to round-off.
  * The heat goes to the vertices by the shares of WeightedMass. On meshes that are not orthogonal the
- * energy's collocation star enters with the metric stencil `split`, a sum of squares on every mesh. Polarization relaxation, a solve on the dual faces, has
- * no such form and keeps the temperatures of the edges. Fourier's weight is kappa / T_v^2.
+ * energy's collocation star enters with the metric stencil `split`, a sum of squares on every mesh. Polarization relaxation has the
+ * inverse of M, and f^T M^-1 f = e^T M e with e = M^-1 f: F = M^-1 dH and G(a) = M^-1 d a_B. Fourier's weight is kappa / T_v^2.
  *
  * Needs the `maxwell` Hamiltonian with an `internal_energy` (the entropy
  * density s and its temperature) and the `total-entropy` of s.
@@ -211,12 +217,13 @@ private:
     /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
     [[nodiscard]] const declib::OpPtr& energy_mass() const;
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
-    void vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& as, const declib::Expr& aD,
-                      std::vector<declib::Expr>& rs, std::vector<declib::Expr>& rD) const;
+    /// @p dHc and @p daB are the curls of H and a_B on the dual faces, in the edge layout; @p yE is the covector of the latter.
+    void vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& dHc, const declib::Expr& as, const declib::Expr& aD,
+                      const declib::Expr& daB, std::vector<declib::Expr>& rs, std::vector<declib::Expr>& rD, declib::Expr& yE) const;
 
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
-    bool ottinger_ = false, fourier_ = false, vertices_ = false;
+    bool ottinger_ = false, fourier_ = false, vertices_ = false, potential_ = false;
     Real Cqq_ = 0, Cqj_ = 0, Cjj_ = 0, CHH_ = 0, CEE_ = 0;
     std::optional<MaxwellStars> stars_; // the `hodge_star` block, else the energy's stars
     const Hamiltonian* H_ = nullptr;

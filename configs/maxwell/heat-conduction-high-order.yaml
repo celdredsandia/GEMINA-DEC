@@ -1,0 +1,36 @@
+# A wave of temperature in a periodic conductor without fields: c T_t = C_qq div(T grad T). With
+# `heat_form: potential` and the fourth-order collocation star, heat conduction is fourth order in
+# the cell size. leapfrog-ohmic takes steps far above the explicit limit and keeps the energy
+# to round-off.
+mesh:
+  dim: 3
+  cells: [16, 8, 8]
+  lengths: [1.0, 1.0, 1.0]
+  periodic: true
+  stencil_width: 4
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  metric_brackets:
+    - {type: dissipative-em, heat_conduction: 0.1, heat_form: potential}
+  hamiltonian:
+    type: maxwell
+    hodge_star: {scheme: collocation, order: 4}
+    internal_energy: {heat_capacity: 1.0, reference_temperature: 1.0}
+  entropy: {type: total-entropy}
+
+initial-conditions:
+  name: electrostatic
+  params:
+    amplitude: 0.0
+    temperature: {shape: sine, wavenumbers: [1, 0, 0], amplitude: 0.5, background: 1.0}
+
+timestepping:
+  method: leapfrog-ohmic
+  dt: 0.01
+  final_time: 0.5
+
+output:
+  directory: runs/maxwell-heat-conduction-high-order
+  stats_every: 10

@@ -113,7 +113,6 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 |---|---|---|---|---|
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
-| [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
 | [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces at an angle to the grid, and order 4 across an interface | Fix | Later |  |
@@ -474,12 +473,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   order: the average over a cell is then a tensor with entries off the diagonal (Farjadpour et al., 2006), which the diagonal star
   cannot take. Order 4 across an interface needs one-sided stencils there. The `galerkin` stars and every star on a skewed mesh still need
   interfaces on grid planes, and so does the admittance of an open face that an interface meets.
-
-- <a id="x12"></a>**X12. `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order**
-  <br>With `temperature: vertices` the fields keep the order of the star whatever $T$ does. Two processes are left out. Polarization
-  relaxation uses the inverse of a mass matrix on the dual faces, which is no sum over vertices of sparse matrices, so it still
-  takes one temperature per edge and lets the fields feel $T$ by O(h²). Heat conduction by Fourier's law has $\kappa/T$ inside the
-  star, read as piecewise linear: second order, and up to 1.8 times less accurate than `edges` where $T$ varies tenfold.
 
 ### Prescribed advection and Hodge Laplacian: details
 
