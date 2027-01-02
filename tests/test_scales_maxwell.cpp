@@ -78,7 +78,7 @@ void expect_same_history(const Pair& p, Real tol)
             Real size = std::abs(v);
             if (name == "energy_change" || name == "energy_balance" || name == "shadow_energy_change" || name.rfind("error_", 0) == 0)
                 size = std::max(size, std::max(1.0, energy));
-            if (name.find("energy") != name.npos || name == "current_work") size = std::max(size, energy);
+            if (name.find("energy") != name.npos || name == "current_work" || name == "wall_heat") size = std::max(size, energy);
             if (name == "current_power") size = std::max(size, energy / ctx.size(Unit::time()));
             if (name == "max_divB") size = std::max(size, ctx.size(Unit::value("B") * Unit::length(2)));
             if (name.rfind("charge_", 0) == 0 || name == "current_charge") size = std::max(size, ctx.size(Unit::value("D") * Unit::length(2)));
@@ -249,6 +249,20 @@ TEST_F(ScaledMaxwell, OpenFacesRunTheSame)
     for (const char* method : {"leapfrog-ohmic", "rk4"}) {
         c.set("timestepping.method", method);
         expect_same_run(c, scales_for(c), 1e-11);
+    }
+}
+
+TEST_F(ScaledMaxwell, HeatWallsAndAHallCurrentRunTheSame)
+{
+    for (const char* method : {"leapfrog-ohmic", "rk4"}) {
+        Config c = dissipative();
+        c.set("mesh.periodic", "[true, true, false]");
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.03, conductivity: 0.4, hall_conductivity: {value: 0.7, direction: [0, 1, 1]}, "
+                                       "heat_walls: {z-low: {heat_flux: {shape: sine, wavenumbers: [0, 1, 0], amplitude: 0.1, background: 0.2}}, z-high: {temperature: 1.6, transfer: 0.5}}}]");
+        c.set("timestepping", "{method: " + std::string(method) + ", dt: 0.02, num_steps: 4}");
+        expect_same_run(c, scales_for(c), 1e-10);
+        c.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.03, heat_walls: {z-high: {temperature: 1.6}}}]");
+        expect_same_run(c, scales_for(c), 1e-10);
     }
 }
 

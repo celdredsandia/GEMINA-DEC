@@ -422,6 +422,15 @@ declib::Form MaxwellHamiltonian::temperatures(const declib::Form& s) const
     return T;
 }
 
+declib::Form MaxwellHamiltonian::entropies(const declib::Form& T) const
+{
+    if (!thermal_) throw Error("maxwell: no internal energy, no temperature");
+    const declib::Form log = declib::valuewise::log((1 / T0_) * T);
+    declib::Form s = inv_cV_->space().zeros();
+    PetscCallAbort(PETSC_COMM_WORLD, VecPointwiseDivide(s.global_vec(), log.global_vec(), inv_cV_->global_vec()));
+    return s;
+}
+
 declib::Form MaxwellHamiltonian::heat_capacities() const
 {
     if (!thermal_) throw Error("maxwell: no internal energy, no heat capacity");

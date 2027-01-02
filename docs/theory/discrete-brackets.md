@@ -771,6 +771,16 @@ $-E^TKE = 0$, and the entropy does not feel it. There are two matrices:
 - With a star that takes full tensors, let $S$ be symmetric with the entries of $h\times$ above its diagonal, in the directions of the grid. Its mass matrix $M$ has
   a block $M_{ij}$ for each pair of axes, and $K_{ij} = \pm M_{ij}$, with the plus sign for $i<j$: skew because $M$ is symmetric, and of the order of the star.
 
+**Heat through the walls.** The bracket is closed. A wall adds to the heat of the vertex $i$ the integral of its basis function with the flux $q + h(T_w - T)$,
+
+$$
+T_i\,\dot s_i \mathrel{+}= q_i - b_iT_i, \qquad q_i = \int_\Gamma W_i\,(q + hT_w)\,dA, \quad b_i = \int_\Gamma W_i\,h\,dA,
+$$
+
+so the energy changes by the sum of these. A wall with a given temperature is a reservoir in contact with its vertices, $\dot s_i = 0$ there. The heat $T_i\dot s_i$ that the
+bracket brings to such a vertex goes into the reservoir, whose entropy grows by that heat over $T_w$. With the reservoir the bracket is closed, symmetric and
+positive as before, so the entropy of both together does not fall.
+
 **Fourier's law.** With the diagonal star, $a_s = 1$ and the edge weight $w_e$, the heat that an edge $e = (1, 2)$ brings to
 its first vertex is $T_1 (s_1)_t = w_e\,T_1T_2\,(T_2 - T_1)$, because
 $\Lambda_q(a, \nabla H) = a_1T_2 - a_2T_1$ there. The weight $w_e = \kappa|\star_{ee}|/(T_1T_2)$ (`heat_law: fourier`) therefore

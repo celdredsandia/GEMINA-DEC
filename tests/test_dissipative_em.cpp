@@ -1283,6 +1283,97 @@ TEST_F(DissipativeEMTest, ALargeStepOfHeatConductionStaysWithinTheTemperatures)
     EXPECT_NEAR(h.back().get("internal_energy") / h.front().get("internal_energy"), 1, 1e-12);
 }
 
+TEST_F(DissipativeEMTest, HeatThroughTheWallsClosesTheEnergy)
+{
+    // Every kind of wall at once: the energy less what has entered is constant, with the implicit step and with the energy-conserving
+    // method, and the vertices of the wall with a given temperature keep it.
+    struct Case {
+        const char *star, *grid, *losses, *stepping;
+        Real tolerance;
+    };
+    const char *const leapfrog = "{method: leapfrog-ohmic, dt: 0.02, num_steps: 8}",
+                     *const conserving = "{method: energy-conserving, energy-conserving: {stages: 1, quadrature_points: 6, rtol: 1e-13}, dt: 0.0005, num_steps: 4}";
+    for (const auto& [star, grid, losses, stepping, tolerance] :
+         {Case{"{scheme: diagonal}", "box", "conductivity: 5.0, heat_law: fourier", leapfrog, 1e-11}, Case{"{scheme: diagonal}", "box", "conductivity: 5.0", leapfrog, 1e-11},
+          Case{kCollocation, "box", "polarization_relaxation: 0.1", leapfrog, 1e-11}, Case{kWhitney, "wavy", "conductivity: 5.0, heat_law: fourier", leapfrog, 1e-11},
+          Case{"{scheme: diagonal}", "box", "conductivity: 5.0", conserving, 1e-10},
+          Case{kWhitney, "wavy", "conductivity: 5.0, heat_law: fourier, temperature: vertices", conserving, 1e-10}}) {
+        const std::string what = std::string(star) + " " + grid + " " + losses + " " + stepping;
+        Config c = star_config(star, grid, true, 10);
+        c.set("model.hamiltonian.internal_energy", "{heat_capacity: 2.0}");
+        c.set("model.metric_brackets", std::string("[{type: dissipative-em, heat_conduction: 0.5, ") + losses +
+                                           ", heat_walls: {x-low: {temperature: {shape: sine, background: 2.0, amplitude: 0.5, wavenumbers: [0, 1, 0]}}, x-high: {heat_flux: -0.3}, "
+                                           "y-low: {temperature: 3.0, transfer: 2.0}, z-high: {temperature: 1.5}}}]");
+        c.set("timestepping", stepping);
+        c.set("output", "{stats_every: 1}");
+        Simulation sim(PETSC_COMM_WORLD, c);
+        const auto& vars = metriplectic(sim).variables();
+        const declib::Form start = sim.state()[vars.index("s")].copy();
+        sim.run();
+        const auto& h = sim.history();
+        const char* const energy = std::string(stepping) == leapfrog ? "shadow_energy" : "energy";
+        const Real first = h.front().get(energy), entered = h.back().get("wall_heat");
+        EXPECT_EQ(h.front().get("wall_heat"), 0) << what;
+        EXPECT_GT(std::abs(entered), 1e-4 * first) << what;
+        for (const auto& row : h) EXPECT_NEAR((row.get(energy) - row.get("wall_heat")) / first, 1, tolerance) << what;
+        // The entropies move, but not on the two walls.
+        const auto vertices = vars.dual_space("s");
+        declib::Form change = (*declib::layout_identity(start.space_ptr(), vertices))(sim.state()[vars.index("s")] - start);
+        EXPECT_GT(change.norm_max(), 1e-8) << what;
+        declib::Form inside = vertices->zeros();
+        declib::boundary_projection(vertices, {declib::BoundaryRegion::face(0, declib::Side::Low), declib::BoundaryRegion::face(2, declib::Side::High)})->apply(change, inside);
+        change.axpy(-1, inside);
+        EXPECT_LT(change.norm_max(), 1e-16) << what;
+    }
+}
+
+TEST_F(DissipativeEMTest, HeatedWallsConvergeToTheHeatEquation)
+{
+    // c T_t = k T_xx with T = 1 at x = 0 and the flux q into x = 1: T = 1 + q x / k + sin(pi x / 2) exp(-k (pi / 2)^2 t / c). The other end as a surface with
+    // k T_x = h (T_w - T): the steady line.
+    const Real k = 0.5, c = 2, q = 0.3;
+    for (const auto& [star, grid] : {std::pair{"{scheme: diagonal}", "box"}, std::pair{kWhitney, "wavy"}})
+        for (const char* stepping : {"leapfrog-ohmic", "rk4"}) {
+            if (std::string(grid) == "wavy" && std::string(stepping) == "rk4") continue; // as on the box, with a small step
+            Real error[2];
+            for (int r = 0; r < 2; ++r) {
+                const int steps = std::string(stepping) == "rk4" ? 50 << (2 * r) : 10 << r;
+                Config config = star_config(star, grid, true, 8 << r);
+                config.set("model.hamiltonian.internal_energy", "{heat_capacity: 2.0}");
+                config.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.5, heat_law: fourier, heat_walls: {x-low: {temperature: 1.0}, x-high: {heat_flux: 0.3}}}]");
+                config.set("timestepping", std::string("{method: ") + stepping + ", dt: " + std::to_string(0.5 / steps) + ", num_steps: " + std::to_string(steps) + "}");
+                config.set("initial-conditions.params", "{modes: [1, 1, 1], polarization: [1, -2, 1], amplitude: 0.0}");
+                Simulation sim(PETSC_COMM_WORLD, config);
+                const auto& vars = metriplectic(sim).variables();
+                const auto& H = dynamic_cast<const MaxwellHamiltonian&>(metriplectic(sim).hamiltonian());
+                declib::Form& s = sim.state()[vars.index("s")];
+                const auto vertices = vars.dual_space("s");
+                const auto entropy = [&](Real t) {
+                    const Real decay = std::exp(-k * M_PI * M_PI / 4 * t / c);
+                    return H.entropies((*declib::layout_identity(vertices, s.space_ptr()))(vertices->from_function([&](std::span<const Real> x, std::span<Scalar> v) {
+                        v[0] = 1 + q / k * x[0] + decay * std::sin(M_PI / 2 * x[0]);
+                    })));
+                };
+                s.fill(0).axpy(1, entropy(0));
+                sim.run();
+                const declib::Form T = H.temperatures(entropy(0.5)), d = H.temperatures(s) - T;
+                error[r] = d.norm2() / T.norm2();
+            }
+            PetscPrintf(PETSC_COMM_WORLD, "  %-25s %-5s %-15s order %.2f  %.2e\n", star, grid, stepping, std::log2(error[0] / error[1]), error[1]);
+            EXPECT_NEAR(std::log2(error[0] / error[1]), 2, 0.35) << star << grid << stepping << " " << error[0] << " " << error[1];
+        }
+    // 0.5 (2 - T_1) = 3 (T_1 - 1): T_1 = 4/3.5.
+    Config config = star_config("{scheme: diagonal}", "box", true, 8);
+    config.set("model.hamiltonian.internal_energy", "{heat_capacity: 2.0}");
+    config.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: 0.5, heat_law: fourier, heat_walls: {x-low: {temperature: 2.0}, x-high: {temperature: 1.0, transfer: 3.0}}}]");
+    config.set("timestepping", "{method: leapfrog-ohmic, dt: 20.0, num_steps: 12}");
+    config.set("initial-conditions.params", "{modes: [1, 1, 1], polarization: [1, -2, 1], amplitude: 0.0}");
+    Simulation sim(PETSC_COMM_WORLD, config);
+    sim.run();
+    EXPECT_NEAR(sim.history().back().get("max_T"), 2, 1e-12);
+    EXPECT_NEAR(sim.history().back().get("min_T"), 4 / 3.5, 1e-9);
+}
+
 TEST_F(DissipativeEMTest, AConductorThatEndsInsideACellKeepsSecondOrder)
 {
     // A slab in 0.3 < x < 0.7, whose faces are at the same places in their cells on 16, 26 and 86 cells. A conductivity read at the
@@ -1380,4 +1471,16 @@ TEST_F(DissipativeEMTest, SplitStepsRefuseWhatTheyDoNotCover)
     refuses(c, "coefficients: hat");
     c.set("model.metric_brackets", "[{type: dissipative-em, hall_conductivity: {value: 1.0, direction: [0, 0, 0]}}]");
     refuses(c, "not all zero");
+    // Walls that exchange heat.
+    const auto walls = [&](const std::string& faces, const std::string& text, bool periodic = false, const std::string& heat = "1.0") {
+        Config w = conducting("{scheme: diagonal}", !periodic, leapfrog);
+        w.set("model.metric_brackets", "[{type: dissipative-em, heat_conduction: " + heat + ", conductivity: 1.0, heat_walls: " + faces + "}]");
+        refuses(w, text);
+    };
+    walls("{x-low: {temperature: 1.0}}", "periodic", true);
+    walls("{x-low: {temperature: 1.0}}", "needs heat_conduction", false, "0.0");
+    walls("{x-low: {heat_flux: 1.0, temperature: 1.0}}", "needs one of");
+    walls("{x-low: {transfer: 1.0}}", "needs one of");
+    walls("{x-low: {temperature: -1.0}}", "must be positive");
+    walls("{x-low: {temperature: 1.0, transfer: -1.0}}", "must be nonnegative");
 }

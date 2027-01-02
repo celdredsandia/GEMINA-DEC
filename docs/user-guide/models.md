@@ -1119,6 +1119,7 @@ at the configs' resolutions:
 | `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
 | `magnetized-conductor.yaml` | a plane wave in a medium that conducts current and heat along one oblique direction | shadow energy to 1e-12 |
 | `hall-conductor.yaml` | a wave along a strong magnetic field: the Hall current turns its polarization | shadow energy to 1e-12 |
+| `cooled-conductor.yaml` | a conductor heated by a decaying wave and cooled through two of its walls | shadow energy less `wall_heat` to 1e-12 |
 | `heat-conduction-high-order.yaml` | heat conduction alone, `heat_form: potential` with a fourth-order star | internal energy to 1e-12 |
 | `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
@@ -1242,7 +1243,22 @@ any coefficients and any state (see
     fails in 3D. On meshes that are not orthogonal the energy's collocation star enters with `metric_stencil: split`,
     whatever stencil the energy has: another star of the same order, which DecLib++ can split on every mesh. The Galerkin stars need `mesh.stencil_width` of the order plus one.
   - Polarization relaxation takes up to three solves with the star's mass matrix per evaluation instead of one.
-- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls, or [open faces](#maxwell-open-boundaries), adiabatic too, whose
+- **Heat through the walls.** `heat_walls` in the bracket's block names the faces that exchange heat; the others are adiabatic. It needs `heat_conduction`.
+
+  ```yaml
+  heat_walls:
+    x-low: {temperature: 2.0}                  # the wall keeps this temperature
+    x-high: {heat_flux: 0.3}                   # heat per area and time, positive into the domain
+    y-low: {temperature: 1.0, transfer: 5.0}   # the flux transfer (temperature - T)
+  ```
+
+  - Each value is a number or a profile block. The vertices of a wall with a given temperature have it from the start, whatever the initial condition.
+  - The heat is a term beside the bracket, which stays closed. The statistic `wall_heat` is what has entered so far (the variable `Q_w` holds it vertex by vertex), and
+    the energy less `wall_heat` is constant to round-off with `leapfrog-ohmic` (its `shadow_energy`), to the solver tolerance with `energy-conserving`, and to the order of the step with
+    the explicit methods.
+  - `leapfrog-ohmic` takes the walls in its implicit step of the temperatures, so a large `transfer` does not limit the step. `exact-ohmic` has no heat conduction. Example:
+    `configs/maxwell/cooled-conductor.yaml`.
+- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls (without `heat_walls`), or [open faces](#maxwell-open-boundaries), adiabatic too, whose
   waves heat nothing. At conducting walls
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$

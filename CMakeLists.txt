@@ -62,6 +62,7 @@ add_library(gemina
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
+  src/discrete/grid_jacobian.cpp
   src/discrete/wall_velocity.cpp
   src/discrete/hodge_measures.cpp
   src/discrete/grid_noise.cpp
@@ -130,6 +131,7 @@ add_library(gemina
   src/functionals/electric_step.cpp
   src/functionals/transport_coefficient.cpp
   src/functionals/hall_current.cpp
+  src/functionals/heat_walls.cpp
   src/functionals/heat_step.cpp
   src/functionals/implicit_field.cpp
   src/functionals/shallow_water.cpp

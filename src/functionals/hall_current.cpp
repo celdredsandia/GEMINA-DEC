@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "gemina/core/errors.hpp"
+#include "gemina/discrete/grid_jacobian.hpp"
 #include "gemina/discrete/hodge_options.hpp"
 #include "../discrete/entry_formulas.hpp"
 #include "gemina/discrete/sampled_material.hpp"
@@ -31,32 +32,8 @@ private:
     std::vector<std::shared_ptr<const void>> held_;
 };
 
-using Matrix = std::array<std::array<Real, 3>, 3>;
-
-/// The Jacobian of the grid's map at the point @p x of the grid.
-Matrix jacobian(const DecContext& ctx, std::span<const Real> x)
-{
-    Matrix F{};
-    if (!ctx.mapped()) {
-        for (int a = 0; a < 3; ++a) F[a][a] = 1;
-        return F;
-    }
-    std::array<Real, 3> xi{}, low{}, high{};
-    ctx.preimage(x, xi);
-    for (int b = 0; b < 3; ++b) {
-        const Real step = 1e-5 * ctx.lengths()[b];
-        std::array<Real, 3> p = xi;
-        p[b] = xi[b] - step;
-        ctx.image(p, low);
-        p[b] = xi[b] + step;
-        ctx.image(p, high);
-        for (int a = 0; a < 3; ++a) F[a][b] = (high[a] - low[a]) / (2 * step);
-    }
-    return F;
-}
-
 /// The components of h along the lines of the grid: F^T h.
-std::array<Real, 3> lowered(const Matrix& F, const std::array<Real, 3>& h)
+std::array<Real, 3> lowered(const Matrix3& F, const std::array<Real, 3>& h)
 {
     std::array<Real, 3> g{};
     for (int i = 0; i < 3; ++i)
@@ -85,7 +62,7 @@ declib::OpPtr from_star(const DecContext& ctx, const declib::SpacePtr& edges, de
     Real largest = 0;
     const auto vertices = ctx.space(declib::FormType{0, declib::Orientation::Straight, declib::Bundle::scalar()});
     vertices->from_function([&](std::span<const Real> x, std::span<Scalar> v) {
-        const auto g = lowered(jacobian(ctx, x), h);
+        const auto g = lowered(grid_jacobian(ctx, x), h);
         v[0] = std::abs(factor(x)) * std::hypot(g[0], g[1], g[2]);
         largest = std::max(largest, PetscRealPart(v[0]));
     });
@@ -99,11 +76,11 @@ declib::OpPtr from_star(const DecContext& ctx, const declib::SpacePtr& edges, de
     // the diagonal of that matrix, taken back to Cartesian ones: F S Fᵀ / det F. Its own diagonal blocks drop out; they keep it positive.
     const auto tensor = declib::Material::from_function(ctx.manifold().geometry_ptr(), [&ctx, h, f, d](std::span<const Real> x, std::span<Real> v) {
         const Real w = f(x);
-        const Matrix F = jacobian(ctx, x);
+        const Matrix3 F = grid_jacobian(ctx, x);
         const Real J = F[0][0] * (F[1][1] * F[2][2] - F[1][2] * F[2][1]) - F[0][1] * (F[1][0] * F[2][2] - F[1][2] * F[2][0]) +
                        F[0][2] * (F[1][0] * F[2][1] - F[1][1] * F[2][0]);
         const std::array<Real, 3> g = lowered(F, h);
-        const Matrix S{{{d, -w * g[2], w * g[1]}, {-w * g[2], d, -w * g[0]}, {w * g[1], -w * g[0], d}}};
+        const Matrix3 S{{{d, -w * g[2], w * g[1]}, {-w * g[2], d, -w * g[0]}, {w * g[1], -w * g[0], d}}};
         for (int i = 0, n = 0; i < 3; ++i)
             for (int j = i; j < 3; ++j, ++n) {
                 v[n] = 0;

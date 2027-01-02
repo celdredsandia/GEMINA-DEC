@@ -623,4 +623,5 @@ values belongs to the field without losses, so a step with losses of both fields
 **Heat conduction** leaves the fields alone, so it changes none of this. The temperatures of the vertices follow
 $c|V|\,T' = -G^T M G\,\varphi(T) + q/\Delta t$ over the step, with $G$ the gradient, $q$ the heat of the losses and $\varphi = \kappa T$ for Fourier's law or
 $C_{qq}T^2/2$ for a constant $C_{qq}$. `sdirk2` is L-stable, so a large step smooths $T$ without swings, and the heat is the sum of the $q$ to
-round-off. With Fourier's law and the diagonal star this is the bracket's own semi-discrete equation; for a constant $C_{qq}$ and for other stars the two differ by $O(h^2)$.
+round-off. With Fourier's law and the diagonal star this is the bracket's own semi-discrete equation; for a constant $C_{qq}$ and for other stars the two differ by $O(h^2)$. The heat through the walls is part of each stage: $b_iT_i$ joins the
+matrix, the vertices with a given temperature have no equation, and what flows to them is added up with the weights of the stages, so the energy less that heat is constant.

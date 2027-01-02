@@ -173,7 +173,7 @@ std::shared_ptr<const Scales> Scales::maxwell(const Config& block, const Config&
     s->units_ = {{"length", L}, {"time", T}, {"velocity", U}, {"temperature", T0}, {"energy", u * L * L * L},
                  {"value D", D0}, {"value B", E0 / U}, {"value E", E0}, {"value H", D0 * U}, {"value phi", E0 * L},
                  {"value T", T0}, {"value s", u / T0},
-                 {"value Q_J", D0}, {"value W_J", u * L}}; // W_J holds an energy per dof of a 2-form
+                 {"value Q_J", D0}, {"value W_J", u * L}, {"value Q_w", u}}; // W_J and Q_w hold an energy per dof of a 2- and a 3-form
     s->summary_ = {{"length", L}, {"permittivity", eps0}, {"permeability", mu0}, {"electric_field", E0}, {"velocity", U}, {"time", T}};
     if (thermal) s->summary_.emplace_back("temperature", T0);
     s->summary_.emplace_back("beta", light / U);

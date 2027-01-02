@@ -182,6 +182,8 @@ public:
     [[nodiscard]] declib::Expr heated(const StateExprs& x, const declib::Expr& heat) const;
     /// @brief The temperatures of the entropies @p s, in their layout. Only with an internal energy.
     [[nodiscard]] declib::Form temperatures(const declib::Form& s) const;
+    /// @brief The entropies, in the layout of s, of the temperatures @p T, whose space shares it: the inverse of temperatures().
+    [[nodiscard]] declib::Form entropies(const declib::Form& T) const;
     /// @brief The heat capacities c |V| of the dual cells, in the layout of s. Only with an internal energy.
     [[nodiscard]] declib::Form heat_capacities() const;
 

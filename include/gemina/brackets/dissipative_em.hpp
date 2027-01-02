@@ -12,6 +12,7 @@
 
 #include "gemina/discrete/conduction_factors.hpp"
 #include "gemina/functionals/hall_current.hpp"
+#include "gemina/functionals/heat_walls.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/functionals/transport_coefficient.hpp"
 #include "gemina/system/bracket.hpp"
@@ -82,7 +83,9 @@ class AbsorbingBoundary;
  *
  * **Walls.** On non-periodic axes the walls are perfect electric
  * conductors (the `maxwell` Hamiltonian) and adiabatic: no edge crosses the
- * boundary, so no heat leaves. Ohmic and thermoelectric fluxes get zero
+ * boundary, so no heat leaves. `heat_walls` gives faces a temperature, a heat flux or a transfer coefficient (HeatWalls). That heat is a
+ * term of its own beside the bracket: T_i s_i' gains q_i - b_i T_i, and at a given temperature s_i' = 0, where the heat T_i s_i' of the bracket goes
+ * into the wall. The variable `Q_w` adds up what has entered. Ohmic and thermoelectric fluxes get zero
  * weight on the wall edges, where tangential E vanishes, and so does
  * polarization relaxation on the dual faces of those edges, so tangential
  * E + E* stays zero.
@@ -146,7 +149,7 @@ class AbsorbingBoundary;
  * Needs the `maxwell` Hamiltonian with an `internal_energy` (the entropy
  * density s and its temperature) and the `total-entropy` of s.
  *
- * Statistics: `entropy_production` (S, S) = <dS, M dS>.
+ * Statistics: `entropy_production` (S, S) = <dS, M dS>, and with `heat_walls` the heat `wall_heat` that has entered so far.
  */
 class DissipativeEM final : public MetricBracket {
 public:
@@ -156,7 +159,13 @@ public:
 
     [[nodiscard]] std::string name() const override { return "dissipative-em"; }
     [[nodiscard]] bool supports_scales() const override { return true; }
+    /// @brief `Q_w`, the heat that has entered through each vertex of the walls, with `heat_walls`.
+    [[nodiscard]] std::vector<StateVariable> variables() const override;
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
+    /// @brief The heat through the walls (HeatWalls), which is not part of the bracket.
+    [[nodiscard]] std::vector<declib::Expr> boundary_expression(const StateExprs& x, const GradientExprs& dH, const StateExprs& tendency) const override;
+    /// @brief Gives the vertices of a wall with a given temperature that temperature.
+    void adjust_initial_state(State& x) const override;
     /**
      * @brief M(x; dH) dS as a graph: the forces as wedge and exterior
      *        derivative nodes, the weights as value-wise nodes of the
@@ -244,6 +253,8 @@ private:
     // The coefficients. One that is no number is a weight inside the stars, and C.._ is 1.
     TransportCoefficient heat_, sigma_, magnetization_, polarization_;
     HallConductivity hall_;
+    std::unique_ptr<HeatWalls> heat_walls_; // null: adiabatic
+    std::size_t iQ_ = 0;                    // Q_w, with heat_walls_
     std::vector<declib::BoundaryRegion> walls_;
     std::size_t variables_ = 0;            // the number of variables
     std::vector<declib::SpacePtr> spaces_;   // their spaces

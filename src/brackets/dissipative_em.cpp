@@ -51,7 +51,7 @@ struct DissipativeEM::Ops {
     // (dual faces <-> primal edges, dual edges -> primal faces, primal vertices -> dual cells)
     // and the pairing signs as diagonal operators on the state spaces.
     declib::BilinearPtr w01T, w02T;
-    declib::OpPtr T2_to_S1, S1_to_T2, T1_to_S2, S0_to_s, sigma_s, sigma_D, sigma_B;
+    declib::OpPtr T2_to_S1, S1_to_T2, T1_to_S2, S0_to_s, s_to_S0, sigma_s, sigma_D, sigma_B;
     // Diagonal stars: |star| on the edges, on the faces and, in the edge layout, on the dual faces.
     std::unique_ptr<declib::Form> star1, starQ, star2, starE; // starQ: with the weight of heat conduction
     // The same for Ohmic conduction, where the conductivity is a weight inside the star if it varies in space (else the star
@@ -99,7 +99,7 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
 {
     block.expect_keys(
         {"type", "coefficients", "heat_conduction", "thermoelectric", "conductivity", "hall_conductivity", "magnetization_relaxation",
-         "polarization_relaxation", "hodge_star", "heat_law", "heat_form", "temperature"});
+         "polarization_relaxation", "hodge_star", "heat_law", "heat_form", "temperature", "heat_walls"});
     if (ctx_->dim() != 3)
         throw ConfigError(block.path(), "dissipative-em needs dim 3, the mesh has dim " + std::to_string(ctx_->dim()));
     const auto form = block.get<std::string>("coefficients", "hat");
@@ -146,10 +146,52 @@ DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config
         throw ConfigError(block.path() + ".thermoelectric",
                           "needs thermoelectric^2 <= heat_conduction * conductivity (a positive semidefinite "
                           "coefficient matrix)");
+    if (block.has("heat_walls")) {
+        if (!(Cqq_ > 0)) throw ConfigError(block.path() + ".heat_walls", "needs heat_conduction");
+        heat_walls_ = std::make_unique<HeatWalls>(ctx_, block.child("heat_walls"));
+    }
     if (block.has("hodge_star")) stars_ = read_maxwell_stars(block.child("hodge_star"), *ctx_);
 }
 
 DissipativeEM::~DissipativeEM() = default;
+
+std::vector<StateVariable> DissipativeEM::variables() const
+{
+    if (!heat_walls_) return {};
+    return {{"Q_w", declib::FormType{3, declib::Orientation::Twisted, declib::Bundle::scalar()}, Role::Diagnostic, "", ""}};
+}
+
+void DissipativeEM::adjust_initial_state(State& x) const
+{
+    if (!heat_walls_ || !heat_walls_->fixed()) return;
+    namespace vw = declib::valuewise;
+    const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
+    const declib::Form here = (*ops_->S0_to_s)(heat_walls_->free()), held = maxwell.entropies((*ops_->S0_to_s)(heat_walls_->temperature()));
+    declib::Form one = here.copy();
+    one.fill(1);
+    check(VecCopy((vw::multiply(here, x[is_]) + vw::multiply(one - here, held)).global_vec(), x[is_].global_vec()));
+}
+
+std::vector<declib::Expr> DissipativeEM::boundary_expression(const StateExprs& x, const GradientExprs& dH, const StateExprs& tendency) const
+{
+    namespace vw = declib::valuewise;
+    using declib::Expr;
+    if (!heat_walls_ || !dH.at(is_)) return {};
+    const auto& o = *ops_;
+    const Expr& T = dH[is_];
+    Expr in = Expr::constant(heat_walls_->load().copy(), "heat load") - vw::multiply(Expr::constant(heat_walls_->exchange().copy(), "heat transfer"), T);
+    StateExprs out(x.size());
+    out[is_] = (*o.sigma_s)((*o.S0_to_s)(vw::divide(in, T)));
+    if (heat_walls_->fixed() && tendency.at(is_)) {
+        declib::Form held = heat_walls_->free().copy();
+        held.fill(1);
+        const Expr back = vw::multiply(Expr::constant(held - heat_walls_->free(), "held"), (*o.s_to_S0)((*o.sigma_s)(tendency[is_])));
+        out[is_] = out[is_] - (*o.sigma_s)((*o.S0_to_s)(back));
+        in = in - vw::multiply(T, back);
+    }
+    out[iQ_] = (*o.S0_to_s)(in);
+    return out;
+}
 
 void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
 {
@@ -179,6 +221,11 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     } catch (const declib::Error& e) {
         throw ConfigError(path_, std::string("dissipative-em needs mesh.grid_mapping: straight-on-primal (") + e.what() +
                                      ")");
+    }
+    if (heat_walls_) {
+        if (!dynamic_cast<const MaxwellHamiltonian*>(&H)) throw ConfigError(path_ + ".heat_walls", "needs the maxwell Hamiltonian");
+        iQ_ = vars.index("Q_w");
+        heat_walls_->bind(o.S0);
     }
     o.d0 = declib::ExteriorDerivative::create(o.S0);
     o.d1 = declib::ExteriorDerivative::create(o.S1);
@@ -277,6 +324,7 @@ void DissipativeEM::bind(const VariableSet& vars, const Hamiltonian& H)
     o.S1_to_T2 = declib::layout_identity(o.S1, o.T2);
     o.T1_to_S2 = declib::layout_identity(o.T1, vars.space("B"));
     o.S0_to_s = declib::layout_identity(o.S0, vars.space("s"));
+    o.s_to_S0 = declib::layout_identity(vars.space("s"), o.S0);
     auto signs = [](const declib::SpacePtr& space, Vec sign) {
         declib::Form f = space->zeros();
         check(VecCopy(sign, f.global_vec()));
@@ -629,9 +677,11 @@ void DissipativeEM::take_up(State& x, const declib::Form& q, Real dt) const
         if (!step_->conduction) {
             const auto [mass, low] = heat_mass();
             const auto law = fourier_ ? HeatStep::Law::Fourier : ottinger_ ? HeatStep::Law::InverseSquare : HeatStep::Law::Linear;
-            step_->conduction = std::make_unique<HeatStep>(maxwell, law, Cqq_, mass, low, ops_->S0);
+            step_->conduction = std::make_unique<HeatStep>(maxwell, law, Cqq_, mass, low, ops_->S0, heat_walls_.get());
         }
-        gain = step_->conduction->gain(x[is_], q, dt);
+        declib::Form through = q.copy();
+        gain = step_->conduction->gain(x[is_], q, dt, heat_walls_ ? &through : nullptr);
+        if (heat_walls_) x[iQ_].axpy(1, through);
     }
     std::vector<const declib::Form*> in;
     for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
@@ -751,6 +801,11 @@ void DissipativeEM::advance_magnetic(State& x, const declib::Form& source, Real 
 
 void DissipativeEM::statistics(const State& x, StatsRow& row) const
 {
+    if (heat_walls_) {
+        PetscScalar Q = 0;
+        check(VecSum(x[iQ_].global_vec(), &Q));
+        row.add("wall_heat", PetscRealPart(Q), Unit::energy());
+    }
     // (S, S) = <dS, M(x; dH) dS>, with dH the energy graph's gradient: a scalar node of the bracket's graph.
     row.add("entropy_production", stats_(x, "entropy production", [this](const StateExprs& v) {
         const auto energy = H_->expression(v);
