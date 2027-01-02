@@ -1116,6 +1116,7 @@ at the configs' resolutions:
 | `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
 | `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
+| `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
 | `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
@@ -1224,7 +1225,7 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. With conductivity alone, `leapfrog-ohmic` is explicit and works for any conductivity
+  are small. `leapfrog-ohmic` takes the waves explicitly and the losses implicitly, for coefficients of any size
   ([Time integration](time-integration.md)). The other staggered methods do not take metric brackets themselves, but can advance
   the waves in a `split` step, with `exact-ohmic` for the conduction. Examples: `configs/maxwell/conducting-slab.yaml` and
   `configs/maxwell/split-damped-wave.yaml`.

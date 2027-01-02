@@ -128,6 +128,7 @@ add_library(gemina
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
   src/functionals/electric_step.cpp
+  src/functionals/heat_step.cpp
   src/functionals/implicit_field.cpp
   src/functionals/shallow_water.cpp
   src/functionals/moist_shallow_water.cpp

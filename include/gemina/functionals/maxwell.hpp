@@ -170,6 +170,10 @@ public:
      *        s): c |V| T grows by it, so s -> s + c V ln(1 + heat / (c |V| T)). Only with an internal energy.
      */
     [[nodiscard]] declib::Expr heated(const StateExprs& x, const declib::Expr& heat) const;
+    /// @brief The temperatures of the entropies @p s, in their layout. Only with an internal energy.
+    [[nodiscard]] declib::Form temperatures(const declib::Form& s) const;
+    /// @brief The heat capacities c |V| of the dual cells, in the layout of s. Only with an internal energy.
+    [[nodiscard]] declib::Form heat_capacities() const;
 
     /// @brief The Hodge stars of the energy.
     [[nodiscard]] const MaxwellStars& stars() const noexcept { return stars_; }

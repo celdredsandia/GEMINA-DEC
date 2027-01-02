@@ -315,11 +315,12 @@ Real MaxwellHamiltonian::max_wavespeed(const State&) const
 
 Real MaxwellHamiltonian::largest_frequency() const
 {
-    // w^2 = max <B', star_mu^-1 B'> / <D, E>, with B' = -d E. The start is a fixed rough field, the same on any number
-    // of ranks; the quotient rises to its limit from below.
+    // w^2 = max <B', star_mu^-1 B'> / <D, E>, with B' = -d E. The start is a fixed rough field, the same on any number of
+    // ranks and in any units; the quotient rises to its limit from below.
+    const Real k = 1e4 / ctx_->scaled(1, Unit::length());
     declib::Form D = starE_->domain()->from_vector_field(
-        [](std::span<const Real> x, std::span<Scalar> v) {
-            for (int a = 0; a < 3; ++a) v[a] = std::sin(1e4 * (x[0] * (a + 1) + 1.7 * x[1] + 2.9 * x[2]) + a);
+        [k](std::span<const Real> x, std::span<Scalar> v) {
+            for (int a = 0; a < 3; ++a) v[a] = std::sin(k * (x[0] * (a + 1) + 1.7 * x[1] + 2.9 * x[2]) + a);
         },
         declib::FieldKind::NMinusOneForm);
     const auto pair_D = declib::TopologicalPairing::create(starE_->domain());
@@ -383,6 +384,22 @@ declib::Expr MaxwellHamiltonian::exp_s(const StateExprs& x) const
     // T / T0 = exp(s_i / (c V_i)) per dual cell.
     return declib::valuewise::exp(
         declib::valuewise::multiply(declib::Expr::constant(inv_cV_->copy(), "1/(cV)"), x.at(is_)));
+}
+
+declib::Form MaxwellHamiltonian::temperatures(const declib::Form& s) const
+{
+    if (!thermal_) throw Error("maxwell: no internal energy, no temperature");
+    declib::Form T = declib::valuewise::exp(declib::valuewise::multiply(*inv_cV_, s));
+    T.scale(T0_);
+    return T;
+}
+
+declib::Form MaxwellHamiltonian::heat_capacities() const
+{
+    if (!thermal_) throw Error("maxwell: no internal energy, no heat capacity");
+    declib::Form c = abs_volume_->copy();
+    c.scale(heat_capacity_);
+    return c;
 }
 
 declib::Expr MaxwellHamiltonian::heated(const StateExprs& x, const declib::Expr& heat) const

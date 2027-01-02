@@ -22,7 +22,7 @@ namespace gemina {
  *     D' = d H^(n+1/2) - J_ext - sigma star E   over dt, H and J_ext frozen at the middle,
  *     B^(n+1) = B^(n+1/2) - dt/2 d E^(n+1).
  *
- * For the terms `model` and `dissipative-em` with `conductivity` alone (DissipativeEM::conduct()), which take the
+ * For the terms `model` and `dissipative-em` (DissipativeEM::advance_electric()), which take the
  * lost field energy to the entropy. A split step (`exact-ohmic`) loses E in each step of a good conductor, and with it the diffusion of
  * B; here E tends to curl H / sigma, so B diffuses. With z = sigma dt / eps and a frequency w of the lossless equations:
  *
@@ -37,6 +37,11 @@ namespace gemina {
  * With open faces the step of D takes the waves that leave, -K E (AbsorbingBoundary), in the same implicit way, and those that
  * enter at the middle of the step; then it needs no conductor, and the limit w dt < 2 stays. `shadow_energy` falls by
  * dt E^T K E in a step without incoming waves, E the mean of the ends.
+ *
+ * The other losses are implicit in the same way. Magnetization relaxation belongs to the step of D. Polarization relaxation is a
+ * loss of B: then D takes the half steps and B the whole one (DissipativeEM::advance_magnetic()), and `shadow_energy` has the product
+ * <D^(n+1/2), D^(n-1/2)>. Heat conduction leaves the fields alone and advances the temperatures with the heat of the losses
+ * (HeatStep). Not covered: losses of both fields at once, and the thermoelectric effect.
  *
  * Forcings that depend on the time alone take part at the middle of the step, as in the staggered methods.
  */

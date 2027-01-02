@@ -10,6 +10,8 @@
 #include "gemina/discrete/hodge_options.hpp"
 #include "gemina/discrete/sampled_material.hpp"
 #include "gemina/functionals/electric_step.hpp"
+#include "gemina/functionals/heat_step.hpp"
+#include "gemina/functionals/implicit_field.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/ic/scaled_fields.hpp"
 #include "gemina/system/functional.hpp"
@@ -60,7 +62,7 @@ struct DissipativeEM::Ops {
     // Diagonal stars: |star| on the edges, on the faces and, in the edge layout, on the dual faces.
     std::unique_ptr<declib::Form> star1, star2, starE;
     // The same for Ohmic conduction, where the conductivity is a weight inside the star if it varies in space (else the star
-    // of the edges again). energy_massJ is that matrix of the energy's star, for conduct(),
+    // of the edges again). energy_massJ is that matrix of the energy's star, for advance_electric(),
     // built by energy_mass().
     std::unique_ptr<declib::Form> starJ;
     declib::OpPtr massJ, energy_massJ;
@@ -85,7 +87,14 @@ struct DissipativeEM::Ops {
 
 struct DissipativeEM::Step {
     std::unique_ptr<ElectricStep> field;
-    declib::ComposedPtr graph; // the state, h a and the coefficients of field -> D and s
+    declib::ComposedPtr graph; // the state, h a and the coefficients of field -> D, and s or the heat of the vertices
+    // advance_magnetic(): the solve for E* at the step h, dH(B) off the walls, and E*, B -> the heat of the vertices over h.
+    std::unique_ptr<ImplicitField> relaxation;
+    Real h = 0;
+    declib::OpPtr back;
+    declib::ComposedPtr heat;
+    std::unique_ptr<HeatStep> conduction;
+    declib::ComposedPtr heated; // the state and a heat -> s
 };
 
 DissipativeEM::DissipativeEM(std::shared_ptr<const DecContext> ctx, const Config& block)
@@ -480,27 +489,51 @@ std::vector<declib::Expr> DissipativeEM::expression(const StateExprs& x, const G
 std::string DissipativeEM::conduction_obstacle(Conduction how) const
 {
     if (!(Cjj_ > 0) || Cqq_ > 0 || CHH_ > 0 || CEE_ > 0) return "it covers conductivity alone, without another coefficient";
-    if (ottinger_) return "it needs coefficients: hat (with ottinger the rate depends on the temperature)";
+    return step_obstacle(how, ctx_->has_open_boundaries());
+}
+
+std::string DissipativeEM::step_obstacle(Conduction how, bool open) const
+{
+    const bool electric = Cjj_ > 0 || CHH_ > 0, fields = electric || CEE_ > 0;
+    if (!fields && !(Cqq_ > 0)) return "the bracket has no coefficient";
+    if (Cqj_ != 0) return "it takes no thermoelectric coefficient, which couples the field to the temperature";
+    if (fields && ottinger_) return "it needs coefficients: hat (with ottinger the rate depends on the temperature)";
+    if (CEE_ > 0 && (electric || open))
+        return std::string("polarization_relaxation is a loss of B, and the step solves the losses of one field: it does not go with ") +
+               (electric ? "conductivity or magnetization_relaxation" : "open boundaries");
+    if (CEE_ > 0 && how == Conduction::Exact) return "polarization_relaxation has no exact step: use conduction: midpoint";
     const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(H_);
     if (!maxwell || !maxwell->has_internal_energy()) return "it needs the maxwell Hamiltonian with internal_energy";
-    const bool diagonal = maxwell->stars().electric.is_diagonal();
-    if (stars_ && !(diagonal && stars_->electric.is_diagonal()))
+    if (fields && stars_ && !(maxwell->stars().diagonal() && stars_->diagonal()))
         return "the bracket has a hodge_star of its own, so the field does not decay at one rate";
-    if (const std::string why = ElectricStep::obstacle(*maxwell, how, !sigma_, ctx_->has_open_boundaries()); !why.empty()) return why;
-    if (diagonal) return "";
+    if (electric || open)
+        if (const std::string why = ElectricStep::obstacle(*maxwell, how, !sigma_, open, CHH_ > 0); !why.empty()) return why;
     try {
-        energy_mass();
+        if (Cjj_ > 0 && !maxwell->stars().electric.is_diagonal()) (void)energy_mass();
+        if (Cqq_ > 0) (void)heat_mass();
     } catch (const declib::Error& e) {
         return e.what();
     }
     return "";
 }
 
+std::pair<declib::OpPtr, declib::OpPtr> DissipativeEM::heat_mass() const
+{
+    const auto& o = *ops_;
+    const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
+    const declib::OpPtr low = mass_matrix(o.S1, maxwell.low_order_star());
+    if (o.star1) return {declib::diagonal(o.star1->copy()), low};
+    if (o.mass1) return {o.mass1, low};
+    declib::HodgeOptions primal = stars_ ? stars_->electric : maxwell.stars().electric;
+    primal.sparse_from.fill(declib::Complex::Primal);
+    return {mass_matrix(o.S1, primal), low};
+}
+
 const declib::OpPtr& DissipativeEM::energy_mass() const
 {
     auto& o = *ops_;
     if (o.energy_massJ) return o.energy_massJ;
-    if (o.massJ) return o.energy_massJ = o.massJ; // conduct() refuses another star in the bracket
+    if (o.massJ) return o.energy_massJ = o.massJ; // step_obstacle() refuses another star in the bracket
     declib::HodgeOptions primal = dynamic_cast<const MaxwellHamiltonian&>(*H_).stars().electric;
     primal.sparse_from.fill(declib::Complex::Primal);
     return o.energy_massJ = mass_matrix(o.S1, primal, conductivity_weight(primal));
@@ -520,35 +553,97 @@ declib::MaterialPtr DissipativeEM::conductivity_weight(const declib::HodgeOption
     return sampled_material(*ctx_, [this](std::span<const Real> x) { return conductivity(x); }, InterfaceMean::Arithmetic);
 }
 
-void DissipativeEM::advance(State& x, Real dt) const { conduct(x, nullptr, dt, Conduction::Exact); }
+void DissipativeEM::advance(State& x, Real dt) const { advance_electric(x, nullptr, dt, Conduction::Exact); }
 
-void DissipativeEM::conduct(State& x, const declib::Form* source, Real dt, Conduction how, const AbsorbingBoundary* open) const
+declib::Expr DissipativeEM::share(const declib::Expr& edges, const declib::Expr& faces) const
+{
+    // The heat of an edge goes to its two ends in equal parts, that of a face to its corners.
+    using declib::Expr;
+    const auto& o = *ops_;
+    Expr q;
+    if (edges) q = (*o.w01T)(Expr::constant(o.ones1->copy(), "1"), edges);
+    if (faces) {
+        const Expr f = (*o.w02T)(Expr::constant(o.ones2->copy(), "1"), faces);
+        q = q ? q + f : f;
+    }
+    return (*o.S0_to_s)(q);
+}
+
+void DissipativeEM::take_up(State& x, const declib::Form& q, Real dt) const
+{
+    using declib::Expr;
+    const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
+    if (!step_->heated) {
+        StateExprs v(variables_);
+        for (std::size_t i = 0; i < v.size(); ++i) v[i] = Expr::argument(spaces_[i]);
+        std::vector<Expr> args = v;
+        args.push_back(Expr::argument(spaces_[is_], "heat"));
+        step_->heated = declib::ComposedOperator::create({maxwell.heated(v, args.back())}, args, "heat of the vertices");
+    }
+    declib::Form gain = q.copy(), s = x[is_].copy();
+    if (Cqq_ > 0) {
+        if (!step_->conduction) {
+            const auto [mass, low] = heat_mass();
+            const auto law = fourier_ ? HeatStep::Law::Fourier : ottinger_ ? HeatStep::Law::InverseSquare : HeatStep::Law::Linear;
+            step_->conduction = std::make_unique<HeatStep>(maxwell, law, Cqq_, mass, low, ops_->S0);
+        }
+        gain = step_->conduction->gain(x[is_], q, dt);
+    }
+    std::vector<const declib::Form*> in;
+    for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
+    in.push_back(&gain);
+    step_->heated->apply(in, {&s});
+    PetscReal size = 0;
+    check(VecNorm(s.global_vec(), NORM_2, &size)); // carries a NaN of any rank
+    if (!std::isfinite(size)) throw Error("dissipative-em: the step takes more heat from a vertex than it has; use a smaller step");
+    check(VecCopy(s.global_vec(), x[is_].global_vec()));
+}
+
+void DissipativeEM::advance_electric(State& x, const declib::Form* source, Real dt, Conduction how, const AbsorbingBoundary* open) const
 {
     using declib::Expr;
     const auto& o = *ops_;
     const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
-    if (!step_ || step_->field->how() != how || step_->field->open() != open) {
-        if (const std::string why = conduction_obstacle(how); !why.empty())
-            throw Error("dissipative-em: no conduction step: " + why);
-        ElectricStep::Conductor medium;
-        medium.mass = maxwell.stars().electric.is_diagonal() ? declib::diagonal(o.starJ->copy()) : energy_mass();
-        if (!sigma_) {
-            medium.mass = Cjj_ * medium.mass;
-            medium.uniform = Cjj_;
-        }
-        medium.sigma = [this](std::span<const Real> p) { return conductivity(p); };
+    const bool lossy = o.ohmic || o.magnetic;
+    if (!step_ || (step_->field && (step_->field->how() != how || step_->field->open() != open))) {
+        if (const std::string why = step_obstacle(how, open != nullptr); !why.empty())
+            throw Error("dissipative-em: no step: " + why);
         step_ = std::make_unique<Step>();
-        step_->field = std::make_unique<ElectricStep>(*ctx_, maxwell, how, std::move(medium), open);
     }
+    if (!lossy && !open) { // heat conduction alone
+        if (source) x[iD_].axpy(dt, *source);
+        take_up(x, spaces_[is_]->zeros(), dt);
+        return;
+    }
+    if (!step_->field) {
+        std::optional<ElectricStep::Conductor> medium;
+        if (o.ohmic) {
+            medium.emplace();
+            medium->mass = maxwell.stars().electric.is_diagonal() ? declib::diagonal(o.starJ->copy()) : energy_mass();
+            const declib::HodgeOptions low = maxwell.low_order_star();
+            medium->low = Cjj_ * mass_matrix(o.S1, low, conductivity_weight(low));
+            if (!sigma_) {
+                medium->mass = Cjj_ * medium->mass;
+                medium->uniform = Cjj_;
+            }
+            medium->sigma = [this](std::span<const Real> p) { return conductivity(p); };
+        }
+        step_->field = std::make_unique<ElectricStep>(*ctx_, maxwell, how, std::move(medium), open, CHH_);
+    }
+    // The graph ends with s where the heat stays where it arises, else with the heats.
+    const bool stays = lossy && !(Cqq_ > 0);
     if (step_->field->prepare(dt) || !step_->graph) {
         StateExprs v(variables_);
         for (std::size_t i = 0; i < v.size(); ++i) v[i] = Expr::argument(spaces_[i]);
         std::vector<Expr> args = v;
         args.push_back(Expr::argument(o.T2, "h a"));
         const auto next = step_->field->expressions(v[iD_], args.back(), args);
-        // The heat of an edge goes to its two ends in equal parts.
-        const Expr ends = (*o.S0_to_s)((*o.w01T)(Expr::constant(o.ones1->copy(), "1"), next.heat));
-        step_->graph = declib::ComposedOperator::create({next.D, maxwell.heated(v, ends)}, args, "conduction step");
+        std::vector<Expr> out{next.D};
+        if (lossy) {
+            const Expr q = share(next.heat, next.face_heat);
+            out.push_back(stays ? maxwell.heated(v, q) : q);
+        }
+        step_->graph = declib::ComposedOperator::create(out, args, "lossy step of D");
     }
 
     declib::Form D = x[iD_].copy(), s = x[is_].copy(), impulse = o.T2->zeros();
@@ -557,12 +652,55 @@ void DissipativeEM::conduct(State& x, const declib::Form* source, Real dt, Condu
     for (std::size_t i = 0; i < x.size(); ++i) in.push_back(&x[i]);
     in.push_back(&impulse);
     step_->field->append(in);
-    step_->graph->apply(in, {&D, &s});
+    std::vector<declib::Form*> out{&D};
+    if (lossy) out.push_back(&s);
+    step_->graph->apply(in, out);
+    check(VecCopy(D.global_vec(), x[iD_].global_vec()));
+    if (!stays) {
+        if (!lossy) s.fill(0);
+        take_up(x, s, dt);
+        return;
+    }
     PetscReal size = 0;
     check(VecNorm(s.global_vec(), NORM_2, &size)); // carries a NaN of any rank
-    if (!std::isfinite(size)) throw Error("dissipative-em: the conduction step takes more heat from a vertex than it has; use a smaller step");
-    check(VecCopy(D.global_vec(), x[iD_].global_vec()));
+    if (!std::isfinite(size)) throw Error("dissipative-em: the step takes more heat from a vertex than it has; use a smaller step");
     check(VecCopy(s.global_vec(), x[is_].global_vec()));
+}
+
+void DissipativeEM::advance_magnetic(State& x, const declib::Form& source, Real dt) const
+{
+    using declib::Expr;
+    const auto& maxwell = dynamic_cast<const MaxwellHamiltonian&>(*H_);
+    if (!step_) {
+        if (const std::string why = step_obstacle(Conduction::Midpoint, false); !why.empty()) throw Error("dissipative-em: no step: " + why);
+        step_ = std::make_unique<Step>();
+    }
+    if (!step_->relaxation || step_->h != dt) {
+        step_->h = dt;
+        const ImplicitField::Maps maps(maxwell);
+        auto mass = maxwell.edge_mass(false);
+        for (declib::OpPtr* m : {&mass.mass, &mass.low})
+            if (*m) *m = (1 / CEE_) * *m;
+        if (mass.inverse) mass.inverse = CEE_ * mass.inverse;
+        const auto curls = maps.curl_curl(maxwell.face_star());
+        step_->relaxation = std::make_unique<ImplicitField>(maxwell, mass, ImplicitField::Part{(dt / 2) * curls.op, (dt / 2) * curls.low}, "magnetic_step_");
+        const auto& star = maxwell.magnetic_star();
+        step_->back = declib::OpPtr(declib::ExteriorDerivative::create(star->range())) * star;
+        if (maxwell.flux_mask()) step_->back = maxwell.flux_mask() * step_->back;
+        const Expr E = Expr::argument(ops_->S1, "E*"), B = Expr::argument(spaces_[iB_], "mean B");
+        step_->heat = declib::ComposedOperator::create(
+            {share(dt * declib::valuewise::multiply(E, (*maps.to_edges)((*step_->back)(B))), Expr())}, {E, B}, "heat of polarization relaxation");
+    }
+    declib::Form& B = x[iB_];
+    declib::Form mean = B.copy(), E = ops_->S1->zeros(), q = spaces_[is_]->zeros();
+    mean.axpy(dt / 2, source);
+    step_->relaxation->apply((*step_->back)(mean), E);
+    const declib::Form dE = (*ops_->d1)(E);
+    mean.axpy(-dt / 2, dE);
+    B.axpy(dt, source);
+    B.axpy(-dt, dE);
+    step_->heat->apply({&E, &mean}, {&q});
+    take_up(x, q, dt);
 }
 
 void DissipativeEM::statistics(const State& x, StatsRow& row) const

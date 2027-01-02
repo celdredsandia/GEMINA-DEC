@@ -1,5 +1,5 @@
 # The standing wave of cavity.yaml on a stretched grid, where the smallest cells limit an explicit step: implicit-midpoint
-# takes 5 times that step. Each step is one solve for E with the fourth-order collocation star; the energy is kept to the
+# takes 5 times that step. Each step is one solve for E with the Galerkin star of Whitney forms; the energy is kept to the
 # tolerance of the solve, and div B and the charge to round-off. Exact solution: error_D, error_B.
 mesh:
   dim: 3
@@ -7,12 +7,12 @@ mesh:
   lengths: [1.0, 1.0, 1.0]
   periodic: false                    # conducting walls
   geometry: {type: stretched, amplitude: 0.12}
-  stencil_width: 4
+  stencil_width: 2
   grid_mapping: straight-on-primal
 
 model:
   poisson_brackets: [{type: born-infeld}]
-  hamiltonian: {type: maxwell, hodge_star: {scheme: collocation}}
+  hamiltonian: {type: maxwell, hodge_star: {scheme: galerkin}}
 
 initial-conditions:
   name: cavity-mode

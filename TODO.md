@@ -166,7 +166,7 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [T7](#t7) | Shadow energies at the method's order, and for nonlinear partitioned systems | New | Later |  |
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
-| [T12](#t12) | `leapfrog-ohmic` with the relaxation processes and heat conduction | New | Later |  |
+| [T12](#t12) | `leapfrog-ohmic` with losses of both fields at once, and the thermoelectric effect | New | Later |  |
 
 ### Speed and code structure
 
@@ -574,12 +574,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   staggered methods on nonlinear partitioned systems (modified Hamiltonians truncated at some order).
 - <a id="t9"></a>**T9. Compositions report only their last sub-step's solver statistics**
   <br>They should be summed over the step.
-- <a id="t12"></a>**T12. `leapfrog-ohmic` with the relaxation processes and heat conduction**
-  <br>The step takes conductivity alone, like `exact-ohmic`; the other processes of `dissipative-em` need an implicit method for the whole
-  model, or a split group that loses the exact shadow energy. Polarization relaxation belongs to the step of B as conductivity does to that of D.
-  Magnetization relaxation makes the step of D a curl-curl solve, for which `MaxwellStage` has the preconditioner. The implicit
-  Runge–Kutta methods take a star whose E is a solve for the fields alone, not with `dissipative-em`. Also: with
-  coefficients that vary, a star with `sparse_side: dual` is refused; there the step would be a solve in D.
+- <a id="t12"></a>**T12. `leapfrog-ohmic` with losses of both fields at once, and the thermoelectric effect**
+  <br>The step takes the losses of D (conduction, magnetization relaxation, open faces) or that of B (polarization relaxation), not both: the
+  staggered energy is exact only for a field without losses. It takes no `thermoelectric` coefficient, which couples the step of D to
+  the temperatures, and no `coefficients: ottinger` for the fields. The implicit Runge–Kutta methods take a star whose E is a solve for
+  the fields alone, not with `dissipative-em`.
 
 ### Speed and code structure: details
 

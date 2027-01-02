@@ -270,10 +270,10 @@ limit on $\omega\Delta t$ from 5.69 to 3.23 and lets it damp the fastest waves; 
 it is stable but wrong: the electric field is gone after each step, so the magnetic field no longer diffuses. Resolve
 $\sigma\Delta t/\varepsilon$, or use `leapfrog-ohmic` there.
 
-`leapfrog-ohmic` is Störmer–Verlet for `maxwell` with `dissipative-em` in one group, with `conductivity` alone. Its step of $D$ solves
+`leapfrog-ohmic` is Störmer–Verlet for `maxwell` with `dissipative-em` in one group. Its step of $D$ solves
 the conduction together with the curl of $\mathsf H$, so $B$ diffuses in a good conductor
-([Theory](../theory/time-integration.md#conduction-in-the-step-of-d)). It is explicit, stable for $\omega\Delta t < 2$ whatever
-$\sigma\Delta t/\varepsilon$ is, and second order.
+([Theory](../theory/time-integration.md#conduction-in-the-step-of-d)). The waves are explicit, and the step is stable for $\omega\Delta t < 2$ whatever
+the losses are, and second order.
 
 ```yaml
 timestepping:
@@ -287,15 +287,20 @@ timestepping:
   $\sigma\Delta t/\varepsilon > 2$, a field that starts far from $\mathsf E = d\mathsf H/\sigma$ oscillates in sign while it decays.
 - `conduction: exact` solves the conduction exactly at a frozen $\mathsf H$. The field never oscillates, but in good conductors $B$ diffuses with an error
   of first order in $\Delta t$.
-- It needs what `exact-ohmic` needs, but with `midpoint` a star that is not diagonal also takes an `epsilon` or `conductivity` that varies in space, by
-  one more solve per step. Such a star needs `sparse_side: primal`.
-- Forcings that depend on the time alone, such as `current`, may join. The other processes of `dissipative-em` may not: use an implicit method for them.
-
+- With `midpoint` a star that is not diagonal also takes an `epsilon` or `conductivity` that varies in space, by
+  one more solve per step. The bracket uses the energy's own Hodge star and `coefficients: hat`.
+- The other losses are implicit too, and `shadow_energy` stays at round-off with them
+  ([Theory](../theory/time-integration.md#the-other-losses)). `magnetization_relaxation` joins the step of $D$ and makes it
+  a solve for $\mathsf E$ with the curl-curl operator. `polarization_relaxation` is a loss of $B$: then $D$ takes the half steps and $B$ the whole one,
+  with the same kind of solve, and it does not go with the losses of $D$ or with open boundaries. Both need `midpoint`. `heat_conduction` is a step of the temperatures with
+  the heat of the losses as its source, by `sdirk2`, and goes with each of them. There is no `thermoelectric` coefficient.
+  PETSc options of the solves: prefixes `electric_step_`, `magnetic_step_` and `heat_step_`, with `space_` after them for the preconditioners.
+- Forcings that depend on the time alone, such as `current`, may join.
 - With [open boundaries](models.md#maxwell-open-boundaries) the step of $D$ also solves the waves that leave, at the mean of its two ends, and takes the
   waves that enter at the middle of the step. It then needs no metric bracket. A star that is not diagonal costs one more solve per step, and takes
-  `conduction: midpoint` and `sparse_side: primal` only. `shadow_energy` falls by what leaves.
+  `conduction: midpoint` only. `shadow_energy` falls by what leaves.
 
-Examples: `configs/maxwell/conducting-slab.yaml` and `configs/maxwell/open-dipole.yaml`.
+Examples: `configs/maxwell/conducting-slab.yaml`, `configs/maxwell/open-dipole.yaml` and, with three losses, `configs/maxwell/lossy-cavity.yaml`.
 
 ## Staggered methods
 
