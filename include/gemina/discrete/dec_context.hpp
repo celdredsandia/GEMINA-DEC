@@ -202,6 +202,9 @@ public:
      * @param s Fractions (0 to 1) of the domain along each axis; the entry of @p axis is not read.
      */
     void face_point(int axis, int side, std::span<const Real> s, std::span<Real> x, std::span<Real> normal) const;
+    /// @brief The outward unit normal @p n of the @p side face of @p axis at the point @p x of it, for the grids that
+    ///        check_inflow_grid() takes.
+    void outward_normal(int axis, int side, std::span<const Real> x, std::span<Real> n) const;
     /**
      * @brief The type of the @p side (0 low, 1 high) face of @p axis:
      *        the type of its segments when they share one and cover the face,

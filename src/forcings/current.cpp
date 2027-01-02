@@ -50,29 +50,25 @@ void CurrentForcing::bind(const VariableSet& vars, const Hamiltonian& H)
     g_ = std::make_unique<Gradient>(vars.make_gradient());
     div_ = declib::ExteriorDerivative::create(space);
 
-    std::vector<declib::BoundaryRegion> walls;
-    for (int a = 0; a < 3; ++a)
-        if (!ctx_->periodic()[a]) {
-            walls.push_back(declib::BoundaryRegion::face(a, declib::Side::Low));
-            walls.push_back(declib::BoundaryRegion::face(a, declib::Side::High));
-        }
-    if (!walls.empty()) {
-        // No current on the wall edges, where the conducting wall holds D (Yee layout: D and E share it).
+    const std::vector<declib::BoundaryRegion> walls = ctx_->regions(BoundaryType::SlipWall), faces = ctx_->boundary_regions();
+    if (!faces.empty()) {
+        // No current on the edges of conducting walls, which hold D (Yee layout: D and E share it).
         const auto& edges = vars.dual_space("D");
         if (edges->global_size() != space->global_size() || edges->local_size() != space->local_size())
             throw ConfigError(path_, "current with walls needs mesh.grid_mapping: straight-on-primal");
         declib::Form ones = edges->zeros(), mask = edges->zeros();
         ones.fill(1);
-        declib::boundary_projection(edges, walls)->apply(ones, mask);
+        if (walls.empty()) mask.fill(1);
+        else declib::boundary_projection(edges, walls)->apply(ones, mask);
         PetscCallAbort(PETSC_COMM_WORLD,
                        VecPointwiseMult(pattern_->global_vec(), pattern_->global_vec(), mask.global_vec()));
-        // Dual cells away from the walls, through the straight 0-forms that share their layout.
+        // Dual cells away from the walls and open faces, through the straight 0-forms that share their layout.
         auto vertices = ctx_->space(declib::FormType{0, declib::Orientation::Straight, declib::Bundle::scalar()});
         const auto& charge = div_->range();
         if (vertices->global_size() == charge->global_size() && vertices->local_size() == charge->local_size()) {
             declib::Form one = vertices->zeros(), m = vertices->zeros();
             one.fill(1);
-            declib::boundary_projection(vertices, walls)->apply(one, m);
+            declib::boundary_projection(vertices, faces)->apply(one, m);
             interior_ = std::make_unique<declib::Form>(charge->zeros());
             PetscCallAbort(PETSC_COMM_WORLD, VecCopy(m.global_vec(), interior_->global_vec()));
         }

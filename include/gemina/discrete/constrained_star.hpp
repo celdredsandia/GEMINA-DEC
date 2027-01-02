@@ -43,10 +43,12 @@ namespace gemina {
  * @param options  The star; for the collocation star its mass matrix is used (CollocationVariant::Mass).
  * @param material The weight w (null: 1).
  * @param walls    The boundary regions where E vanishes (none: no condition).
+ * @param extra    A symmetric positive semidefinite operator from @p to to its own coefficients that is added to M, or null.
+ *                 Needs Complex::Primal.
  * @throws declib::TypeError where the star does not exist, and Error when a solve fails.
  */
 [[nodiscard]] declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::SpacePtr& to,
                                              const declib::HodgeOptions& options, declib::MaterialPtr material,
-                                             const std::vector<declib::BoundaryRegion>& walls);
+                                             const std::vector<declib::BoundaryRegion>& walls, declib::OpPtr extra = nullptr);
 
 } // namespace gemina

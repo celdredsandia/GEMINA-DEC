@@ -112,10 +112,10 @@ Three groups: runs that stop, runs that finish with too large an error, and new 
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
-| [X1](#x1) | Absorbing or transmissive boundaries | New | Next |  |
 | X2 | Maxwell in 1D and 2D (TE and TM reductions) | New | Next |  |
 | X3 | Born–Infeld (nonlinear) Hamiltonian for the `born-infeld` bracket | New | Next |  |
 | [X12](#x12) | `dissipative-em`: `temperature: vertices` for polarization relaxation, and heat conduction beyond second order | New | Later |  |
+| [X13](#x13) | Open boundaries of `maxwell` that reflect less: absorbing layers, higher-order conditions; ports in a wall | New | Later |  |
 | [X5](#x5) | Dissipative electrodynamics: more physics (relaxation force on any layout, tensor coefficients, Ohm's law) | New | Later | DecLib++ for the wedge |
 | [X7](#x7) | Material interfaces off the vertex planes give first-order errors | Fix | Later |  |
 | [X8](#x8) | The damped cavity's `error_B` stops falling at 2e-9 | Fix | Later |  |
@@ -464,14 +464,19 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 
 ### Maxwell and dissipative electrodynamics: details
 
-- <a id="x1"></a>**X1. Absorbing or transmissive boundaries**
-  <br>Today the only walls are conducting.
 - <a id="x5"></a>**X5. Dissipative electrodynamics: more physics (relaxation force on any layout, tensor
   coefficients, Ohm's law)**
   <br>Dissipative electrodynamics: a DecLib++ wedge of straight and twisted forms for the polarization-relaxation
   force a_s ^ dH (it identifies dual faces with primal edges, which only the Yee layout allows); tensor
   (anisotropic) and spatially varying coefficients; port-Hamiltonian boundaries; the electromagnetic momentum
   balance; a current that depends on the state (Ohm's law outside the bracket) in staggered methods.
+- <a id="x13"></a>**X13. Open boundaries of `maxwell` that reflect less, and ports in a wall**
+  <br>The `transmissive` and `inflow` faces have the first-order (Silver–Müller) condition, which reflects
+  (1 - cos θ) / (1 + cos θ) of a wave at the angle θ. An absorbing layer (PML, with its memory variables as further states, or a
+  layer with matched electric and magnetic losses) or a condition of higher order with auxiliary fields on the face would
+  reflect less at any angle. Also: faces that are open in part (a waveguide that ends in a wall), which need the boundary mass
+  matrix of a part of a face from DecLib++; `inflow` on `wavy`, `sheared` and `rough` meshes (the normal at a point); waves
+  that leave in a conductor.
 - <a id="x7"></a>**X7. Material interfaces off the vertex planes give first-order errors**
   <br>Maxwell: a material interface off the vertex planes gives first-order errors with an erratic constant
   (matched slab at 0.4 < x < 0.6); a cut-cell or averaged star would fix it.

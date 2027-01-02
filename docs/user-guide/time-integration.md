@@ -269,7 +269,11 @@ timestepping:
   one more solve per step. Such a star needs `sparse_side: primal`.
 - Forcings that depend on the time alone, such as `current`, may join. The other processes of `dissipative-em` may not: use an implicit method for them.
 
-Example: `configs/maxwell/conducting-slab.yaml`.
+- With [open boundaries](models.md#maxwell-open-boundaries) the step of $D$ also solves the waves that leave, at the mean of its two ends, and takes the
+  waves that enter at the middle of the step. It then needs no metric bracket. A star that is not diagonal costs one more solve per step, and takes
+  `conduction: midpoint` and `sparse_side: primal` only. `shadow_energy` falls by what leaves.
+
+Examples: `configs/maxwell/conducting-slab.yaml` and `configs/maxwell/open-dipole.yaml`.
 
 ## Staggered methods
 
@@ -280,7 +284,7 @@ $f_1$. For Maxwell group 0 is $B$ and group 1 is $D$. A metriplectic model
 has this structure when it has one Poisson bracket that declares two groups,
 no metric brackets, a Hamiltonian separable between the groups, and only
 forcings whose tendency on the two groups depends on time alone (such as
-`current`); other models get a configuration error naming what is missing. Every method keeps
+`current`), and no open boundaries; other models get a configuration error naming what is missing. Every method keeps
 the run's state synchronized (both groups at the same time). Methods that
 hold a half-step-offset group internally restart themselves if the time, the
 step or the state changes between steps.

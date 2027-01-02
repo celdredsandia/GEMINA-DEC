@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <petscvec.h>
 
+#include "gemina/brackets/born_infeld.hpp"
 #include "gemina/brackets/dissipative_em.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/system/metriplectic.hpp"
@@ -11,11 +12,12 @@ namespace gemina {
 
 namespace {
 
-/// The partitioned model behind @p system with dissipative-em as its only metric bracket; or why there is none.
+/// The partitioned model behind @p system with dissipative-em as its only metric bracket, with open faces, or both; or why there is none.
 struct Target {
     const MetriplecticSystem* system = nullptr;
     std::vector<bool> terms;
-    const DissipativeEM* bracket = nullptr;
+    const DissipativeEM* bracket = nullptr; // null without a conductor
+    const AbsorbingBoundary* open = nullptr; // null without open faces
     std::size_t iD = 0, iB = 0, gD = 0, gB = 0; // the variables and their groups
     bool forced = false;
     std::string obstacle;
@@ -26,12 +28,15 @@ Target conductor(const System& system)
     Target c;
     auto of = metriplectic_target(system);
     c.obstacle = "leapfrog-ohmic advances the maxwell model with its metric bracket dissipative-em: put both in one group, with "
-                 "terms: [model, dissipative-em]";
+                 "terms: [model, dissipative-em]; without a metric bracket it needs open boundaries";
     if (!of.system || !of.terms.at(0) || !of.system->brackets_partitioned()) return c;
     const auto brackets = of.system->metric_brackets(of.terms);
-    if (brackets.size() != 1) return c;
-    c.bracket = dynamic_cast<const DissipativeEM*>(brackets[0]);
-    if (!c.bracket) return c;
+    if (const auto* fields = dynamic_cast<const BornInfeldBracket*>(of.system->poisson_brackets().front().get())) c.open = fields->open_faces();
+    if (brackets.size() > 1 || (brackets.empty() && !c.open)) return c;
+    if (!brackets.empty()) {
+        c.bracket = dynamic_cast<const DissipativeEM*>(brackets[0]);
+        if (!c.bracket) return c;
+    }
     c.system = of.system;
     c.terms = std::move(of.terms);
     c.forced = !of.brackets_only;
@@ -63,7 +68,9 @@ void LeapfrogOhmic::check(const System& system, const std::string& path) const
 {
     const Target c = conductor(system);
     if (!c.obstacle.empty()) throw ConfigError(path, c.obstacle);
-    if (const std::string why = c.bracket->conduction_obstacle(how_); !why.empty()) throw ConfigError(path, "leapfrog-ohmic: " + why);
+    const std::string why = c.bracket ? c.bracket->conduction_obstacle(how_)
+                                      : ElectricStep::obstacle(dynamic_cast<const MaxwellHamiltonian&>(c.system->hamiltonian()), how_, true, true);
+    if (!why.empty()) throw ConfigError(path, "leapfrog-ohmic: " + why);
 }
 
 void LeapfrogOhmic::step(const System& system, State& x, Real t, Real dt)
@@ -81,16 +88,24 @@ void LeapfrogOhmic::step(const System& system, State& x, Real t, Real dt)
 
     sys.group_tendency(c.gD, x, *fD_);
     declib::Form& a = (*fD_)[c.iD];
+    const Real middle = t + dt / 2;
+    if (c.open && c.open->incoming()) {
+        sys.update_inflow(middle);
+        a.axpy(1, *c.open->incoming());
+    }
+    const auto solve = [&] {
+        if (c.bracket) c.bracket->conduct(x, &a, dt, how_, c.open);
+        else radiate(c.system->variables().context(), dynamic_cast<const MaxwellHamiltonian&>(sys.hamiltonian()), *c.open, a, dt, x[c.iD]);
+    };
     if (!c.forced) {
-        c.bracket->conduct(x, &a, dt, how_);
+        solve();
     } else {
         // The forcings join the source; then their accumulators follow, from a D that lacks only their part.
-        const Real middle = t + dt / 2;
         State r = x.space_ptr()->zeros();
         const State before = x.copy();
         sys.forcing_derivative(middle, 0, r, c.terms);
         a.axpy(1, r[c.iD]);
-        c.bracket->conduct(x, &a, dt, how_);
+        solve();
         const declib::Form D = x[c.iD].copy();
         x[c.iD].axpy(-dt, r[c.iD]);
         sys.forcing_substep(c.gD, middle, dt, before, x, c.terms);
@@ -101,6 +116,26 @@ void LeapfrogOhmic::step(const System& system, State& x, Real t, Real dt)
     x[c.iB].axpy(dt / 2, (*fB_)[c.iB]);
     valid_ = true; // B does not enter its own tendency
     key_.record(system, x, t + dt, dt);
+}
+
+void LeapfrogOhmic::radiate(const DecContext& ctx, const MaxwellHamiltonian& H, const AbsorbingBoundary& open, const declib::Form& a, Real dt, declib::Form& D)
+{
+    using declib::Expr;
+    if (!field_ || field_->open() != &open) {
+        field_ = std::make_unique<ElectricStep>(ctx, H, how_, std::nullopt, &open);
+        graph_.reset();
+    }
+    if (field_->prepare(dt) || !graph_) {
+        std::vector<Expr> args{Expr::argument(D.space_ptr(), "D"), Expr::argument(D.space_ptr(), "h a")};
+        const Expr next = field_->expressions(args[0], args[1], args).D;
+        graph_ = declib::ComposedOperator::create({next}, args, "step of D with open boundaries");
+    }
+    declib::Form impulse = a.copy(), out = D.copy();
+    impulse.scale(dt);
+    std::vector<const declib::Form*> in{&D, &impulse};
+    field_->append(in);
+    graph_->apply(in, {&out});
+    if (VecCopy(out.global_vec(), D.global_vec())) throw Error("leapfrog-ohmic: PETSc error");
 }
 
 void LeapfrogOhmic::state_statistics(const System& system, const State& x, Real, Real dt, StatsRow& row) const

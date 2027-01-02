@@ -240,6 +240,18 @@ TEST_F(ScaledMaxwell, EveryIntegratorRunsTheSame)
 
 // ---------------------------------------------------------------- derivatives
 
+TEST_F(ScaledMaxwell, OpenFacesRunTheSame)
+{
+    Config c = Config::load_string(kWave);
+    c.set("mesh.periodic", "[false, true, true]");
+    c.set("mesh.boundaries", "{x-low: {type: inflow, moving: true}, x-high: transmissive}");
+    c.set("initial-conditions.params.reflected_at", "x-high");
+    for (const char* method : {"leapfrog-ohmic", "rk4"}) {
+        c.set("timestepping.method", method);
+        expect_same_run(c, scales_for(c), 1e-11);
+    }
+}
+
 TEST_F(ScaledMaxwell, DerivativesAreThoseOfTheUnscaledModel)
 {
     const NodeByNode numbers_only;

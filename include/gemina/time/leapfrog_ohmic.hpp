@@ -7,7 +7,8 @@
 #include <memory>
 #include <string>
 
-#include "gemina/discrete/conduction_factors.hpp"
+#include "gemina/discrete/absorbing_boundary.hpp"
+#include "gemina/functionals/electric_step.hpp"
 #include "gemina/time/integrator.hpp"
 #include "gemina/time/staggered.hpp"
 
@@ -33,6 +34,10 @@ namespace gemina {
  *   midpoint step with a permittivity (z/2) coth(z/2) times as large, so it is stable wherever that one is; but for large z this
  *   permittivity holds E half a step behind curl H / sigma, and the diffusion of B is of first order in dt.
  *
+ * With open faces the step of D takes the waves that leave, -K E (AbsorbingBoundary), in the same implicit way, and those that
+ * enter at the middle of the step; then it needs no conductor, and the limit w dt < 2 stays. `shadow_energy` falls by
+ * dt E^T K E in a step without incoming waves, E the mean of the ends.
+ *
  * Forcings that depend on the time alone take part at the middle of the step, as in the staggered methods.
  */
 class LeapfrogOhmic final : public Integrator {
@@ -44,10 +49,15 @@ public:
     [[nodiscard]] Real stability_hint() const override { return 2; }
     [[nodiscard]] bool uses_tendency() const override { return false; }
     void check(const System& system, const std::string& path) const override;
-    /// @brief Adds `shadow_energy` with `conduction: midpoint` and no forcing.
+    /// @brief Adds `shadow_energy`, the energy that the step conserves but for what crosses open faces, with `conduction: midpoint` and no forcing.
     void state_statistics(const System& system, const State& x, Real t, Real dt, StatsRow& row) const override;
 
 private:
+    /// The step of D without a conductor: the source @p a and the waves that leave.
+    void radiate(const DecContext& ctx, const MaxwellHamiltonian& H, const AbsorbingBoundary& open, const declib::Form& a, Real dt, declib::Form& D);
+
+    std::unique_ptr<ElectricStep> field_; // of radiate()
+    declib::ComposedPtr graph_;
     Conduction how_ = Conduction::Midpoint;
     std::unique_ptr<State> fB_, fD_; // the tendencies of the two groups
     bool valid_ = false;             // fB_ is that of the recorded state

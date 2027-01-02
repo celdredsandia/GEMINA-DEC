@@ -27,7 +27,8 @@ it gives the source-free Maxwell equations $D_t = d\mathsf H$,
 $B_t = -dE$. Since $dd = 0$, $dB$ and $dD$ (the free charge) are Casimirs.
 A perfectly conducting wall sets the tangential $E$ to zero; the bracket
 becomes $PJP$ with $P$ the projection onto fields with zero tangential $E$,
-which is still skew. The nonlinear Born–Infeld Hamiltonian uses the same
+which is still skew. Through [open faces](discrete-brackets.md#open-faces-of-maxwells-equations) waves leave and
+enter. The nonlinear Born–Infeld Hamiltonian uses the same
 bracket (see TODO.md).
 
 ## Dissipative electrodynamics

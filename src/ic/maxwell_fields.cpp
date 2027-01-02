@@ -51,6 +51,25 @@ Vec3 transverse(const Config& params, const Vec3& k)
     return p;
 }
 
+/// Refuse a mesh that is periodic or open along one of the axes @p first to @p last, for a field between conducting walls.
+void need_walls(const DecContext& ctx, const Config& params, const std::string& who, int first = 0, int last = 2)
+{
+    for (int a = first; a <= last; ++a)
+        for (int side = 0; side < 2; ++side)
+            if (ctx.periodic()[a] || ctx.boundary(a, side) != BoundaryType::SlipWall)
+                throw ConfigError(params.path(), who + " needs conducting walls on every axis (periodic: false, without open boundaries)");
+}
+
+/// True when both faces of @p axis are open.
+bool open_axis(const DecContext& ctx, int axis)
+{
+    const auto open = [&](int side) {
+        const auto t = ctx.boundary(axis, side);
+        return t == BoundaryType::Transmissive || t == BoundaryType::Inflow;
+    };
+    return !ctx.periodic()[axis] && open(0) && open(1);
+}
+
 Real positive(const Config& params, const std::string& key)
 {
     const Real v = params.get<Real>(key, 1.0);
@@ -252,16 +271,11 @@ PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params
 {
     on_box_ = ctx->keeps_box();
     params.expect_keys({"wavenumbers", "polarization", "amplitude", "phase", "epsilon", "mu", "conductivity",
-                        "magnetization_relaxation", "polarization_relaxation", "temperature", "discrete_wavenumber"});
+                        "magnetization_relaxation", "polarization_relaxation", "temperature", "discrete_wavenumber", "reflected_at"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "plane-wave needs dim 3");
+    const Vec3 n = read_vec(params, "wavenumbers", {1, 0, 0});
     for (int a = 0; a < 3; ++a)
-        if (!ctx->periodic()[a]) throw ConfigError(params.path(), "plane-wave needs a periodic box");
-    std::array<int, 3> n{1, 0, 0};
-    if (params.has("wavenumbers")) {
-        const Config c = params.child("wavenumbers");
-        if (!c.is_sequence() || c.size() != 3) throw ConfigError(c.path(), "expected three integers");
-        for (int a = 0; a < 3; ++a) n[a] = c.at(a).as<int>();
-    }
+        if (!open_axis(*ctx, a) && n[a] != std::round(n[a])) throw ConfigError(params.path() + ".wavenumbers", "must be an integer on a periodic axis");
     for (int a = 0; a < 3; ++a) {
         k_[a] = 2 * std::numbers::pi * n[a] / ctx->lengths()[a];
         origin_[a] = ctx->origin()[a];
@@ -294,7 +308,57 @@ PlaneWave::PlaneWave(std::shared_ptr<const DecContext> ctx, const Config& params
     lambda_ = r1.imag() < r2.imag() ? r1 : (r2.imag() < r1.imag() ? r2 : (r1.real() > r2.real() ? r1 : r2));
     h_factor_ = h_scale * C(0, -1) / (mu_ * lambda_ + b);
     temperature_ = read_temperature(params, *ctx);
+
+    // Conducting walls only where the wave runs along them with E normal to them.
+    for (int a = 0; a < 3; ++a) {
+        if (ctx->periodic()[a] || open_axis(*ctx, a)) continue;
+        if (ctx->boundary(a, 0) != BoundaryType::SlipWall || ctx->boundary(a, 1) != BoundaryType::SlipWall)
+            throw ConfigError("mesh.boundaries." + DecContext::face_name(a, 0), "plane-wave needs both faces of an axis open, or none");
+        if (k_[a] != 0 || std::abs(std::abs(p_[a]) - 1) > 1e-12)
+            throw ConfigError(params.path(), "plane-wave needs a periodic box, open faces, or conducting walls normal to its polarization");
+    }
+    int leaves = -1; // the face with the reflected wave
+    if (params.has("reflected_at")) {
+        const auto name = params.get<std::string>("reflected_at", "");
+        const std::string where = params.path() + ".reflected_at";
+        for (int f = 0; f < 6; ++f)
+            if (name == DecContext::face_name(f / 2, f % 2)) leaves = f;
+        if (leaves < 0 || !open_axis(*ctx, leaves / 2)) throw ConfigError(where, "must be an open face (x-low, ..., z-high)");
+        if (lambda_.real() != 0 || params.get<bool>("discrete_wavenumber", false)) throw ConfigError(where, "takes no damping and no discrete_wavenumber");
+        reflect(leaves / 2, leaves % 2 == 0 ? -1 : 1, leaves % 2 == 0 ? 0 : ctx->lengths()[leaves / 2], where);
+    }
+    // Exact where each open face gets what enters there, or lets this wave through.
+    for (const auto& s : ctx->boundary_segments()) {
+        const Real kn = (s.side == 0 ? -1 : 1) * k_[s.axis];
+        const bool normal = std::abs(kn - std::sqrt(dot(k_, k_))) < 1e-12 * kn;
+        if (s.type == BoundaryType::Inflow ? !s.moving : s.type == BoundaryType::Transmissive && !normal && 2 * s.axis + s.side != leaves) on_box_ = false;
+    }
 }
+
+void PlaneWave::reflect(int axis, Real side, Real at, const std::string& path)
+{
+    const Real k = std::sqrt(dot(k_, k_)), c = side * k_[axis] / k;
+    if (!(c > 0)) throw ConfigError(path, "the wave does not leave through this face");
+    Vec3 n{};
+    n[axis] = side;
+    kr_ = k_;
+    kr_[axis] = -k_[axis];
+    // With E normal to the plane of incidence the reflected E is -R times as large, with E in it R times its tangential part.
+    const Real R = (1 - c) / (1 + c);
+    Vec3 s = cross(n, k_);
+    const Real ns = std::sqrt(dot(s, s));
+    if (!(ns > 1e-12 * k)) return; // normal incidence
+    for (auto& v : s) v /= ns;
+    const Real ps = dot(p_, s);
+    for (int a = 0; a < 3; ++a) {
+        const Real in_plane = p_[a] - ps * s[a];
+        pr_[a] = -R * ps * s[a] + R * (a == axis ? -in_plane : in_plane);
+    }
+    // Both waves have the same phase on the face.
+    reflected_phase_ = (k_[axis] - kr_[axis]) * at;
+    reflected_ = true;
+}
+
 PlaneWave::~PlaneWave() = default;
 
 const ScalarField* PlaneWave::scalar(const std::string& name) const
@@ -313,12 +377,20 @@ bool PlaneWave::vector_field(const std::string& name, Real t, VectorFunction& f)
         scale = amplitude_ * h_factor_;
     }
     scale *= std::exp(lambda_ * t);
-    f = [dir, scale, k = k_, x0 = origin_, ph = phase_](std::span<const Real> x, std::span<Scalar> v) {
-        Real arg = ph;
-        for (int a = 0; a < 3; ++a) arg += k[a] * (x[a] - x0[a]);
-        const Real c = (scale * std::exp(C(0, arg))).real();
-        for (int a = 0; a < 3; ++a) v[a] = c * dir[a];
+    const auto wave = [scale, x0 = origin_](const Vec3& k, const Vec3& dir, Real ph) {
+        return [=](std::span<const Real> x, std::span<Scalar> v, Real add) {
+            Real arg = ph;
+            for (int a = 0; a < 3; ++a) arg += k[a] * (x[a] - x0[a]);
+            const Real c = (scale * std::exp(C(0, arg))).real();
+            for (int a = 0; a < 3; ++a) v[a] = add * v[a] + c * dir[a];
+        };
     };
+    f = [in = wave(k_, dir, phase_)](std::span<const Real> x, std::span<Scalar> v) { in(x, v, 0); };
+    if (reflected_)
+        f = [f, out = wave(kr_, name == "H" ? cross(kr_, pr_) : pr_, phase_ + reflected_phase_)](std::span<const Real> x, std::span<Scalar> v) {
+            f(x, v);
+            out(x, v, 1);
+        };
     return true;
 }
 
@@ -332,8 +404,7 @@ CavityMode::CavityMode(std::shared_ptr<const DecContext> ctx, const Config& para
                         "magnetization_relaxation", "polarization_relaxation", "temperature", "discrete_wavenumber",
                         "current"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "cavity-mode needs dim 3");
-    for (int a = 0; a < 3; ++a)
-        if (ctx->periodic()[a]) throw ConfigError(params.path(), "cavity-mode needs walls on every axis (periodic: false)");
+    need_walls(*ctx, params, "cavity-mode");
     std::array<int, 3> m{1, 1, 0};
     if (params.has("modes")) {
         const Config c = params.child("modes");
@@ -652,7 +723,8 @@ MatchedPulse::MatchedPulse(std::shared_ptr<const DecContext> ctx, const Config& 
     const auto axes = read_axes(params);
     axis_ = axes[0];
     pol_ = axes[1];
-    if (!ctx->periodic()[axis_]) throw ConfigError(params.path() + ".axis", "must be periodic");
+    open_ = open_axis(*ctx, axis_);
+    if (!ctx->periodic()[axis_] && !open_) throw ConfigError(params.path() + ".axis", "must be periodic, or open at both ends");
     origin_ = ctx->origin()[axis_];
     length_ = ctx->lengths()[axis_];
     std::unique_ptr<ScalarField> index;
@@ -710,7 +782,7 @@ MatchedPulse::~MatchedPulse() = default;
 
 Real MatchedPulse::travel_time(Real x) const
 {
-    Real xi = std::fmod(x - origin_, length_);
+    Real xi = open_ ? std::clamp(x - origin_, Real(0), length_) : std::fmod(x - origin_, length_);
     if (xi < 0) xi += length_;
     const int i = std::min(static_cast<int>(xi / h_), static_cast<int>(table_.size()) - 2);
     const Real a = i * h_;
@@ -747,7 +819,7 @@ bool MatchedPulse::vector_field(const std::string& name, Real t, VectorFunction&
     }
     f = [this, dir, t](std::span<const Real> x, std::span<Scalar> v) {
         Real z = travel_time(x[axis_]) - tau0_ - dir_ * t;
-        z -= period_ * std::round(z / period_);
+        if (!open_) z -= period_ * std::round(z / period_);
         const Real g = amplitude_ * std::exp(-(z / width_) * (z / width_));
         for (int a = 0; a < 3; ++a) v[a] = g * dir[a];
     };
@@ -889,8 +961,7 @@ LayeredCavity::LayeredCavity(std::shared_ptr<const DecContext> ctx, const Config
     on_box_ = ctx->keeps_box();
     params.expect_keys({"epsilon", "root", "mode_y", "amplitude"});
     if (ctx->dim() != 3) throw ConfigError(params.path(), "layered-cavity needs dim 3");
-    for (int a = 0; a < 3; ++a)
-        if (ctx->periodic()[a]) throw ConfigError(params.path(), "layered-cavity needs walls on every axis");
+    need_walls(*ctx, params, "layered-cavity");
     if (!params.has("epsilon")) throw ConfigError(params.path() + ".epsilon", "is required (a step profile)");
     const Layers l = read_layers(params.child("epsilon"), *ctx, 0);
     for (int a = 0; a < 3; ++a) origin_[a] = ctx->origin()[a];
@@ -1027,8 +1098,10 @@ AnnulusMode::AnnulusMode(std::shared_ptr<const DecContext> ctx, const Config& pa
     const int m = params.get<int>("mode", 1), root = params.get<int>("root", 1);
     if (pol == "tem") {
         tem_ = true;
-        if (!ctx->periodic()[1] || !ctx->periodic()[2])
-            throw ConfigError(params.path() + ".polarization", "tem needs a full ring and a periodic z axis");
+        travelling_ = open_axis(*ctx, 2);
+        if (!ctx->periodic()[1] || !(ctx->periodic()[2] || travelling_))
+            throw ConfigError(params.path() + ".polarization", "tem needs a full ring and a z axis that is periodic or open at both ends");
+        need_walls(*ctx, params, "annulus-mode", 0, 0);
         if (m < 0) throw ConfigError(params.path() + ".mode", "must be 0 or more");
         if (params.has("root")) throw ConfigError(params.path() + ".root", "does not apply to polarization tem");
         center_ = g.center;
@@ -1041,6 +1114,8 @@ AnnulusMode::AnnulusMode(std::shared_ptr<const DecContext> ctx, const Config& pa
     }
     if (m < (te_ ? 0 : 1)) throw ConfigError(params.path() + ".mode", te_ ? "must be 0 or more" : "must be 1 or more");
     if (root < 1) throw ConfigError(params.path() + ".root", "must be 1 or more");
+    for (const auto& s : ctx->boundary_segments())
+        if (s.type != BoundaryType::SlipWall) throw ConfigError(s.path, "annulus-mode of polarization " + pol + " needs conducting walls");
     r0_ = g.radii[0];
     r1_ = g.radii[1];
     angle_ = g.angles[0];
@@ -1091,10 +1166,10 @@ bool AnnulusMode::vector_field(const std::string& name, Real t, VectorFunction& 
     if (name != "E" && name != "H") return false;
     if (tem_) {
         const bool electric = name == "E";
-        const Real c = amp_ * (electric ? std::cos(omega_ * t) : std::sin(omega_ * t) * std::sqrt(eps_ / mu_));
-        f = [this, electric, c](std::span<const Real> x, std::span<Scalar> v) {
+        const Real size = amp_ * (electric ? 1 : std::sqrt(eps_ / mu_)), c = size * (electric ? std::cos(omega_ * t) : std::sin(omega_ * t));
+        f = [this, electric, c, size, t](std::span<const Real> x, std::span<Scalar> v) {
             const Real X = x[0] - center_[0], Y = x[1] - center_[1], r2 = X * X + Y * Y;
-            const Real s = c * (electric ? std::cos(k_ * x[2]) : std::sin(k_ * x[2])) / r2;
+            const Real s = (travelling_ ? size * std::cos(k_ * x[2] - omega_ * t) : c * (electric ? std::cos(k_ * x[2]) : std::sin(k_ * x[2]))) / r2;
             // e_r / r or e_theta / r.
             v[0] = electric ? s * X : -s * Y;
             v[1] = electric ? s * Y : s * X;
