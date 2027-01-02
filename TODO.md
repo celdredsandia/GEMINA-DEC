@@ -49,15 +49,16 @@ details further down.
 
 Plan for the curl form and the irreversible processes: `plans/TODO-curl-form-thermal-shallow-water.md`. The
 plan file is kept now that the work is finished; what is left of it is in this list.
+`plans/thermal-shallow-water-remaining.md` says how and in which order to do the items below.
 
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
+| [S26](#s26) | `lie-poisson`: the better options of open sides are not the defaults | Fix | Next |  |
 | [S23](#s23) | `lie-poisson`: flows that converge at a slip wall have order 1.3 in the momentum | Fix | Later |  |
 | [S8](#s8) | `shallow-water-viscosity`: no-slip walls and mapped meshes | New | Later |  |
 | [S9](#s9) | Curl form: Lie transport next to `straight-on-primal` walls | New | Later | DecLib++ |
 | [S10](#s10) | Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet | Fix | Later |  |
 | [S11](#s11) | Curl form: `v_wall` takes B_S from one cell only | Fix | Later |  |
-| [S12](#s12) | Thermal lake at rest is not exactly balanced with WENO transport | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
 | [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
 | [S18](#s18) | Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson` | New | Later |  |
@@ -65,6 +66,7 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S25](#s25) | Curl form with the vorticity in an interior product: the velocity along walls has order 1.6 | Fix | Later |  |
 | [S21](#s21) | Curl form: waves along `straight-on-primal` walls have order 1.5 | Fix | Later | DecLib++ |
+| [S27](#s27) | Open sides are not measured on stretched and mapped grids | Fix | Later |  |
 
 ### Compressible Euler
 
@@ -278,17 +280,14 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 - <a id="s9"></a>**S9. Curl form: Lie transport next to `straight-on-primal` walls**
   <br>Needs `vector_field_jacobian` and mixing ratios for forms on cut dual cells (gap 3 of the plan).
 - <a id="s10"></a>**S10. Curl form: `interior-product` vorticity is slow and noisy on the Galewsky jet**
-  <br>`vorticity.scheme: interior-product` on the Galewsky jet: with the smooth switch it takes ten times as long
-  as `edge: weno5` at 128 x 96 cells (160 s against 16 s), and waves on an unperturbed jet still grow a
+  <br>`vorticity.scheme: interior-product` on the Galewsky jet: with the smooth switch it takes about twice as long
+  as `edge: weno5` at 128 x 96 cells, and waves on an unperturbed jet still grow a
   hundred times larger; with the sign switch the jet breaks up at once. Next to `straight-on-primal` walls it
   needs a rule for the flux along the walls.
 - <a id="s11"></a>**S11. Curl form: `v_wall` takes B_S from one cell only**
   <br>`v_wall` takes the wall value of B_S from the cell beside the wall. Where the buoyancy varies along a wall
   and B_S across it this is a first-order term; an extrapolation from two cells would remove it (measured with
   20% variation: order 1.8 in L2, so it does not dominate).
-- <a id="s12"></a>**S12. Thermal lake at rest is not exactly balanced with WENO transport**
-  <br>Thermal lake at rest: no variant is exactly balanced with WENO transport; variant a (s constant, h + b
-  constant) would need scale-consistent face values S_f = s0 h_f.
 - <a id="s16"></a>**S16. `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls**
   <br>The cross average of DecLib++'s `PhiScheme::Hollingsworth` scales with the square root of the star weights,
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
@@ -313,6 +312,12 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
   of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
   less, and the order is 1.1 to 1.3 and then 1.6. Find the term at the walls that is not of second order.
+- <a id="s26"></a>**S26. `lie-poisson`: the better options of open sides are not the defaults**
+  <br>`open_condition: characteristic` lets waves leave, and with `open_values: faces` what the flow carries through a side has an error of third order instead of
+  first. Both were at least as good as the defaults in every run of `reports/thermal-shallow-water` with open sides. A change affects 73 configurations of `compressible-euler`, none of shallow water.
+- <a id="s27"></a>**S27. Open sides are not measured on stretched and mapped grids**
+  <br>The tests cover a flow in balance on a stretched box and a sector of a ring. Patches, waves and `open_values: faces`, whose weights assume cells of equal width, are measured on uniform grids only.
+
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the

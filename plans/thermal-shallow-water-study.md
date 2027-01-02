@@ -644,3 +644,13 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 - **WENO7-Z was unstable where a flow enters.** Without exterior values DecLib++ reads zeros beyond the side; the weights turned away from them to a pure downwind stencil in the first face and a centred one in the second. These faces now take the stencils of WENO5 (DecLib pull request 272).
 - **E10 was a wrong diagnosis:** in the wall-reflection run the inflow face keeps the state to round-off. The 2 % disturbance are waves of two cells' length that the start at the wall emits and that travel against the flow with the group speed $u + c$ of the centred transport.
 - **Changing the default** to `characteristic` would change every verification run with open sides; not done.
+
+## Z. Values in the faces of open sides in LP
+
+2027-01-01. Replaces what sections V, X and Y say about discs. Details: the section on open sides of the report; 228 runs in `openings.csv`.
+
+- **The defect:** the term of an open side took the densities and the momentum of the cell on the upwind side, half a cell away from the face, for the flux and for the force. A disc at uniform pressure then also felt a pressure force.
+- **New: `open_values: faces`** of `lie-poisson` (default `cells`): a limited third-order extrapolation where the flow leaves, and the exterior state in the face, from its cells on both sides, where it enters.
+- **Discs are of third order** with WENO5: the error of $S$ falls from $3.1\cdot10^{-4}$ to $1.6\cdot10^{-5}$ where a disc leaves $64^2$ cells and from $1.1\cdot10^{-3}$ to $1.0\cdot10^{-5}$ where it enters; CF has $1.9\cdot10^{-5}$ and $6.1\cdot10^{-5}$.
+- **Nothing else changes:** jets, uniform flows and waves have the errors of before to 1 %. Shocks leave without overshoots in the tests.
+- **Defaults:** with `open_condition` this is the second option that every run with an open side should set; see [the plan for what is left](thermal-shallow-water-remaining.md).
