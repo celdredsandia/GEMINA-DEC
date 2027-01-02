@@ -181,7 +181,7 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | [P4](#p4) | Time steps as expression graphs | Fix | Later | a design |
 | [P6](#p6) | `maxwell` right-hand side applies both Hodge stars twice (1.2 times the time) | Fix | Later | DecLib++ |
 | [P7](#p7) | The velocity beyond slip walls is set by a loop on the host | Fix | Later | DecLib++ |
-| [P8](#p8) | The equation of state's functions run on the host only | Fix | Later |  |
+| [P8](#p8) | The Gibbs–Duhem face values and tabulated equations of state run on the host only | Fix | Later |  |
 
 ### Workflows, verification and output
 
@@ -312,7 +312,7 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>Solid rotation in a ring with `vorticity: {scheme: interior-product, reconstruction: weno3}` and `transport.scheme: lie`: the error of the velocity along the walls falls at
   order 1.8 to 1.9 from 8 to 16 cells and 1.6 from 16 to 32, that of the velocity inside at 2.0 and then 1.6, and $h$ and $S$ at order 2. The flow has no radial velocity, so round-off chooses the upwind sides across it; changes
   of 1e-15 in the state move the order of the velocity along the walls from 8 to 16 cells between 0.7 and 1.6. With a smooth `upwind_switch` they move it far
-  less, and the order is 1.1 to 1.3 and then 1.6. Find the term at the walls that is not of second order.
+  less, and the order is 1.1 to 1.3 and then 1.6. A radial velocity of 1e-10 chooses the sides too: the error along the walls is then below 1e-6 on 16 cells. Find the term at the walls that is not of second order.
 - <a id="s21"></a>**S21. Curl form: waves along `straight-on-primal` walls have order 1.5**
   <br>With `half_cells: corrected` steady flows along walls and open faces are second order, but the first rows of edges
   along a wall keep a first-order error where the flow converges at the wall. A Kelvin wave has order 1.4 in v, with 12 times the
@@ -623,9 +623,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   <br>`close_slip_walls()` (`src/discrete/wall_velocity.cpp`) changes the exterior values of a prescribed velocity, at set-up
   and whenever a velocity that depends on time is sampled again. It is the one loop over vector entries left
   (`cmake/host-loop-allowlist.txt`): a DecLib++ `StencilOperator` reads exterior values but does not write them.
-- <a id="p8"></a>**P8. The equation of state's functions run on the host only**
-  <br>On a GPU build the nodes that call them are evaluated on the host. Kokkos-callable equations of state would
-  remove that.
+- <a id="p8"></a>**P8. The Gibbs–Duhem face values and tabulated equations of state run on the host only**
+  <br>The generated loops contain the closed-form equations of state and the kernels of the metric brackets
+  (`include/gemina/kernels`). Still called on the host: the face values and fluxes of `lie-poisson`, which invert
+  the equation of state and bisect their quadrature, and every kernel of a `mie-gruneisen` fluid, whose cold curve is
+  a table. DecLib++'s `plans/TODO-remaining-stencil-pieces.md`, section B, says how.
 
 ### Workflows, verification and output: details
 

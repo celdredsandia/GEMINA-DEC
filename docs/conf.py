@@ -50,6 +50,8 @@ nitpicky = True
 nitpick_ignore = [
     # Breathe does not emit namespace targets for qualified names.
     ("cpp:identifier", "gemina"),
+    ("cpp:identifier", "kernels"),
+    ("cpp:identifier", "gemina::kernels"),
     ("cpp:identifier", "std"),
     ("cpp:identifier", "std::size_t"),
     ("cpp:identifier", "size_t"),
@@ -60,6 +62,7 @@ nitpick_ignore = [
 # DecLib++, PETSc, MPI, yaml-cpp and the standard library have no inventory to link to.
 nitpick_ignore_regex = [
     ("cpp:identifier", r"declib(::.*)?"),
+    ("cpp:identifier", r"(Dual|HyperDual)"), # its number types, which namespace gemina uses by their names
     ("cpp:identifier", r"(Vec|Mat|MatType|DM|IS|SNES|KSP|MPI_Comm|PetscScalar|PetscReal|PetscInt|Petsc[A-Za-z]+)"),
     ("cpp:identifier", r"YAML(::.*)?"),
     ("cpp:identifier", r"std::.*"),

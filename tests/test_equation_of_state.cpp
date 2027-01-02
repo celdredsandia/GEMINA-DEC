@@ -12,6 +12,7 @@
 #include "gemina/core/config.hpp"
 #include "gemina/core/errors.hpp"
 #include "gemina/functionals/equation_of_state.hpp"
+#include "gemina/system/kernel_functions.hpp"
 
 using namespace gemina;
 
@@ -227,6 +228,52 @@ TEST(EquationOfState, PointValuesCarryExactDerivatives)
                     EXPECT_EQ(d1h[k], d1[kk]) << what << " " << names[k];
                 }
             }
+        }
+    }
+}
+
+TEST(EquationOfState, KernelsOfAPlainTypeGiveTheValuesOfTheObject)
+{
+    // The kernels of a cell with the equation of state as a plain type, whose code generated loops contain, against the
+    // same kernels calling the object: values, Jacobians and second derivatives. Only a tabulated one has no code.
+    for (const auto& c : cases()) {
+        const auto eos = make(c.block);
+        const bool tabulated = eos->type() == "mie-gruneisen";
+        EXPECT_EQ(std::holds_alternative<std::monostate>(eos->kernel()), tabulated);
+        for (const auto& [rho, p0] : c.states) {
+            SCOPED_TRACE(c.block + " rho " + std::to_string(rho) + " p " + std::to_string(p0));
+            Real eta;
+            ASSERT_TRUE(eos->entropy(rho, p0, eta));
+            const Real w = 8, r = rho / w; // a cell of volume 1 / 8
+            const auto f = kernel_function<kernels::CellThermodynamics>("cell", *eos, 2);
+            const auto g = kernel_function("cell", kernels::CellThermodynamics<CalledEos, 2>{{eos.get()}}, {.code = false});
+            EXPECT_EQ(f->code() == nullptr, tabulated);
+            EXPECT_EQ(g->code(), nullptr);
+            const std::vector<Real> x{r, r * eta, w, 0.3 * r, -0.2 * r}, v{0.1 * r, 0.2 * r * eta, 0, r, r};
+            std::vector<Real> a(35), b(35);
+            const auto same = [&](std::size_t n, const char* what) {
+                for (std::size_t i = 0; i < n; ++i)
+                    EXPECT_NEAR(a[i], b[i], 1e-13 * (1e-300 + std::abs(b[i]))) << what << " " << i;
+            };
+            f->value(x.data(), a.data());
+            g->value(x.data(), b.data());
+            same(7, "value");
+            f->jacobian(x.data(), a.data());
+            g->jacobian(x.data(), b.data());
+            same(35, "Jacobian");
+            f->second_derivatives(x.data(), v.data(), a.data());
+            g->second_derivatives(x.data(), v.data(), b.data());
+            same(35, "second derivatives");
+
+            // The energy balance finds the entropy of the energy it is given, from another one: no work, no motion.
+            const auto balance = kernel_function<kernels::EnergyBalance>("balance", *eos, 1, {.iterates = true});
+            Real cv, c2, pT;
+            eos->response(rho, eta, c2, cv, pT);
+            std::vector<Real> in{w, r, r * eta, 0, 0, 0, 0, r, r * (eta + 0.1 * cv), 0};
+            balance->value(in.data(), a.data());
+            EXPECT_NEAR(a[0], r * eta, 1e-9 * r * (std::abs(eta) + cv * (1 + std::abs(at(*eos, rho, eta).e / (cv * at(*eos, rho, eta).T)))));
+            in[7] = -r;
+            EXPECT_THROW(balance->value(in.data(), a.data()), declib::Error);
         }
     }
 }

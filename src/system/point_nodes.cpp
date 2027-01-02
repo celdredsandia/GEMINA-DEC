@@ -11,6 +11,7 @@
 #include <declib/operators/stencil.hpp>
 
 #include "gemina/core/errors.hpp"
+#include "gemina_kernels.hpp"
 
 namespace gemina {
 
@@ -40,9 +41,9 @@ private:
 };
 
 /// A PointKernel as a function that generated loops call: its derivatives from dual numbers.
-class KernelFunction final : public declib::PointFunction {
+class CalledKernel final : public declib::PointFunction {
 public:
-    KernelFunction(std::string name, int nin, int nout, bool piecewise, std::shared_ptr<const PointKernel> kernel)
+    CalledKernel(std::string name, int nin, int nout, bool piecewise, std::shared_ptr<const PointKernel> kernel)
         : name_(std::move(name)), nin_(nin), nout_(nout), piecewise_(piecewise), kernel_(std::move(kernel))
     {
     }
@@ -74,35 +75,29 @@ private:
     std::shared_ptr<const PointKernel> kernel_;
 };
 
-/// The Jacobian of a PointKernel as a function: entry o * num_inputs + i is d out[o] / d in[i].
-class KernelJacobian final : public declib::PointFunction {
+/// The Jacobian of a function as a function: entry o * num_inputs + i is d out[o] / d in[i]. It has code where the
+/// function has.
+class FunctionJacobian final : public declib::PointFunction {
 public:
-    KernelJacobian(std::string name, int nin, int nout, std::shared_ptr<const PointKernel> kernel)
-        : name_(std::move(name)), nin_(nin), nout_(nout), kernel_(std::move(kernel))
+    FunctionJacobian(std::string name, std::shared_ptr<const declib::PointFunction> f) : name_(std::move(name)), f_(std::move(f))
     {
+        if (!f_->code()) return;
+        code_ = *f_->code();
+        code_.type = "declib::kernel::JacobianOf<" + code_.type + ">";
     }
-    [[nodiscard]] int num_inputs() const noexcept override { return nin_; }
-    [[nodiscard]] int num_outputs() const noexcept override { return nin_ * nout_; }
+    [[nodiscard]] int num_inputs() const noexcept override { return f_->num_inputs(); }
+    [[nodiscard]] int num_outputs() const noexcept override { return f_->num_inputs() * f_->num_outputs(); }
     [[nodiscard]] std::string name() const override { return name_; }
-    void value(const Scalar* x, Scalar* J) const override
-    {
-        Numbers<Dual> in(nin_), out(nout_);
-        for (int i = 0; i < nin_; ++i) in[i] = Dual(x[i]);
-        for (int i = 0; i < nin_; ++i) {
-            in[i].d = 1;
-            kernel_->eval(in.data(), out.data());
-            in[i].d = 0;
-            for (int o = 0; o < nout_; ++o) J[o * nin_ + i] = out[o].d;
-        }
-    }
+    [[nodiscard]] const declib::PointCode* code() const noexcept override { return f_->code() ? &code_ : nullptr; }
+    void value(const Scalar* x, Scalar* J) const override { f_->jacobian(x, J); }
     void derivative(const Scalar*, const Scalar*, Scalar*) const override { refuse(); }
     void second_derivative(const Scalar*, const Scalar*, const Scalar*, Scalar*) const override { refuse(); }
 
 private:
     [[noreturn]] static void refuse() { throw Error("the stored Jacobian of a point kernel is not differentiated"); }
     std::string name_;
-    int nin_, nout_;
-    std::shared_ptr<const PointKernel> kernel_;
+    std::shared_ptr<const declib::PointFunction> f_;
+    declib::PointCode code_;
 };
 
 /// The values of a form on one element of the grid, in the order of its global vector: stratum by stratum,
@@ -188,7 +183,7 @@ struct PointBlock {
     int nin = 0, nout = 0;
     bool piecewise = false;
     PointJacobians mode = PointJacobians::Cached;
-    std::shared_ptr<const PointKernel> kernel;
+    std::shared_ptr<const declib::PointFunction> function;
     std::vector<std::shared_ptr<const declib::StencilOperator>> ops; // one per output
     std::vector<declib::Expr> leaves;
     std::unique_ptr<SharedGraph> values;
@@ -206,7 +201,7 @@ struct PointBlock {
     SharedGraph& the_jacobian()
     {
         if (jacobian) return *jacobian;
-        const auto f = std::make_shared<const KernelJacobian>(name + " Jacobian", nin, nout, kernel);
+        const auto f = std::make_shared<const FunctionJacobian>(name + " Jacobian", function);
         std::vector<declib::Expr> J;
         int first = 0;
         for (std::size_t o = 0; o < out_spaces.size(); ++o) {
@@ -444,8 +439,25 @@ PointJacobians point_jacobians_of(const Config& block)
     throw ConfigError(block.child("point_jacobians").path(), "must be cached or on-the-fly");
 }
 
+const std::vector<declib::KernelHeader>& kernel_headers()
+{
+    static const std::vector<declib::KernelHeader> all{gemina_kernels::eos_header(), gemina_kernels::euler_header(),
+                                                       gemina_kernels::metric_header()};
+    return all;
+}
+
 std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib::Expr>& inputs, PointLayout layout,
                                       std::shared_ptr<const PointKernel> kernel)
+{
+    int nin = 0, nout = 0;
+    for (int m : layout.in_block) nin += m;
+    for (int r : layout.out_block) nout += r;
+    auto f = std::make_shared<const CalledKernel>(name, nin, nout, layout.piecewise, std::move(kernel));
+    return point_nodes(std::move(name), inputs, std::move(layout), std::shared_ptr<const declib::PointFunction>(std::move(f)));
+}
+
+std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib::Expr>& inputs, PointLayout layout,
+                                      std::shared_ptr<const declib::PointFunction> f)
 {
     if (inputs.empty() || layout.out_spaces.empty()) throw Error(name + ": point nodes need inputs and outputs");
     if (layout.in_block.size() != inputs.size() || layout.out_block.size() != layout.out_spaces.size())
@@ -463,10 +475,12 @@ std::vector<declib::Expr> point_nodes(std::string name, const std::vector<declib
     b->ib = std::move(layout.in_block);
     b->ob = std::move(layout.out_block);
     b->out_spaces = std::move(layout.out_spaces);
-    b->piecewise = layout.piecewise;
+    b->piecewise = layout.piecewise || f->piecewise();
     b->mode = layout.jacobians;
-    b->kernel = std::move(kernel);
-    const auto f = std::make_shared<const KernelFunction>(b->name, b->nin, b->nout, b->piecewise, b->kernel);
+    b->function = f;
+    if (f->num_inputs() != b->nin || f->num_outputs() != b->nout)
+        throw Error(b->name + ": the kernel maps " + std::to_string(f->num_inputs()) + " values to " +
+                    std::to_string(f->num_outputs()) + ", the layout " + std::to_string(b->nin) + " to " + std::to_string(b->nout));
     std::vector<declib::Expr> values, nodes;
     int first = 0;
     for (std::size_t o = 0; o < b->out_spaces.size(); ++o) {
