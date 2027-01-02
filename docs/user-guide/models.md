@@ -1106,7 +1106,7 @@ at the configs' resolutions:
 | `high-contrast-inclusion.yaml` | dielectric cube, $\varepsilon = 100$ | energy to the solver tolerance, $dB$ 2e-17 |
 | `current-sheet.yaml` | radiating current sheet | 2.6e-2 and 6.4e-3 at 256 and 512 cells |
 | `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
-| `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | no exact solution; `charge_balance` 1e-19 |
+| `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
@@ -1315,7 +1315,7 @@ dissipative test problems (energy-conserving method, configs in
 |---|---|---|
 | `charge-relaxation.yaml` | charge decaying in a conductor (potential IC) | `error_D` 6.9e-7 at $t = 0.5$: time error only |
 | `overdamped-plane-wave.yaml` | magnetic diffusion (slow real root) | 3.7e-3 (D), 1.0e-2 (B) at $t = 1$ |
-| `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets (no exact solution in C++) |
+| `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets; linear solution in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `damped-cavity.yaml` | damped cavity mode, discrete wavenumber | 7.5e-9 (D), 1.4e-6 (B) at $t = 2$ |
 | `damped-cavity-scaled.yaml` | cavity with Ohmic loss in SI units, with [`scales`](#scaled-variables) | 1.3e-6 (D), 5.7e-5 (B) after one oscillation |
 | `heat-conduction-box.yaml` | heat conduction between adiabatic walls | $T$ reaches the mean of its initial profile (1.044) |

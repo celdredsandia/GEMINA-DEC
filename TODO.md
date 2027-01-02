@@ -186,7 +186,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 |---|---|---|---|---|
 | [W1](#w1) | Euler tests still missing: Sedov on a Cartesian grid, Gresho, implosion, carbuncle, Taylor–Green, Guderley | New | Next |  |
 | [W2](#w2) | Euler problems without a reference solution | New | Later |  |
-| [W3](#w3) | Maxwell problems without a reference solution | New | Later |  |
 | [W4](#w4) | Convergence-rate and comparison helpers on top of `collect` | New | Later |  |
 | [W5](#w5) | Figures of k-forms and bundles in the report | New | Later |  |
 | W6 | `gemina-run --print-schema`, generated from the registries | New | Later |  |
@@ -628,10 +627,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   shock, now a fine-grid reference). No reference yet for the double Mach reflection, the jets, the bow shock
   over a cylinder (only Billig's stand-off correlation) and Sedov's blast (the similarity solution is not
   evaluated, only its shock radius).
-- <a id="w3"></a>**W3. Maxwell problems without a reference solution**
-  <br>Maxwell test problems without a C++ reference: Python evaluators for the Hertzian dipole (point-dipole
-  fields before the first reflection), the thermoelectric relaxation (linear Fourier solution) and the
-  linearized heat conduction decay (their studies in `suite.yaml` check only conservation and balances).
 - <a id="w4"></a>**W4. Convergence-rate and comparison helpers on top of `collect`**
   <br>Convergence-rate and comparison helpers on top of `collect` (`gemina_workflows.euler` reads compressible
   Euler fields with h5py; a general reader via `declib.post`).
