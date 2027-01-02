@@ -168,7 +168,7 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 | T8 | Composition coefficients chosen for the energy-conserving base | New | Later |  |
 | [T9](#t9) | Compositions report only their last sub-step's solver statistics | Fix | Later |  |
 | [T10](#t10) | Implicit Runge–Kutta methods refuse `maxwell` with a Hodge star whose E is a solve | Fix | Later |  |
-| [T11](#t11) | Maxwell in good conductors: an explicit step that keeps the diffusion of B | New | Later |  |
+| [T12](#t12) | `leapfrog-ohmic` with the relaxation processes and heat conduction | New | Later |  |
 
 ### Speed and code structure
 
@@ -584,11 +584,11 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   for the same error with collocation 4. Without a preconditioner the Krylov iterations grow with the step (729 per step on a
   stretched box at a step 50 times the explicit limit), so the new step needs one, such as an auxiliary-space or
   geometric multigrid method for the curl-curl operator.
-- <a id="t11"></a>**T11. Maxwell in good conductors: an explicit step that keeps the diffusion of B**
-  <br>The split steps with `exact-ohmic` need sigma dt/eps below about 0.1: beyond it E is gone after each step and B stops diffusing
-  (`reports/maxwell-study/`, stage 7). Solve the conduction together with the drift instead, dD/dt = curl H - (sigma/eps) D with H
-  frozen, as the exponential or semi-implicit Yee step does; the lost field energy still has to go to the entropy.
-  Also: `exact-ohmic` takes conductivity alone, while the two relaxation processes and heat conduction need an implicit group.
+- <a id="t12"></a>**T12. `leapfrog-ohmic` with the relaxation processes and heat conduction**
+  <br>The step takes conductivity alone, like `exact-ohmic`; the other processes of `dissipative-em` need an implicit method for the whole
+  model, or a split group that loses the exact shadow energy. Polarization relaxation belongs to the step of B as conductivity does to that of D.
+  Magnetization relaxation makes the step of D a curl-curl solve, for which T10's preconditioner is needed. Also: with
+  coefficients that vary, a star with `sparse_side: dual` is refused; there the step would be a solve in D.
 
 ### Speed and code structure: details
 
