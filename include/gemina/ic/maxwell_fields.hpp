@@ -43,7 +43,7 @@ struct FieldDamping {
 };
 
 /**
- * @brief `plane-wave`: E = A p cos(k.(x - x0) - w t + phase), H = k x E / (mu w), in a periodic 3D box.
+ * @brief `plane-wave`: E = A p cos(k.(x - x0) - w t + phase), H = k x E / (mu w), in a 3D box.
  *
  * `params`: `wavenumbers` (integers n_a, k_a = 2 pi n_a / L_a; default
  * [1, 0, 0]), `polarization` (projected onto the plane normal to k; default
@@ -69,6 +69,13 @@ struct FieldDamping {
  * polarization, which must be a coordinate axis). The fields are then the
  * exact solution of the semi-discrete Yee equations, so the remaining error
  * is the time integrator's.
+ *
+ * **Boundaries.** Each axis is periodic, or open at both faces (the n_a need not be integers there), or has conducting walls
+ * that the wave runs along with E normal to them. `reflected_at`, the name of an open face that the wave meets at the angle
+ * theta to its normal, adds the wave that the first-order absorbing condition (AbsorbingBoundary) reflects there: R times
+ * the tangential E in the plane of incidence and -R times the E normal to that plane, R = (1 - cos theta) / (1 + cos theta).
+ * The fields are then exact with that face `transmissive`. The other open faces must be `inflow` with `moving: true` and the
+ * same wave, but for a face that the wave leaves along the normal.
  */
 class PlaneWave final : public InitialCondition {
 public:
@@ -83,6 +90,11 @@ public:
     [[nodiscard]] std::complex<Real> rate() const noexcept { return lambda_; }
 
 private:
+    /// Add the wave reflected at the @p side (-1 or 1) face of @p axis, @p at from the origin.
+    void reflect(int axis, Real side, Real at, const std::string& path);
+    bool reflected_ = false;
+    Real reflected_phase_ = 0;
+    std::array<Real, 3> kr_{}, pr_{};
     std::array<Real, 3> k_{}, p_{}, origin_{};
     Real amplitude_ = 1, phase_ = 0, mu_ = 1, omega_ = 0;
     std::complex<Real> lambda_{0, 0}, h_factor_{0, 0};
@@ -232,7 +244,7 @@ private:
  *
  *     E = A f(tau(x) - tau(x0) - s t) p,   H = s A f(...) (e_axis x p),
  *
- * with f(z) = exp(-(z / w)^2) periodic in tau with period int_0^L n dx and
+ * with f(z) = exp(-(z / w)^2), periodic in tau with period int_0^L n dx unless both faces of the axis are open, and
  * s = `direction` (+1 or -1). The pulse keeps its shape in tau while it
  * squeezes in x by 1/n, for any n, smooth or discontinuous.
  *
@@ -261,6 +273,7 @@ private:
     std::unique_ptr<ScalarField> index_;
     Real constant_ = 1;
     std::array<Real, 3> centre_{};
+    bool open_ = false;   // both ends of the axis are open: the pulse is not periodic
     bool on_box_ = true; // DecContext::keeps_box(): elsewhere the fields only start a run
 };
 
@@ -359,7 +372,8 @@ private:
  * - `polarization: tem`, the wave of a coaxial cable, in a full ring with a periodic z axis of length L:
  *   E = A cos(k z) cos(w t) e_r / r and H = A sqrt(eps / mu) sin(k z) sin(w t) e_theta / r with k = 2 pi m / L. `mode`
  *   0 is the static field of a charged cable, which is harmonic: d E = 0 and d D = 0, but E is no gradient of a
- *   potential that vanishes on both walls.
+ *   potential that vanishes on both walls. Where both faces of the z axis are open, the wave travels up the cable:
+ *   E = A cos(k z - w t) e_r / r and H = A sqrt(eps / mu) cos(k z - w t) e_theta / r.
  *
  * `mode` m (1) gives nu = pi m / (angles[1] - angles[0]) between radial walls and nu = 2 pi m / (angles[1] - angles[0])
  * (the integer m on a full circle) where the angle is periodic; `te` and `tem` also take m = 0. R is scaled to max |R| = 1,
@@ -377,7 +391,7 @@ public:
 
 private:
     [[nodiscard]] std::array<Real, 2> radial(Real r) const; // R and R'
-    bool te_ = false, tem_ = false;
+    bool te_ = false, tem_ = false, travelling_ = false;
     Real r0_ = 1, r1_ = 2, angle_ = 0, nu_ = 1, k_ = 0, omega_ = 0, amp_ = 1, eps_ = 1, mu_ = 1, scale_ = 1;
     std::array<Real, 2> center_{}, at_r0_{}; // the coefficients of J and Y in R
 };

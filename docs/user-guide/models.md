@@ -860,7 +860,8 @@ model:
 
 - `grid_mapping: straight-on-primal` is the Yee layout: $\mathsf E$ on primal
   edges, $B$ on primal faces, $D$ on the dual faces of the primal edges.
-- Every non-periodic axis has perfectly conducting walls: $P$ zeroes
+- A non-periodic axis has perfectly conducting walls unless `mesh.boundaries`
+  [opens them](#maxwell-open-boundaries): $P$ zeroes
   $\mathsf E$ on the wall edges (tangential $\mathsf E = 0$) and the
   constraint keeps $D$ zero there. Walls need the Yee layout.
 - Since $dd = 0$, $dB$ and the free charge $dD$ do not change. At walls the
@@ -913,6 +914,41 @@ What changes with another star than the diagonal one:
 - `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
   (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
+(maxwell-open-boundaries)=
+**Open boundaries.** `mesh.boundaries` lets waves leave through a face, and enter through it:
+
+```yaml
+mesh:
+  dim: 3
+  periodic: [false, true, true]
+  grid_mapping: straight-on-primal
+  boundaries:
+    default: slip-wall                      # a perfectly conducting wall (default)
+    x-low: {type: inflow, moving: true, state: {name: plane-wave, params: {wavenumbers: [1, 0, 0]}}}
+    x-high: transmissive
+```
+
+- `transmissive` is the first-order absorbing (Silver–Müller) condition
+  $\mathsf H_t = Y\,n\times\mathsf E$, $Y = \sqrt{\varepsilon/\mu}$, which every wave obeys that leaves along the normal $n$.
+- `inflow` asks the same of the difference to a given wave: the fields $E$ and $H$ of `state` enter, and what comes from
+  inside leaves. Without `state` the wave is that of the run's initial condition. With `moving: true` it is taken at the time of the
+  stage, and otherwise at $t = 0$.
+- A wave that meets the face at the angle $\theta$ to the normal is **reflected** with the amplitude
+  $(1 - \cos\theta)/(1 + \cos\theta)$: 0.8 % at 10°, 3 % at 20°, 7 % at 30°, 17 % at 45° and 33 % at 60°, whatever the grid. Put the
+  faces where the waves arrive steeply. In `open-dipole.yaml`, a dipole at the centre of a cube, 1 % of the radiated
+  energy is still in the box when the pulse has left.
+- **Energy.** The field loses $\mathsf E^T K\,\mathsf E \ge 0$ per unit time through the open faces, exactly, with a symmetric matrix $K$
+  ([Theory](../theory/discrete-brackets.md#open-faces-of-maxwells-equations)). `boundary_energy_rate` is the power through the faces, with that
+  of the incoming waves.
+- **Order.** Second order with the second-order stars. With stars of order 4 and a wave at 45°, `error_fields` falls from 1.1e-3 to
+  1.4e-4 (`collocation`, order 3.0) and from 5.1e-4 to 4.6e-5 (`galerkin`, order 3.5) from 20 to 40 cells per wavelength.
+- **Methods.** Use `leapfrog-ohmic`, which takes the waves that leave implicitly at the cost and with the step of `yee`, with or without a
+  conductor ([Time integration](time-integration.md)). The Runge–Kutta and energy-conserving methods work too. The other
+  staggered methods refuse open faces.
+- **Limits.** A face is of one type as a whole. The star needs a boundary mass matrix, which `high-order` has with `variant: sbp` only.
+  `inflow` works on boxes, `stretched` meshes and the annulus, `transmissive` on every mesh. A medium may vary along the face, but
+  waves are absorbed at the rate of the local $Y$ only. In a conductor at the face the condition is that of the medium without losses.
+
 Errors at $t = 0.2$ (`blanes-moan-prk4`, CFL 0.5): the $(1,1,1)$ mode of a box with walls on the `wavy` mesh above,
 and a plane wave in a periodic box with equal cells:
 
@@ -932,10 +968,13 @@ are exact in their varying medium. All but `annulus-mode` are solutions on the b
 mesh that is not a map of the box to itself (an annulus, for example) they only start the run too,
 without error columns.
 
-- `plane-wave` (periodic box): `wavenumbers` (integers, default `[1, 0, 0]`),
+- `plane-wave` (each axis periodic, open at both faces, or between conducting walls normal to the
+  polarization): `wavenumbers` (default `[1, 0, 0]`; integers but on open axes),
   `polarization` (projected perpendicular to $k$), `amplitude` (1), `phase`
-  (0), `epsilon` (1), `mu` (1), the damping keys (see the next section) and
-  `discrete_wavenumber` (below).
+  (0), `epsilon` (1), `mu` (1), the damping keys (see the next section),
+  `discrete_wavenumber` (below) and `reflected_at`: the open face (`x-high`, for example) that the
+  wave leaves through, which adds the wave that the absorbing condition reflects there. The fields are then exact
+  with that face `transmissive` and the other open faces `inflow` with `moving: true`.
 - `cavity-mode` (walls on every axis): `modes` (default `[1, 1, 0]`, at least
   two nonzero), `polarization` (projected perpendicular to $k$), `amplitude`,
   `epsilon`, `mu`, the damping keys, `temperature`, `discrete_wavenumber`
@@ -968,7 +1007,7 @@ without error columns.
   $\varepsilon = \mu = n(x_a)$, which does not reflect: in the travel time
   $\tau = \int n\,dx$ it is the vacuum pulse. Keys: `index` (a number or a
   profile, the Hamiltonian's again), `axis`, `polarization`, `center`, `width`
-  (in travel time), `amplitude`, `direction` (±1).
+  (in travel time), `amplitude`, `direction` (±1). The axis is periodic, or open at both faces.
 - `layered-pulse`: a Gaussian pulse in a periodic two-layer dielectric (a
   `step` profile given again as `epsilon`), with every reflection and
   transmission summed exactly by the method of images (Fresnel coefficients
@@ -988,7 +1027,7 @@ without error columns.
   $\partial_n u = 0$ there, whose $E$ lies in the plane, and needs a periodic $z$ axis. The angle
   may be periodic (a full ring) or end at conducting radial walls. `tem` is the wave of a coaxial cable,
   $E = \cos(kz)\cos(\omega t)\,\hat r/r$ with $k = 2\pi m/L_z$, in a full ring with a periodic $z$ axis; with `mode: 0` it is the static
-  harmonic field between the walls. Keys: `mode` (1; half waves
+  harmonic field between the walls. Where both $z$ faces are open, the wave travels up the cable. Keys: `mode` (1; half waves
   between radial walls, whole waves around a ring; 0 is allowed for `te` and `tem`), `root` (1: which $k$, in increasing
   order), `amplitude` (1), `epsilon` (1), `mu` (1).
 
@@ -1067,6 +1106,8 @@ at the configs' resolutions:
 | `current-sheet.yaml` | radiating current sheet | 2.6e-2 and 6.4e-3 at 256 and 512 cells |
 | `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
 | `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | no exact solution; `charge_balance` 1e-19 |
+| `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
+| `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
 ## Dissipative electrodynamics
 
@@ -1163,7 +1204,8 @@ any coefficients and any state (see
     fails in 3D. On meshes that are not orthogonal the energy's collocation star enters with `metric_stencil: split`,
     whatever stencil the energy has: another star of the same order, which DecLib++ can split on every mesh. The Galerkin stars need `mesh.stencil_width` of the order plus one.
   - Polarization relaxation keeps the temperatures of the edges, so with it the fields still feel $T$ by $O(h^2)$.
-- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls:
+- **Walls.** Non-periodic axes have perfectly conducting, adiabatic walls, or [open faces](#maxwell-open-boundaries), adiabatic too, whose
+  waves heat nothing. At conducting walls
   no heat leaves the domain, and the Ohmic, thermoelectric and polarization
   fluxes are off on the wall edges (tangential $\mathsf E + \mathsf E^*$
   stays zero).

@@ -1,0 +1,29 @@
+# A plane wave that enters through one face of a box and meets the absorbing condition of the other at 45 degrees. The
+# condition reflects (1 - cos 45) / (1 + cos 45) = 17 % of the amplitude; `reflected_at` adds that wave to the exact
+# solution, so error_fields is the error of the discretization alone (second order here).
+mesh:
+  dim: 3
+  cells: [32, 32, 4]
+  lengths: [1.0, 1.0, 0.125]
+  periodic: [false, true, true]
+  boundaries:
+    x-low: {type: inflow, moving: true}   # the fields of the initial condition at the time of the stage
+    x-high: transmissive
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+
+initial-conditions:
+  name: plane-wave
+  params: {wavenumbers: [1, 1, 0], polarization: [1, -1, 1], reflected_at: x-high}
+
+timestepping:
+  method: leapfrog-ohmic
+  cfl: 0.5
+  final_time: 1.0
+
+output:
+  directory: runs/maxwell-open-oblique-wave
+  stats_every: 10

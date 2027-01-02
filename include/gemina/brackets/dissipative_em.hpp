@@ -15,6 +15,8 @@
 
 namespace gemina {
 
+class AbsorbingBoundary;
+
 /**
  * @brief `dissipative-em`: Ohmic conduction, heat conduction, the
  *        thermoelectric cross effect, magnetization and polarization
@@ -154,7 +156,7 @@ public:
      * @brief Solve Ohmic conduction together with a constant source of D over @p dt: D' = a - J, J = sigma star E, while the
      *        lost field energy heats the medium. For the integrators `exact-ohmic` (a = 0) and `leapfrog-ohmic`.
      *
-     * With the diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and
+     * The step of D is an ElectricStep. With the diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and
      * the step is exact or a midpoint rule (conduction_factors()). With another star and an eps or sigma that varies, the
      * midpoint rule is a solve for the mean E of the ends, (M_eps + dt/2 M_sigma) E = D + dt a / 2, and there is no exact step.
      *
@@ -165,9 +167,11 @@ public:
      * equally, not its heat, and with a star that is not diagonal the current feels T (not with `temperature: vertices`).
      * @param x The state, of which D and s advance.
      * @param source The source a, or null.
+     * @param open The open faces whose loss K E joins that of the conductor (AbsorbingBoundary), or null. Its energy leaves the
+     *        domain and heats nothing.
      * @throws Error where a vertex would lose all its heat.
      */
-    void conduct(State& x, const declib::Form* source, Real dt, Conduction how) const;
+    void conduct(State& x, const declib::Form* source, Real dt, Conduction how, const AbsorbingBoundary* open = nullptr) const;
     /// @brief conduct() exactly, without a source: D decays as exp(-sigma dt / eps), and two half steps are one step.
     void advance(State& x, Real dt) const;
 
@@ -181,15 +185,6 @@ private:
     [[nodiscard]] declib::MaterialPtr conductivity_weight() const;
     /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
     [[nodiscard]] const declib::OpPtr& energy_mass() const;
-    /// a . E on the edges, of a flux a and a field E.
-    [[nodiscard]] declib::Expr edge_heat(const declib::Expr& a, const declib::Expr& E) const;
-    /// The graph of a conduction step: the new D, and the entropies after the heat of the edges went to their ends.
-    [[nodiscard]] declib::ComposedPtr heating_step(const StateExprs& v, const declib::Expr& D, const declib::Expr& heat,
-                                                   const std::vector<declib::Expr>& args) const;
-    /// Bring step_ to the step size: with a rate per edge, or with a solve.
-    void build_rate_step(Real dt) const;
-    void build_solve_step(Real dt) const;
-
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
     void vertex_terms(const declib::Expr& T, const declib::Expr& E, const declib::Expr& as, const declib::Expr& aD,
                       std::vector<declib::Expr>& rs, std::vector<declib::Expr>& rD) const;

@@ -239,6 +239,8 @@ MetriplecticSystem::MetriplecticSystem(std::shared_ptr<const DecContext> ctx, co
         else
             partitioned_ = true;
     }
+    if (ctx_->has_open_boundaries() && partitioned_)
+        open_obstacle_ = "waves leave through the open boundaries at a rate that depends on the field advanced, which this method does not solve; use leapfrog-ohmic";
     linear_ = partitioned_ && poisson_[0]->state_independent() && H_->polynomial_degree_in(groups_[0]) == 2 &&
               H_->polynomial_degree_in(groups_[1]) == 2;
     build_graphs();
@@ -767,6 +769,9 @@ bool MetriplecticSystem::discretize_state_at(const InitialCondition& ic, Real t,
 void MetriplecticSystem::set_inflow(const Inflow& in, Real t) const
 {
     const auto& seg = ctx_->boundary_segments().at(in.segment);
+    for (const auto& b : poisson_)
+        if (b->reads_inflow_source()) b->set_inflow_source(in.segment, *in.source, in.moving ? t : 0);
+    if (std::all_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_inflow_source(); })) return;
     // Read the state one cell beyond the face (x +- h e_axis, or the next cell's image on a mapped grid).
     const bool inside = std::any_of(poisson_.begin(), poisson_.end(), [](const auto& b) { return b->reads_state_inside(); });
     const auto beyond = [ctx = ctx_.get(), a = seg.axis, side = seg.side](std::span<const Real> x, std::span<Real> y) {
@@ -1413,6 +1418,7 @@ std::string TermSubsystem::partition_obstacle() const
 {
     if (terms_.empty() || !terms_[0]) return "staggered methods need the 'model' term in their group";
     if (!sys_.brackets_partitioned()) return sys_.partition_obstacle();
+    if (!sys_.open_obstacle().empty()) return sys_.open_obstacle();
     if (!sys_.metric_brackets(terms_).empty()) return MetriplecticSystem::kMetricObstacle;
     if (!sys_.forcings_staggered(terms_))
         return "the group has a forcing that depends on the state, which staggered methods do not advance";

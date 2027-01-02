@@ -585,6 +585,10 @@ $$
 
 is conserved exactly, for any $\sigma \ge 0$ that may vary in space, and with the diagonal star the entropy grows in every step.
 
+**Open faces.** The waves that leave, $-K\mathsf E$ ([open faces](discrete-brackets.md#open-faces-of-maxwells-equations)), are a loss of the same kind, and
+$M_\sigma + K$ takes the place of $M_\sigma$ in the step of $D$. Only the part of $M_\sigma$ is heat. The energy above then falls by
+$\Delta t\,\bar{\mathsf E}^T K\,\bar{\mathsf E}$ per step, and gains $\Delta t\,\bar{\mathsf E}^T S$ from incoming waves $S$ at the middle of the step.
+
 **Stability.** For a frequency $\omega$ of the equations without losses the amplification factors solve
 $\lambda^2 - (1 + e - \varphi\,\omega^2\Delta t^2)\,\lambda + e = 0$, which is stable for $\omega^2\Delta t^2 \le 2(1 + e)/\varphi$. That is 4 for
 `midpoint` and $2z\coth(z/2) \ge 4$ for `exact`: the losses never lower the limit $\omega\Delta t \le 2$.

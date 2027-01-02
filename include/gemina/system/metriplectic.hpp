@@ -327,7 +327,7 @@ public:
     [[nodiscard]] Real pair(const State& x, const Gradient& g) const;
 
     // PartitionedSystem
-    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && metric_.empty() && forcings_staggered(all_terms()); }
+    [[nodiscard]] bool is_partitioned() const override { return partitioned_ && open_obstacle_.empty() && metric_.empty() && forcings_staggered(all_terms()); }
     [[nodiscard]] bool forced() const override { return is_partitioned() && !forcings_.empty(); }
     void forcing_substep(std::size_t g, Real t, Real h, const State& before, State& x) const override
     {
@@ -351,6 +351,8 @@ public:
     [[nodiscard]] bool forcings_staggered(const std::vector<bool>& terms) const;
     /// @brief True when the Poisson bracket alone is partitioned (metric brackets and forcings aside).
     [[nodiscard]] bool brackets_partitioned() const noexcept { return partitioned_; }
+    /// @brief Why open boundaries keep a partitioned bracket from the staggered methods, or empty.
+    [[nodiscard]] const std::string& open_obstacle() const noexcept { return open_obstacle_; }
     [[nodiscard]] const std::vector<std::size_t>& group(std::size_t g) const override { return groups_.at(g); }
     void group_tendency(std::size_t g, const State& x, State& xdot) const override;
     [[nodiscard]] bool is_linear() const override { return linear_; }
@@ -358,6 +360,7 @@ public:
         "staggered integrators do not advance metric brackets; use a split integrator with each of them in a group of its own";
     [[nodiscard]] std::string partition_obstacle() const override
     {
+        if (!open_obstacle_.empty()) return open_obstacle_;
         if (partitioned_ && !metric_.empty()) return kMetricObstacle;
         if (partitioned_ && !forcings_staggered(all_terms()))
             return "the model has a forcing that depends on the state, which staggered methods do not advance; use "
@@ -382,6 +385,7 @@ private:
     std::vector<std::size_t> all_;
     bool partitioned_ = false, linear_ = false;
     std::string obstacle_;
+    std::string open_obstacle_;
     mutable Real H0_ = 0;
     mutable bool have_H0_ = false;
     // Inflow segments and the sources of their exterior states.

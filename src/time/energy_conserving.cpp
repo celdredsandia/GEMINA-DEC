@@ -364,6 +364,7 @@ void EnergyConserving::stage_tendencies()
     for (std::size_t i = 0; i < s; ++i) {
         assign(tape_, *u_, *x_);
         for (std::size_t j = 0; j < s; ++j) axpy(tape_, *u_, dt_ * A_[i][j], K_[j]);
+        sys_->update_inflow(t_ + basis_.nodes()[i] * dt_);
         sys_->rhs_frozen(*u_, G_[i], metric ? &S_[i] : nullptr, F_[i], terms_);
         if (!forcing_terms_.empty()) {
             sys_->rhs_terms(t_ + basis_.nodes()[i] * dt_, *u_, *grad_force_, forcing_terms_);

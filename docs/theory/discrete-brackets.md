@@ -600,6 +600,7 @@ $d(\sum a)/dt = \sum\beta_a$ are computed and reported exactly.
 | transmissive, inflow | skew bracket plus $\beta(x)$ | the budgets $dH/dt$ and $dM/dt$ equal the reported boundary rates |
 | transmissive, inflow (curl form) | skew bracket plus the flux $F_b$ and the head $B^*_b$ of each open face | $dH/dt = -\sum_b F_b B^*_b$; the masses change by $\sigma_a F_b$ ([conditions](../user-guide/models.md#curl-form-open-faces)) |
 | conducting wall (Maxwell) | $PJP$ | energy, $dB$, interior $dD$ |
+| transmissive, inflow (Maxwell) | $PJP$ plus $-K\mathsf E + S$ on the [open faces](#open-faces-of-maxwells-equations) | $dH/dt = -\mathsf E^TK\mathsf E + \mathsf E^TS$, $dB$, interior $dD$ |
 
 ## Born–Infeld bracket
 
@@ -617,6 +618,43 @@ identically: $dB$ and the free charge are conserved to round-off by any time
 integrator whose updates are combinations of tendencies. Conducting walls
 project $E$ (tangential components on wall edges) with $P$; the bracket
 $PJP$ stays skew, and the surface charge on the walls changes as it should.
+
+### Open faces of Maxwell's equations
+
+On an open face nothing fixes $\mathsf E$, and the tendency of $D$ needs the tangential $\mathsf H$ there. Tested with a field $W$ on the edges,
+
+$$
+\int W\wedge D_t = \int dW\wedge\mathsf H - \int_{\partial M} W\wedge\mathsf H .
+$$
+
+The bracket is the first term alone, and its energy rate vanishes. The second has the natural boundary value of $\mathsf H$. A wave that leaves along the
+outward normal $n$ has $\mathsf H_t = Y\,n\times\mathsf E$, or as forms on the boundary $\mathsf H = Y\star_\partial\mathsf E$, with $Y = \sqrt{\varepsilon/\mu}$. The
+absorbing condition of first order (Silver–Müller) asks this of the field less a given incoming wave:
+
+$$
+\mathsf H = Y\star_\partial\mathsf E + g,\qquad g = \mathsf H_{in} - Y\star_\partial\mathsf E_{in}.
+$$
+
+With the mass matrix $M_\partial$ of the boundary star of the same scheme as the electric star, the trace $\mathrm{tr}$ and $p = \sqrt Y$ on the boundary edges, the
+boundary term is, as a covector on the edges,
+
+$$
+-K\mathsf E + S,\qquad K = \mathrm{tr}^T p\,M_\partial\,p\;\mathrm{tr},\qquad S_i = -\int_{\partial M} W_i\wedge g,
+$$
+
+with $S$ integrated against the star's own basis. $K$ is symmetric and positive semidefinite, so the power $-\mathsf E^TK\,\mathsf E$ is never positive, for
+any star, mesh and medium, and $-\mathsf E^TK\,\mathsf E$ is the Poynting flux of an outgoing wave. On the edges that an open face shares with a conducting wall $P$
+holds $\mathsf E = 0$.
+
+**Reflection.** Let a plane wave meet the face at the angle $\theta$ to the normal. With $\mathsf E$ normal to the plane of incidence the two waves give
+$\mathsf H_t = Y\cos\theta\,n\times(\mathsf E_i - \mathsf E_r)$, and the condition asks for $Y\,n\times(\mathsf E_i + \mathsf E_r)$, so that
+
+$$
+\mathsf E_r = -\frac{1 - \cos\theta}{1 + \cos\theta}\,\mathsf E_i .
+$$
+
+With $\mathsf E$ in the plane of incidence its tangential part is reflected with the same factor and the other sign. For small angles the factor is
+$\theta^2/4$, and the reflected energy $\theta^4/16$.
 
 ## Dissipative electrodynamics
 

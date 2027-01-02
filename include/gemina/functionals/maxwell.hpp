@@ -129,8 +129,17 @@ public:
     }
     /// @brief The permittivity at a point.
     [[nodiscard]] Real permittivity(std::span<const Real> x) const { return eps_(x); }
+    /// @brief The permeability at a point.
+    [[nodiscard]] Real permeability(std::span<const Real> x) const { return mu_(x); }
+    /// @brief sqrt(epsilon / mu), or nothing where one of them is a profile.
+    [[nodiscard]] std::optional<Real> uniform_admittance() const
+    {
+        return eps_.profile || mu_.profile ? std::nullopt : std::optional<Real>(std::sqrt(eps_.value / mu_.value));
+    }
     /// @brief E of a D, zero on the wall edges.
     [[nodiscard]] declib::Expr electric_field(const declib::Expr& D) const;
+    /// @brief Sets a D to zero on the conducting walls; null without any.
+    [[nodiscard]] const declib::OpPtr& flux_mask() const noexcept { return wall_mask_D_; }
     /// @brief The map from D to E, before the wall edges are zeroed.
     [[nodiscard]] const declib::OpPtr& electric_star() const noexcept { return starE_; }
     /**

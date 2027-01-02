@@ -21,6 +21,8 @@
 
 namespace gemina {
 
+class InitialCondition;
+
 class Hamiltonian;
 class Entropy;
 
@@ -191,6 +193,16 @@ public:
         (void)segment, (void)g, (void)dg;
     }
 
+    /**
+     * @brief True for a bracket that evaluates the fields of the exterior state on the face itself: the system then calls
+     *        set_inflow_source() instead of discretizing that state for set_inflow_state().
+     */
+    [[nodiscard]] virtual bool reads_inflow_source() const { return false; }
+    /// @brief The state @p source that enters through the `inflow` segment @p segment, at time @p t (see reads_inflow_source()).
+    virtual void set_inflow_source(std::size_t segment, const InitialCondition& source, Real t) const
+    {
+        (void)segment, (void)source, (void)t;
+    }
     /**
      * @brief True for a bracket that also reads the exterior state inside the domain: the system then calls
      *        set_inflow_states() instead of set_inflow_state().

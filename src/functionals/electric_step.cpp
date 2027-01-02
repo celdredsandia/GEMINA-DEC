@@ -1,0 +1,136 @@
+#include "gemina/functionals/electric_step.hpp"
+
+#include <petscvec.h>
+
+#include "gemina/core/errors.hpp"
+#include "gemina/discrete/absorbing_boundary.hpp"
+#include "gemina/discrete/constrained_star.hpp"
+#include "gemina/discrete/sampled_material.hpp"
+
+namespace gemina {
+
+namespace {
+
+/// The diagonal of a diagonal operator from a space to itself.
+declib::Form diagonal_entries(const declib::OpPtr& A)
+{
+    declib::Form ones = A->domain()->zeros();
+    ones.fill(1);
+    return (*A)(ones);
+}
+
+} // namespace
+
+std::string ElectricStep::obstacle(const MaxwellHamiltonian& H, Conduction how, bool uniform_sigma, bool open)
+{
+    const auto& electric = H.stars().electric;
+    if (electric.is_diagonal() || (uniform_sigma && H.uniform_permittivity() && !open)) return "";
+    if (how == Conduction::Exact)
+        return open ? "with another star than the diagonal one and open boundaries there is no exact step: use conduction: midpoint"
+                    : "with another star than the diagonal one it needs a constant epsilon and conductivity";
+    if (electric.sparse_from[1] == declib::Complex::Dual)
+        return std::string("with this star ") + (open ? "open boundaries need" : "an epsilon or conductivity that varies in space needs") +
+               " sparse_side: primal in the energy's hodge_star";
+    return "";
+}
+
+ElectricStep::ElectricStep(const DecContext& ctx, const MaxwellHamiltonian& H, Conduction how, std::optional<Conductor> conductor,
+                           const AbsorbingBoundary* open)
+    : ctx_(&ctx), H_(&H), how_(how), conductor_(std::move(conductor)), open_(open), flux_(H.electric_star()->domain()),
+      edges_(H.electric_star()->range())
+{
+    namespace vw = declib::valuewise;
+    if (const std::string why = obstacle(H, how, !conductor_ || conductor_->uniform, open != nullptr); !why.empty()) throw Error(why);
+    declib::Form signs = flux_->zeros();
+    Vec s = declib::TopologicalPairing::signs(*flux_);
+    PetscCallAbort(PETSC_COMM_WORLD, VecCopy(s, signs.global_vec()));
+    PetscCallAbort(PETSC_COMM_WORLD, VecDestroy(&s));
+    const declib::OpPtr sign = declib::diagonal(std::move(signs));
+    to_edges_ = declib::layout_identity(flux_, edges_) * sign;
+    to_flux_ = sign * declib::layout_identity(edges_, flux_);
+
+    if (H.stars().electric.is_diagonal()) {
+        // E = S D with S diagonal, so that the rate is S (M_sigma + K).
+        const declib::Form S = vw::abs(diagonal_entries(H.electric_star() * declib::layout_identity(edges_, flux_)));
+        rate_ = std::make_unique<declib::Form>(edges_->zeros());
+        if (conductor_) rate_->axpy(1, diagonal_entries(conductor_->mass));
+        if (open_) {
+            const declib::Form heat = rate_->copy();
+            rate_->axpy(1, diagonal_entries(open_->admittance()));
+            // No rate, no heat: the quotient is taken with a rate that is never zero.
+            declib::Form tiny = edges_->zeros();
+            tiny.fill(1e-200);
+            heating_ = std::make_unique<declib::Form>(vw::divide(heat, *rate_ + tiny));
+        }
+        *rate_ = vw::multiply(*rate_, S);
+    } else if (!open_ && H.uniform_permittivity() && (!conductor_ || conductor_->uniform)) {
+        rate_ = std::make_unique<declib::Form>(edges_->zeros());
+        rate_->fill(conductor_ ? *conductor_->uniform / *H.uniform_permittivity() : 0);
+    }
+}
+
+bool ElectricStep::prepare(Real h)
+{
+    if (h == h_) return false;
+    h_ = h;
+    if (rate_) {
+        factors_ = std::make_unique<ConductionFactors>(conduction_factors(*rate_, h, how_));
+        if (heating_)
+            for (declib::Form* f : {&factors_->dd, &factors_->da, &factors_->aa}) *f = declib::valuewise::multiply(*f, *heating_);
+        return false;
+    }
+    // E is the field of the flux D + h a / 2 in a medium of permittivity eps + h/2 sigma, with h/2 K added on the open faces.
+    const auto medium = sampled_material(*ctx_, [this, h](std::span<const Real> x) { return H_->permittivity(x) + (conductor_ ? h / 2 * conductor_->sigma(x) : 0); },
+                                         InterfaceMean::Arithmetic);
+    solve_ = constrained_star(flux_, edges_, H_->stars().electric, medium, ctx_->regions(BoundaryType::SlipWall),
+                              open_ ? (h / 2) * open_->admittance() : nullptr);
+    return true;
+}
+
+ElectricStep::Result ElectricStep::expressions(declib::Expr D, declib::Expr impulse, std::vector<declib::Expr>& args) const
+{
+    namespace vw = declib::valuewise;
+    using declib::Expr;
+    Result r;
+    if (!rate_) {
+        const Expr E = (*solve_)(D + 0.5 * impulse);
+        r.D = D + impulse;
+        Expr lost;
+        if (conductor_) {
+            lost = h_ * (*conductor_->mass)(E);
+            r.heat = vw::multiply(lost, E);
+        }
+        if (open_) {
+            const Expr out = h_ * (*open_->admittance())(E);
+            lost = lost ? lost + out : out;
+        }
+        const Expr flux = (*to_flux_)(lost);
+        r.D = r.D - (H_->flux_mask() ? (*H_->flux_mask())(flux) : flux);
+        return r;
+    }
+    const auto leaf = [&](const char* name) {
+        args.push_back(Expr::argument(edges_, name));
+        return args.back();
+    };
+    const Expr decay = leaf("decay"), gain = leaf("gain"), dd = leaf("dd"), da = leaf("da"), aa = leaf("aa");
+    const auto like = declib::layout_identity(edges_, flux_);
+    r.D = vw::multiply((*like)(decay), D) + vw::multiply((*like)(gain), impulse);
+    const auto heat = [&](const Expr& a, const Expr& E) { return vw::multiply((*to_edges_)(a), E); };
+    if (!conductor_) return r;
+    if (how_ == Conduction::Midpoint) {
+        const Expr X = D + 0.5 * impulse; // the mean of the ends over the gain
+        r.heat = vw::multiply(dd, heat(X, H_->electric_field(X)));
+    } else {
+        const Expr E = H_->electric_field(D), Ep = H_->electric_field(impulse);
+        r.heat = vw::multiply(dd, heat(D, E)) + vw::multiply(da, heat(D, Ep) + heat(impulse, E)) + vw::multiply(aa, heat(impulse, Ep));
+    }
+    return r;
+}
+
+void ElectricStep::append(std::vector<const declib::Form*>& in) const
+{
+    if (!rate_) return;
+    for (const declib::Form* c : {&factors_->decay, &factors_->gain, &factors_->dd, &factors_->da, &factors_->aa}) in.push_back(c);
+}
+
+} // namespace gemina

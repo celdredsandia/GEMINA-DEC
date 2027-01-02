@@ -1,0 +1,35 @@
+# A Gaussian blob of z-current that swings once (a Ricker wavelet in time, so that no charge stays behind) at the centre of
+# the box [-1, 1]^3 with absorbing faces: the dipole pulse leaves. What the first-order condition sends back from the
+# edges and corners of the box, where the pulse meets the faces at up to 55 degrees, is the field left behind: 1 % of the
+# energy radiated at t = 2.3, when the pulse has left, and 0.1 % at t = 3. With conducting walls all of it stays.
+mesh:
+  dim: 3
+  cells: [48, 48, 48]
+  lengths: [2.0, 2.0, 2.0]
+  origin: [-1.0, -1.0, -1.0]
+  periodic: false
+  boundaries: {default: transmissive}
+  grid_mapping: straight-on-primal
+
+model:
+  poisson_brackets: [{type: born-infeld}]
+  hamiltonian: {type: maxwell}
+  forcings:
+    - type: current
+      amplitude: 1.0
+      direction: [0, 0, 1]
+      profile: {shape: gaussian, center: [0.0, 0.0, 0.0], width: 0.15}
+      time: {shape: ricker, center: 0.5, width: 0.15}
+
+initial-conditions:
+  name: electrostatic
+  params: {amplitude: 0.0}   # a medium at rest
+
+timestepping:
+  method: leapfrog-ohmic     # the waves that leave are taken implicitly, so the step has the limit of yee
+  cfl: 0.5
+  final_time: 3.0
+
+output:
+  directory: runs/maxwell-open-dipole
+  stats_every: 10

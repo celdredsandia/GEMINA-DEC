@@ -914,6 +914,16 @@ void DecContext::face_point(int axis, int side, std::span<const Real> s, std::sp
     normal[1] = axis == 0 ? std::sin(th) : std::cos(th);
 }
 
+void DecContext::outward_normal(int axis, int side, std::span<const Real> x, std::span<Real> n) const
+{
+    const Real sign = side == 0 ? -1 : 1;
+    for (int a = 0; a < dim_; ++a) n[a] = a == axis ? sign : 0;
+    if (geometry_.type != MeshGeometry::Type::Annulus || axis > 1) return;
+    const Real dx = x[0] - geometry_.center[0], dy = x[1] - geometry_.center[1], r = std::hypot(dx, dy);
+    n[0] = sign * (axis == 0 ? dx : -dy) / r;
+    n[1] = sign * (axis == 0 ? dy : dx) / r;
+}
+
 void DecContext::beyond_face(int axis, int side, std::span<const Real> x, std::span<Real> y) const
 {
     const Real sign = side == 0 ? -1 : 1;

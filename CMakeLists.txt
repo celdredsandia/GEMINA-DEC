@@ -57,6 +57,7 @@ add_library(gemina
   src/discrete/conduction_factors.cpp
   src/discrete/constrained_star.cpp
   src/discrete/sampled_material.cpp
+  src/discrete/absorbing_boundary.cpp
   src/discrete/face_mean.cpp
   src/discrete/face_strain.cpp
   src/discrete/form_measures.cpp
@@ -124,6 +125,7 @@ add_library(gemina
   src/brackets/viscous_target.cpp
   src/brackets/entropy_dissipation.cpp
   src/functionals/maxwell.cpp
+  src/functionals/electric_step.cpp
   src/functionals/shallow_water.cpp
   src/functionals/moist_shallow_water.cpp
   src/functionals/compressible_euler.cpp

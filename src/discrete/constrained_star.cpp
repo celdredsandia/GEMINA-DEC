@@ -133,7 +133,7 @@ bool couples(const declib::OpPtr& A, const declib::OpPtr& P)
 } // namespace
 
 declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::SpacePtr& to, const declib::HodgeOptions& options,
-                               declib::MaterialPtr material, const std::vector<declib::BoundaryRegion>& walls)
+                               declib::MaterialPtr material, const std::vector<declib::BoundaryRegion>& walls, declib::OpPtr extra)
 {
     declib::HodgeOptions o = options;
     o.collocation_variant = declib::CollocationVariant::Mass;
@@ -144,6 +144,7 @@ declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::Space
     const std::string name = "Hodge star with walls";
 
     if (dual) {
+        if (extra) throw Error("constrained_star: an operator added to the mass matrix needs the star whose primal side is sparse");
         // M~ on D. The projection acts on D through the layout it shares with E.
         const declib::OpPtr M = mass_matrix(from, o, material ? material->reciprocal() : nullptr);
         if (walls.empty()) return T * M;
@@ -158,7 +159,7 @@ declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::Space
         return std::make_shared<ConstrainedStar>(T, K, false, name);
     }
     declib::OpPtr K;
-    if (walls.empty()) {
+    if (walls.empty() && !extra) {
         // DecLib++'s inverse star, which knows the exact solves of tensor-product matrices: K = S T^-1, and T^-1 = T^T.
         const declib::OpPtr back = declib::layout_identity(to, from);
         declib::Form signs = to->zeros();
@@ -169,7 +170,8 @@ declib::OpPtr constrained_star(const declib::SpacePtr& from, const declib::Space
             declib::diagonal(std::move(signs));
     } else {
         const auto star = declib::HodgeStar::create(to, o, std::move(material));
-        const declib::OpPtr M = mass_matrix_of(*star), P = declib::boundary_projection(to, walls);
+        const declib::OpPtr mass = mass_matrix_of(*star), M = extra ? mass + extra : mass;
+        const declib::OpPtr P = walls.empty() ? declib::identity(to) : declib::OpPtr(declib::boundary_projection(to, walls));
         declib::KSPOptions ko = o.inverse_solver;
         ko.ksp_type = KSPCG;
         // Galerkin mass matrices: the tensor product of the reference grid, scaled, without the values in the walls.

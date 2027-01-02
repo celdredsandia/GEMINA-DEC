@@ -1,6 +1,7 @@
 #include "gemina/brackets/born_infeld.hpp"
 
 #include "gemina/core/errors.hpp"
+#include "gemina/functionals/maxwell.hpp"
 
 namespace gemina {
 
@@ -29,12 +30,8 @@ void BornInfeldBracket::bind(const VariableSet& vars)
     divD_ = declib::ExteriorDerivative::create(vars.space("D"));
     divB_ = declib::ExteriorDerivative::create(vars.space("B"));
 
-    std::vector<declib::BoundaryRegion> walls;
-    for (int a = 0; a < 3; ++a)
-        if (!ctx_->periodic()[a]) {
-            walls.push_back(declib::BoundaryRegion::face(a, declib::Side::Low));
-            walls.push_back(declib::BoundaryRegion::face(a, declib::Side::High));
-        }
+    vars_ = &vars;
+    const std::vector<declib::BoundaryRegion> walls = ctx_->boundary_regions();
     if (!walls.empty()) {
         // The dual 3-cells are the cells of the primal vertices: mask them with
         // the boundary projection of straight 0-forms, which shares their layout.
@@ -57,6 +54,24 @@ std::vector<declib::Expr> BornInfeldBracket::expression(const StateExprs& x, con
     std::vector<declib::Expr> y(x.size());
     if (a.at(iB_)) y[iD_] = (*dH_)(a[iB_]);
     if (a.at(iD_)) y[iB_] = -(*dE_)(a[iD_]);
+    return y;
+}
+
+void BornInfeldBracket::bind_energy(const Hamiltonian& H)
+{
+    open_.reset();
+    if (!ctx_->has_open_boundaries()) return;
+    const auto* maxwell = dynamic_cast<const MaxwellHamiltonian*>(&H);
+    if (!maxwell) throw ConfigError(ctx_->boundary_segments().front().path, "open boundaries of born-infeld need the maxwell Hamiltonian");
+    open_ = std::make_unique<AbsorbingBoundary>(ctx_, vars_->space("D"), *maxwell);
+}
+
+std::vector<declib::Expr> BornInfeldBracket::boundary_expression(const StateExprs& x, const GradientExprs& frozen) const
+{
+    if (!open_ || !frozen.at(iD_)) return {};
+    std::vector<declib::Expr> y(x.size());
+    y[iD_] = open_->outflow(frozen[iD_]);
+    if (const auto& in = open_->incoming()) y[iD_] = y[iD_] + declib::Expr::parameter(std::shared_ptr<const declib::Form>(in), "incoming wave");
     return y;
 }
 

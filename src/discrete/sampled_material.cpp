@@ -8,14 +8,12 @@
 
 namespace gemina {
 
-declib::MaterialPtr sampled_material(const DecContext& ctx, std::function<Real(std::span<const Real>)> f, InterfaceMean mean)
+std::function<Real(std::span<const Real>)> sampled_function(const DecContext& ctx, std::function<Real(std::span<const Real>)> f, InterfaceMean mean)
 {
-    const auto& geometry = ctx.manifold().geometry_ptr();
-    if (!ctx.keeps_box())
-        return declib::Material::from_function(geometry, [f = std::move(f)](std::span<const Real> x, std::span<Real> v) { v[0] = f(x); });
+    if (!ctx.keeps_box()) return f;
     const std::vector<Real> low = ctx.origin(), length = ctx.lengths();
     const std::vector<bool> periodic(ctx.periodic().begin(), ctx.periodic().end());
-    return declib::Material::from_function(geometry, [=, f = std::move(f)](std::span<const Real> x, std::span<Real> v) {
+    return [=, f = std::move(f)](std::span<const Real> x) {
         Real sum = 0;
         for (int corner = 0; corner < 8; ++corner) {
             std::array<Real, 3> y{};
@@ -28,8 +26,13 @@ declib::MaterialPtr sampled_material(const DecContext& ctx, std::function<Real(s
             const Real value = f(y);
             sum += mean == InterfaceMean::Arithmetic ? value : 1 / value;
         }
-        v[0] = mean == InterfaceMean::Arithmetic ? sum / 8 : 8 / sum;
-    });
+        return mean == InterfaceMean::Arithmetic ? sum / 8 : 8 / sum;
+    };
+}
+
+declib::MaterialPtr sampled_material(const DecContext& ctx, std::function<Real(std::span<const Real>)> f, InterfaceMean mean)
+{
+    return declib::Material::from_function(ctx.manifold().geometry_ptr(), [f = sampled_function(ctx, std::move(f), mean)](std::span<const Real> x, std::span<Real> v) { v[0] = f(x); });
 }
 
 } // namespace gemina
