@@ -650,6 +650,20 @@ compressible-euler/wall-reflection.yaml/model/rho:
 compressible-euler/wall-reflection.yaml/model/s:
   - 0.83821650387616231
   - -1.2147143677909797
+maxwell/cavity-implicit.yaml/energy:
+  - 0.061775836659280672
+maxwell/cavity-implicit.yaml/energy gradient/B:
+  - 0
+  - 0
+maxwell/cavity-implicit.yaml/energy gradient/D:
+  - 2.9393058820132327
+  - 5.2201368974055047
+maxwell/cavity-implicit.yaml/model/B:
+  - 0.72044847366059783
+  - 0.021507103640078781
+maxwell/cavity-implicit.yaml/model/D:
+  - 0
+  - 0
 maxwell/cavity.yaml/energy:
   - 0.062094115704519941
 maxwell/cavity.yaml/energy gradient/B:
@@ -668,11 +682,11 @@ maxwell/current-sheet.yaml/current/B:
   - 0
   - 0
 maxwell/current-sheet.yaml/current/D:
-  - 3.760168976323139e-06
-  - -3.6004650554683199e-05
+  - 3.7601689509272658e-06
+  - -3.6004650554543961e-05
 maxwell/current-sheet.yaml/current/Q_J:
-  - 3.760168976323139e-06
-  - 7.7164500123872974e-06
+  - 3.7601689509272658e-06
+  - 7.7164500125263785e-06
 maxwell/current-sheet.yaml/current/W_J:
   - 0
   - 0
@@ -694,11 +708,11 @@ maxwell/current-sheet.yaml/model+current/B:
   - 0
   - 0
 maxwell/current-sheet.yaml/model+current/D:
-  - 3.760168976323139e-06
-  - -3.6004650554683199e-05
+  - 3.7601689509272658e-06
+  - -3.6004650554543961e-05
 maxwell/current-sheet.yaml/model+current/Q_J:
-  - 3.760168976323139e-06
-  - 7.7164500123872974e-06
+  - 3.7601689509272658e-06
+  - 7.7164500125263785e-06
 maxwell/current-sheet.yaml/model+current/W_J:
   - 0
   - 0
@@ -718,11 +732,11 @@ maxwell/driven-cavity-resonance.yaml/current/B:
   - 0
   - 0
 maxwell/driven-cavity-resonance.yaml/current/D:
-  - 0.027451831947645826
-  - 0.01173487289149179
+  - 0.027451831946083256
+  - 0.011734872890823872
 maxwell/driven-cavity-resonance.yaml/current/Q_J:
-  - 0.027451831947645826
-  - -0.0087400972589329277
+  - 0.027451831946083256
+  - -0.008740097258435376
 maxwell/driven-cavity-resonance.yaml/current/W_J:
   - 0
   - 0
@@ -744,11 +758,11 @@ maxwell/driven-cavity-resonance.yaml/model+current/B:
   - 0
   - 0
 maxwell/driven-cavity-resonance.yaml/model+current/D:
-  - 0.027451831947645826
-  - 0.01173487289149179
+  - 0.027451831946083256
+  - 0.011734872890823872
 maxwell/driven-cavity-resonance.yaml/model+current/Q_J:
-  - 0.027451831947645826
-  - -0.0087400972589329277
+  - 0.027451831946083256
+  - -0.008740097258435376
 maxwell/driven-cavity-resonance.yaml/model+current/W_J:
   - 0
   - 0
@@ -768,11 +782,11 @@ maxwell/driven-damped-cavity.yaml/current/B:
   - 0
   - 0
 maxwell/driven-damped-cavity.yaml/current/D:
-  - 0.027451831947645826
-  - 0.01173487289149179
+  - 0.027451831946083256
+  - 0.011734872890823872
 maxwell/driven-damped-cavity.yaml/current/Q_J:
-  - 0.027451831947645826
-  - 0.0026971762998142437
+  - 0.027451831946083256
+  - 0.0026971762996609739
 maxwell/driven-damped-cavity.yaml/current/W_J:
   - 0
   - 0
@@ -817,11 +831,11 @@ maxwell/driven-damped-cavity.yaml/model+current/B:
   - 0
   - 0
 maxwell/driven-damped-cavity.yaml/model+current/D:
-  - 0.027451831947645826
-  - 0.01173487289149179
+  - 0.027451831946083256
+  - 0.011734872890823872
 maxwell/driven-damped-cavity.yaml/model+current/Q_J:
-  - 0.027451831947645826
-  - 0.0026971762998142437
+  - 0.027451831946083256
+  - 0.0026971762996609739
 maxwell/driven-damped-cavity.yaml/model+current/W_J:
   - 0
   - 0
@@ -874,6 +888,70 @@ maxwell/heat-conduction-box.yaml/model/D:
 maxwell/heat-conduction-box.yaml/model/s:
   - 0.037146250457954166
   - 0.02035660805813546
+maxwell/open-dipole.yaml/current/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/current/D:
+  - 1.2241709754410097e-05
+  - -3.9018037249350228e-06
+maxwell/open-dipole.yaml/current/Q_J:
+  - 1.2241709754410097e-05
+  - 9.7663105209507423e-05
+maxwell/open-dipole.yaml/current/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy:
+  - 0
+maxwell/open-dipole.yaml/energy gradient/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/D:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/Q_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/energy gradient/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model+current/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model+current/D:
+  - 1.2241709754410097e-05
+  - -3.9018037249350228e-06
+maxwell/open-dipole.yaml/model+current/Q_J:
+  - 1.2241709754410097e-05
+  - 9.7663105209507423e-05
+maxwell/open-dipole.yaml/model+current/W_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/B:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/D:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/Q_J:
+  - 0
+  - 0
+maxwell/open-dipole.yaml/model/W_J:
+  - 0
+  - 0
+maxwell/open-oblique-wave.yaml/energy:
+  - 0.064030892916717236
+maxwell/open-oblique-wave.yaml/energy gradient/B:
+  - 1.4297732400846932
+  - 16.255869386389843
+maxwell/open-oblique-wave.yaml/energy gradient/D:
+  - 1.4467126987310206
+  - -3.950525055768388
+maxwell/open-oblique-wave.yaml/model/B:
+  - 0.39514605189797641
+  - -0.71871410054293117
+maxwell/open-oblique-wave.yaml/model/D:
+  - 0.45018087600164619
+  - 6.7132244964156973
 maxwell/overdamped-plane-wave.yaml/energy:
   - 1.0236631016223638
 maxwell/overdamped-plane-wave.yaml/energy gradient/B:
@@ -999,19 +1077,19 @@ maxwell/uniform-current-conductor.yaml/model/s:
   - 0
   - 0
 maxwell/yee-dispersion.yaml/energy:
-  - 0.007418530668730227
+  - 0.0074185289044408596
 maxwell/yee-dispersion.yaml/energy gradient/B:
-  - 0.48725478401686168
-  - 0.096033812426778206
+  - 0.48725472607691894
+  - 0.096033801007303451
 maxwell/yee-dispersion.yaml/energy gradient/D:
-  - 0.48720502691517459
-  - -0.041797063146411913
+  - 0.48720496898114829
+  - -0.041797058176282341
 maxwell/yee-dispersion.yaml/model/B:
-  - 0.37289059397181284
-  - -0.37430020376205808
+  - 0.37289054963102758
+  - -0.37430015925365456
 maxwell/yee-dispersion.yaml/model/D:
-  - 0.37292867730014934
-  - -0.34696106276144212
+  - 0.37292863295483591
+  - -0.34696102150396319
 shallow-water/buoyancy-patch-curl-form.yaml/energy:
   - 9.8405422580961018e+19
 shallow-water/buoyancy-patch-curl-form.yaml/energy gradient/S:
