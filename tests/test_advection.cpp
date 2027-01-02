@@ -331,6 +331,39 @@ TEST_F(Advection, SeparableVelocityIsAFactorTimesItsStart)
     }
 }
 
+TEST_F(Advection, SeparableVelocityScalesBeyondWallsToo)
+{
+    // Between walls the values beyond them and their closure are linear in the field, so the same factor scales them. The
+    // transport is linear in a velocity whose signs stay, so the tendency of the same form is that multiple too (without
+    // the values beyond the walls it would not be).
+    Case c;
+    c.dim = 2;
+    c.velocity = "{type: deformation, period: 1.5}";
+    c.reconstruction = "weno5";
+    c.mesh_extra = ", stencil_width: 4";
+    c.profile = "{shape: gaussian, center: [0.3, 0.2], width: 0.2}";
+    for (const char* walls : {"{default: slip-wall}", "{default: {type: inflow, state: {name: form-fields, params: {q: {shape: constant, value: 0}}}}}"})
+        for (const auto& [k, o, rep] : {std::tuple{0, "straight", "vector"}, {2, "twisted", "flux"}, {2, "straight", "vector"}}) {
+            c.boundaries = walls, c.degree = k, c.orientation = o, c.representation = rep;
+            Simulation sim(PETSC_COMM_WORLD, c.config(16));
+            const auto& model = dynamic_cast<const PrescribedAdvection&>(sim.system());
+            State f0 = sim.state().copy(), f = sim.state().copy();
+            model.rhs(0.0, sim.state(), f0);
+            const declib::Form start = model.velocity_form().copy();
+            ASSERT_TRUE(start.has_exterior_values()) << c.describe();
+            PetscReal size = 0;
+            PetscCallAbort(PETSC_COMM_WORLD, VecNorm(f0[0].global_vec(), NORM_INFINITY, &size));
+            ASSERT_GT(size, 0);
+            for (const Real t : {0.3, 0.6}) {
+                model.rhs(t, sim.state(), f);
+                PetscCallAbort(PETSC_COMM_WORLD, VecAXPY(f[0].global_vec(), -std::cos(M_PI * t / 1.5), f0[0].global_vec()));
+                PetscReal off = 0;
+                PetscCallAbort(PETSC_COMM_WORLD, VecNorm(f[0].global_vec(), NORM_INFINITY, &off));
+                EXPECT_LT(off, 1e-12 * size) << c.describe() << " " << walls << " t = " << t;
+            }
+        }
+}
+
 TEST_F(Advection, TendencyIsOneExpressionGraph)
 {
     // The tendency of two variables is one composed operator with an argument and an output each; its Jacobian

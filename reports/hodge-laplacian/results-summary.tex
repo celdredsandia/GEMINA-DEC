@@ -24,7 +24,8 @@ only their sparse mass matrices.
   1-forms the high order where the grid does not resolve the weight.
 \item \textbf{Cost.} MGD needs the least time and memory for source problems below errors of about 1\,\% and for eigenvalues below about 0.1\,\%.
 \item \textbf{Solvers.} On smooth problems the matrix of a second-order star is the best preconditioner for a high-order one, 8 to 26 times faster on $128^2$ cells than factoring the star's own. With
-  high contrast, tensors at an angle or nearly folded grids it breaks down, while the factored own matrix always needs about 40 iterations.
+  high contrast, tensors at an angle or nearly folded grids it breaks down, while the factored own matrix always needs about 40 iterations. In 3D, where that is too large, the inner
+  products of the spaces with AMS and ADS are a preconditioner that does not notice the contrast.
 \item \textbf{Weights that jump.} MGD falls to first order at an interface, even one on a grid plane. The second-order stars keep second
   order, and so does collocation on uniform grids, mostly with the smallest errors. Singular solutions converge at
   the same order with all stars.

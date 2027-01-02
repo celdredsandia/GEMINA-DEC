@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <functional>
 #include <limits>
 #include <mpi.h>
 #include <petscvec.h>
@@ -85,31 +86,11 @@ MaxwellHamiltonian::~MaxwellHamiltonian()
 {
 }
 
-declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, Mean mean, Real& factor) const
+declib::MaterialPtr MaxwellHamiltonian::weight(const Coefficient& c, InterfaceMean mean, Real& factor) const
 {
     factor = c.profile ? 1 : c.value;
     if (!c.profile) return nullptr;
-    if (!ctx_->keeps_box()) return material(c);
-    // The mean over the eight points a hair away: the value itself where the profile is smooth, and the mean of the two
-    // sides on an interface, where the edges and faces of a grid plane have their midpoints.
-    const ScalarField* f = c.profile.get();
-    const std::vector<Real> low = ctx_->origin(), length = ctx_->lengths();
-    const std::vector<bool> periodic(ctx_->periodic().begin(), ctx_->periodic().end());
-    return declib::Material::from_function(ctx_->manifold().geometry_ptr(), [=](std::span<const Real> x, std::span<Real> v) {
-        Real sum = 0;
-        for (int corner = 0; corner < 8; ++corner) {
-            std::array<Real, 3> y{};
-            for (std::size_t a = 0; a < 3; ++a) {
-                const Real hair = 1e-9 * length[a];
-                y[a] = x[a] + ((corner >> a) & 1 ? hair : -hair);
-                if (periodic[a]) y[a] -= length[a] * std::floor((y[a] - low[a]) / length[a]);
-                else y[a] = std::clamp(y[a], low[a] + hair, low[a] + length[a] - hair);
-            }
-            const Real value = (*f)(y);
-            sum += mean == Mean::Arithmetic ? value : 1 / value;
-        }
-        v[0] = mean == Mean::Arithmetic ? sum / 8 : 8 / sum;
-    });
+    return sampled_material(*ctx_, std::cref(*c.profile), mean);
 }
 
 std::vector<std::string> MaxwellHamiltonian::required_variables() const
@@ -161,7 +142,7 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
         starH_ = declib::HodgeStar::create(vars.space("B"), declib::HodgeScheme::Diagonal, mu->reciprocal());
     } else {
         Real factor = 1;
-        const auto w = weight(mu_, Mean::Harmonic, factor);
+        const auto w = weight(mu_, InterfaceMean::Harmonic, factor);
         try {
             starH_ = (1 / factor) * declib::OpPtr(declib::HodgeStar::create(vars.space("B"), stars_.magnetic, w ? w->reciprocal() : nullptr));
         } catch (const declib::Error& e) {
@@ -205,7 +186,7 @@ void MaxwellHamiltonian::bind(const VariableSet& vars)
     }
     if (!stars_.electric.is_diagonal()) {
         Real factor = 1;
-        const auto w = weight(eps_, Mean::Arithmetic, factor);
+        const auto w = weight(eps_, InterfaceMean::Arithmetic, factor);
         const auto& sE = vars.dual_space("D");
         try {
             starE_ = (1 / factor) * constrained_star(vars.space("D"), sE, stars_.electric, w, walls);
@@ -249,14 +230,18 @@ void MaxwellHamiltonian::constrain(declib::MultiForm& v, const std::vector<std::
         }
 }
 
+declib::Expr MaxwellHamiltonian::electric_field(const declib::Expr& D) const
+{
+    const declib::Expr E = (*starE_)(D);
+    return projection_ ? (*projection_)(E) : E;
+}
+
 std::optional<declib::ScalarExpr> MaxwellHamiltonian::expression(const StateExprs& x) const
 {
     namespace vw = declib::valuewise;
     const declib::Expr& D = x.at(iD_);
     const declib::Expr& B = x.at(iB_);
-    declib::Expr E = (*starE_)(D);
-    if (projection_) E = (*projection_)(E);
-    declib::ScalarExpr H = 0.5 * declib::pair(D, E) + 0.5 * declib::pair(B, (*starH_)(B));
+    declib::ScalarExpr H = 0.5 * declib::pair(D, electric_field(D)) + 0.5 * declib::pair(B, (*starH_)(B));
     if (thermal_) {
         // U = c T0 sum_i |V_i| exp(s_i / (c V_i)), one fused value-wise chain.
         const declib::Expr u = vw::multiply(declib::Expr::constant(abs_volume_->copy(), "|V|"), exp_s(x));
@@ -340,9 +325,7 @@ void MaxwellHamiltonian::statistics(const State& x, StatsRow& row) const
 {
     // Scalar nodes of the state: the parts of the energy, and the extreme temperatures.
     row.add("electric_energy", stats_(x, "electric energy", [this](const StateExprs& v) {
-        declib::Expr E = (*starE_)(v[iD_]);
-        if (projection_) E = (*projection_)(E);
-        return 0.5 * declib::pair(v[iD_], E);
+        return 0.5 * declib::pair(v[iD_], electric_field(v[iD_]));
     }), Unit::energy());
     row.add("magnetic_energy", stats_(x, "magnetic energy", [this](const StateExprs& v) {
         return 0.5 * declib::pair(v[iB_], (*starH_)(v[iB_]));

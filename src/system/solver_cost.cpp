@@ -53,7 +53,18 @@ std::vector<double> block_iterations(KSP ksp)
     PetscBool split = PETSC_FALSE;
     check(KSPGetPC(ksp, &pc), "KSPGetPC");
     check(PetscObjectTypeCompare(reinterpret_cast<PetscObject>(pc), PCFIELDSPLIT, &split), "PetscObjectTypeCompare");
-    if (!split) return {};
+    if (!split) {
+        // The blocks of set_auxiliary_space_preconditioner().
+        std::vector<double> out;
+        for (PetscObject block = nullptr;; block = nullptr) {
+            check(PetscObjectQuery(reinterpret_cast<PetscObject>(pc), ("gemina_block_" + std::to_string(out.size())).c_str(), &block),
+                  "PetscObjectQuery");
+            if (!block) return out;
+            PetscInt its = 0;
+            check(KSPGetTotalIterations(reinterpret_cast<KSP>(block), &its), "KSPGetTotalIterations");
+            out.push_back(static_cast<double>(its));
+        }
+    }
     PetscInt n = 0;
     KSP* blocks = nullptr;
     check(PCFieldSplitGetSubKSP(pc, &n, &blocks), "PCFieldSplitGetSubKSP");

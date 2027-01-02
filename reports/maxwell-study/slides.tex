@@ -264,9 +264,22 @@ M=\sum_vM_v,\quad M_v\ge0:\qquad (A,G)=\sum_k\hat C_k\sum_v\tfrac1{T_v}\bigl(a_{
 \begin{itemize}
 \item New exact conduction step: $D\to e^{-\sigma\dt/\varepsilon}D$, and the lost energy heats the medium. Split with St\"ormer--Verlet it is 65 to 130 times cheaper than the energy-conserving step.
 \item RK4 is as fast and more accurate while $\sigma\dt/\varepsilon\lesssim0.1$.
-\item At 0.4 every split is wrong by 7\,\% or more: $\sE$ is gone, so $B$ no longer diffuses. Use an unsplit implicit method there.
+\item At 0.4 every split is wrong by 7\,\% or more: $\sE$ is gone, so $B$ no longer diffuses.
 \end{itemize}
 \src{GEMINA-DEC, damped wave, $t=1$. Left, middle: $\sigma=2$. Right: $\dt=0.02$. EC: energy-conserving; SV, ME4: staggered, split.}
+\end{frame}
+
+\begin{frame}{Good conductors: solve conduction in the step of $D$}
+\[ D^{n+1}=e\,D^n+\varphi\,\dt\,d\sH^{n+1/2},\qquad e=\tfrac{1-z/2}{1+z/2},\ \varphi=\tfrac1{1+z/2},\qquad z=\sigma\dt/\varepsilon \]
+\vspace{-10pt}
+\begin{center}\includegraphics[width=.72\linewidth]{conductors}\end{center}
+\vspace{-8pt}
+\begin{itemize}
+\item $\sE$ keeps to $d\sH/\sigma$, so $B$ diffuses at any $z$. At $z=4$ the error is $4\cdot10^{-6}$; the split step has 35\,\%.
+\item Explicit, stable to $\omega\dt=2$, shadow energy exact, cheaper than a split step.
+\item $\sigma(x)$ is a weight inside the star: orders 4 and 6 survive where it is smooth.
+\end{itemize}
+\src{GEMINA-DEC. Left, middle: conducting slab in vacuum, $t=1$. Right: error in space for $\sigma(x)$, midpoint rule.}
 \end{frame}
 
 \begin{frame}{A closed box reaches the predicted equilibrium}
@@ -289,7 +302,7 @@ M=\sum_vM_v,\quad M_v\ge0:\qquad (A,G)=\sum_k\hat C_k\sum_v\tfrac1{T_v}\bigl(a_{
 \item Impose walls before inverting the star
 \item Use symmetric stars only
 \item The energy's star in the metric bracket too, and the temperature at the vertices if the star is of high order
-\item Dissipation: RK4 or a split step for $\sigma\dt/\varepsilon\lesssim0.1$, energy-conserving to about 4, SDIRK2 beyond
+\item Conduction alone: \code{leapfrog-ohmic} for any $\sigma$. Every process: RK4 for $\sigma\dt/\varepsilon\lesssim0.1$, energy-conserving to about 4, SDIRK2 beyond
 \end{itemize}
 \end{column}
 \begin{column}{.48\textwidth}
@@ -299,8 +312,7 @@ M=\sum_vM_v,\quad M_v\ge0:\qquad (A,G)=\sum_k\hat C_k\sum_v\tfrac1{T_v}\bigl(a_{
 \item A preconditioner for the mass matrices on mapped grids
 \item Why walls cut the order to about 3
 \item More than second order for heat conduction
-\item An explicit step that keeps the diffusion of $B$ in good conductors
-\item A conductivity that varies in space
+\item Conduction in the step of $D$ together with the relaxation processes
 \end{itemize}
 \medskip
 All seven stages of \code{plans/maxwell-study.md} are done.

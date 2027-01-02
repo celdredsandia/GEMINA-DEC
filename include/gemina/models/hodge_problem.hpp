@@ -142,6 +142,7 @@ public:
     HodgeProblem(const HodgeProblem&) = delete;
     HodgeProblem& operator=(const HodgeProblem&) = delete;
 
+    [[nodiscard]] const DecContext& context() const noexcept { return *ctx_; }
     [[nodiscard]] const HodgePlan& plan() const noexcept { return plan_; }
     [[nodiscard]] int dimension() const noexcept { return n_; }
     /// @brief Degree of the solved form.

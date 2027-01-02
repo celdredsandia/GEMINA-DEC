@@ -454,7 +454,8 @@ the documentation has the same table with the model's keys. The last part of stu
 3D to 4e-10. The discrete geometric star is no tensor product, against what study A assumed, and has a formula of its own in 2D. Both hypotheses of section 3 hold: eigenvalues keep
 their orders at walls, and what the source problem loses comes from the operator there, not from the data; and MGD 4 beats collocation 6 at a fixed error in the
 eigenvalues. The verification report has the new study `hodge-stars-2d`. The runs are driven by `reports/hodge-laplacian/code/model_runs.py` instead of specs in
-`workflows/studies/hodge/`. What the study leaves open is A10, A20 and A21 in `TODO.md`.
+`workflows/studies/hodge/`. What the study left open was A10, A20 and A21 in `TODO.md`.
+A20 is done (2027-01-01): `preconditioner: auxiliary-space`, report section 5.12.
 
 Steps 1 to 3 are in order. Step 4 can run beside 3, and 5 beside 6. Study A
 needs nothing and can start at once.
