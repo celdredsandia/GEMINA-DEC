@@ -576,10 +576,11 @@ $w_1 + (w_2 - w_1)/25$, which keeps a uniform flow.
 
 At **open** faces the exterior state $g$ is a ghost (a copy of the cell, or
 the initial condition one cell beyond), and the flux through the face is a
-boundary term $\beta(x)$ outside the bracket: first-order upwind fluxes of
+boundary term $\beta(x)$ outside the bracket: upwind fluxes of
 every density and of the momentum with the face velocity
 $u_f = \tfrac12(u_c + u_g)\cdot n$, plus the diamond-term and fiber
-corrections that make the face consistent with the closed bracket. For
+corrections that make the face consistent with the closed bracket. The upwind values are those of the cells, of first order, or with
+[`open_values: faces`](../user-guide/models.md#lp-open-values) those in the face, which weigh the flux and the corrections alike. For
 `velocity-gradient` the bracket's $\nabla w$ has, beside an open face, half the
 difference to the cell inside, so that its adjoint takes the flux through the
 face out of the last cell alone, as the closed transport does. With

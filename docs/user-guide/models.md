@@ -1332,6 +1332,7 @@ model:
       density: h                                # the density in the Coriolis force (default h, else rho)
       wall_cells: corrected                     # force beside slip walls: corrected (default) | compatible, see below
       open_condition: central                   # waves at open sides: central (default) | characteristic, see "Boundaries"
+      open_values: cells                        # upwind densities at open sides: cells (default) | faces, see "Boundaries"
       mixing_ratios: {S: {carrier: h, lower: 0.0}}  # optional: S transported as S/h by h's mass flux
                                                # or entropy-conserving, see "Moist physics"
       # step_limiter: {default: {bounds: positive}}   # bounds in energy-conserving steps, see "Time integration"
@@ -2261,7 +2262,7 @@ reconstruction: weno5, upwind_switch: algebraic, switch_width: 1.0}` takes
 the vorticity flux from the interior product of $dv$ and its adjoint; the part of $f$ is TRiSK's, with `coriolis_edge`
 (`combined`: the interior product of $dv + f$). A uniform potential
 vorticity does not stay uniform with it, next to `straight-on-primal` walls the circulation of the walls drifts, and on the
-Galewsky jet with the smooth switch it takes ten times as long as `edge: weno5`. It is there for the
+Galewsky jet with the smooth switch it takes about twice as long as `edge: weno5`. It is there for the
 reconstructions that TRiSK lacks (TENO, limiters, wide stencils).
 
 **Moving front** (`buoyancy-patch-curl-form.yaml`): a disc of 20% higher
@@ -2568,6 +2569,36 @@ Of a round hump of 10 m on 1000 m of water, 1.5 crossings after its start, the l
 | `transmissive` | 4 | grows (568) | 0.09 |
 
 The condition is exact for waves normal to the side; oblique ones reflect in part.
+
+(lp-open-values)=
+**What the flow carries through a side: `open_values`.** $\hat a$ and $\hat m$ above are the values of the cell on the upwind side
+(`cells`, the default), half a cell away from the face, so a patch of buoyancy that enters or leaves has an error of first order.
+
+```yaml
+model:
+  poisson_brackets:
+    - {type: lie-poisson, open_condition: characteristic, open_values: faces}
+```
+
+`faces` takes values in the face. With $p_0, p_1, p_2$ the densities in the cells counted inward from the side and $p_g$ that of the
+exterior state one cell beyond it,
+
+$$
+\hat a = p_0 + \tfrac12\psi \quad\text{where the flow leaves,}\qquad
+\hat a = \tfrac16(2 p_g + 5 p_0 - p_1) \quad\text{where it enters,}
+$$
+
+the second with the exterior state in all three cells. $\psi = (5 d_1 - 2 d_2)/3$ with $d_1 = p_0 - p_1$ and $d_2 = p_1 - p_2$ is at most
+twice either difference and 0 where they have different signs, and $\hat a$ is at least $p_0/2$. Through a `transmissive` side the
+flow brings in the values of the cell, as before. It works for every Hamiltonian with open sides and with both values of `open_condition`, and needs
+`mesh.stencil_width` of 2 or more; the budgets close as before.
+
+Largest relative error of $S$ when a disc of buoyancy crosses a side in a uniform flow ($64^2$ cells, WENO5):
+
+| Disc | `cells` | `faces` | `curl-form`, WENO5 |
+|---|---|---|---|
+| leaves | 3.1e-4 | 1.6e-5 | 1.9e-5 |
+| enters | 1.1e-3 | 1.0e-5 | 6.1e-5 |
 
 Problems that use segments and moving inflow
 (`configs/compressible-euler/`, studies in the verification report):

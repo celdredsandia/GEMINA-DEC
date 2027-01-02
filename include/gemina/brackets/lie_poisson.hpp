@@ -127,8 +127,9 @@ class BalancedCoriolis;
  * On an open face f of the boundary cell c, with outward normal n, area
  * |f|, the exterior (ghost) state g and the normal velocity
  * u_f = (u_c + u_g) . n / 2, the term adds what the bracket would give
- * with g as a neighbouring cell, with first-order upwind values (c where
- * u_f >= 0, g otherwise):
+ * with g as a neighbouring cell, with upwind values (c where u_f >= 0, g
+ * otherwise; with `open_values: faces` the values in the face from that
+ * side, see detail::OpenValues):
  *
  *     a_c   -= |f| a_up u_f                                  (every density a),
  *     m_c   -= |f| m_up u_f
@@ -271,7 +272,7 @@ public:
                                                                 const GradientExprs& frozen) const override;
     bool open_boundary(const State& x, const Gradient& dH, State& xdot) const override;
     void set_inflow_state(std::size_t segment, const State& g, const Gradient& dg) const override;
-    [[nodiscard]] bool reads_state_inside() const override { return characteristic_ && !open_.empty(); }
+    [[nodiscard]] bool reads_state_inside() const override { return (characteristic_ || open_values_) && !open_.empty(); }
     void set_inflow_states(std::size_t segment, const State& inner, const Gradient& d_inner, const State& outer,
                            const Gradient& d_outer) const override;
     void initialized(const State& x) override;
@@ -398,6 +399,7 @@ private:
     declib::OpPtr coriolis_rotation_, fiber_copy_;    // per cell: u -> (u_1, -u_0) or -2 Omega x u (dual of m to m); rho -> (rho, ..., rho)
     // Open boundaries: one entry per transmissive or inflow face of the domain.
     std::vector<OpenFace> open_;
+    bool open_values_ = false;        // `open_values`: upwind values in the faces of open sides, not those of the cells
     bool characteristic_ = false;     // `open_condition`: only the waves that travel inward come from outside
     const Hamiltonian* H_ = nullptr;  // with it, for the speed of the waves
     /// The outward unit normals in the cells beside @p face, 0 elsewhere.

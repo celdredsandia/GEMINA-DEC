@@ -167,3 +167,63 @@ hump | LP weno5 | 64,hump,LP weno5,64,ok,239,14.76,,,,1.492798e+00,4.227888e-01,
 "hump | LP weno7-z, order 4 velocity, characteristic | 64",hump,"LP weno7-z, order 4 velocity, characteristic",64,ok,239,24.75,,,,9.397202e-02,-4.340121e-02,1.745526e-10,-2.934490e-10
 "disc enters | LP weno5, order 4 velocity, characteristic | 64",disc enters,"LP weno5, order 4 velocity, characteristic",64,ok,326,95.8,1.063659e-03,1.111286e-03,1.064482e-03,,,-4.633866e-08,-1.340733e-08
 "disc enters | LP weno7-z, order 4 velocity, characteristic | 64",disc enters,"LP weno7-z, order 4 velocity, characteristic",64,ok,326,93.48,1.064009e-03,1.111622e-03,1.064855e-03,,,-4.633911e-08,-1.340609e-08
+"jet, inflow | LP centred, face values | 32","jet, inflow","LP centred, face values",32,ok,352,21.7,1.602579e-03,1.575879e-03,2.778084e-02,,,8.644728e-09,-3.357189e-07
+"jet, inflow | LP weno5, face values | 32","jet, inflow","LP weno5, face values",32,ok,352,42.71,1.363146e-03,1.345949e-03,2.563178e-02,,,-8.742214e-09,-3.623116e-07
+"jet, inflow | LP weno5, characteristic, face values | 32","jet, inflow","LP weno5, characteristic, face values",32,ok,352,44.99,1.336113e-03,1.319206e-03,2.028562e-02,,,-4.858841e-09,-3.283404e-07
+"jet, inflow | LP weno5, order 4 velocity, characteristic, face values | 32","jet, inflow","LP weno5, order 4 velocity, characteristic, face values",32,ok,352,49.57,1.735825e-04,1.682422e-04,3.605004e-03,,,-3.177749e-09,-2.083209e-09
+"jet, transmissive | LP centred, face values | 32","jet, transmissive","LP centred, face values",32,ok,352,7.16,3.496496e-02,3.449060e-02,5.489474e-01,,,-8.727233e-07,-3.066709e-06
+"jet, transmissive | LP weno5, face values | 32","jet, transmissive","LP weno5, face values",32,ok,352,6.92,5.364954e-03,5.291567e-03,7.949266e-02,,,-1.281053e-07,-6.768534e-07
+"jet, transmissive | LP weno5, characteristic, face values | 32","jet, transmissive","LP weno5, characteristic, face values",32,ok,352,7.87,1.360155e-03,1.342961e-03,2.042791e-02,,,-7.283667e-09,-3.610315e-07
+"jet, transmissive | LP weno5, order 4 velocity, characteristic, face values | 32","jet, transmissive","LP weno5, order 4 velocity, characteristic, face values",32,ok,352,9.74,6.659934e-03,6.576528e-03,9.319751e-02,,,-4.562468e-09,-2.301306e-09
+"jet, inflow | LP weno7-z, order 4 velocity, characteristic, face values | 32","jet, inflow","LP weno7-z, order 4 velocity, characteristic, face values",32,ok,352,41.87,1.746937e-04,1.691721e-04,3.621323e-03,,,-3.725285e-09,-3.508675e-09
+"uniform flow, inflow | LP centred, face values | 32","uniform flow, inflow","LP centred, face values",32,ok,425,7.78,3.574688e-04,4.622084e-04,2.526354e-03,,,8.061846e-09,-9.564630e-09
+"jet, transmissive | LP weno7-z, order 4 velocity, characteristic, face values | 32","jet, transmissive","LP weno7-z, order 4 velocity, characteristic, face values",32,ok,352,14.08,6.703629e-03,6.621465e-03,9.384548e-02,,,-5.123356e-09,-3.999679e-09
+"uniform flow, inflow | LP weno5, face values | 32","uniform flow, inflow","LP weno5, face values",32,ok,425,8.49,3.484693e-04,4.485969e-04,2.489362e-03,,,-1.085337e-10,-9.021479e-09
+"uniform flow, inflow | LP weno5, characteristic, face values | 32","uniform flow, inflow","LP weno5, characteristic, face values",32,ok,425,9.16,3.429101e-04,4.413362e-04,2.407556e-03,,,-3.880801e-09,-1.479248e-08
+"uniform flow, inflow | LP weno5, order 4 velocity, characteristic, face values | 32","uniform flow, inflow","LP weno5, order 4 velocity, characteristic, face values",32,ok,425,11.89,1.472619e-05,1.884367e-05,1.505763e-04,,,1.917926e-10,3.288847e-10
+"uniform flow, inflow | LP weno7-z, order 4 velocity, characteristic, face values | 32","uniform flow, inflow","LP weno7-z, order 4 velocity, characteristic, face values",32,ok,425,12.17,1.498451e-05,1.920799e-05,1.516521e-04,,,1.014727e-10,2.707910e-10
+"disc leaves | LP centred, face values | 32",disc leaves,"LP centred, face values",32,ok,163,12.98,8.544253e-04,9.156893e-04,8.601460e-04,,,2.903521e-07,8.312099e-08
+"disc leaves | LP weno5, face values | 32",disc leaves,"LP weno5, face values",32,ok,163,11.38,1.013313e-04,1.137197e-04,1.002687e-04,,,2.811444e-07,9.088610e-08
+"disc leaves | LP weno5, characteristic, face values | 32",disc leaves,"LP weno5, characteristic, face values",32,ok,163,13.03,1.012285e-04,1.138100e-04,1.008676e-04,,,2.723439e-07,7.712576e-08
+"disc leaves | LP weno5, order 4 velocity, characteristic, face values | 32",disc leaves,"LP weno5, order 4 velocity, characteristic, face values",32,ok,163,15.11,1.013144e-04,1.139093e-04,1.013154e-04,,,2.735314e-07,7.827846e-08
+"disc leaves | LP weno7-z, order 4 velocity, characteristic, face values | 32",disc leaves,"LP weno7-z, order 4 velocity, characteristic, face values",32,ok,163,15.84,8.150111e-05,9.201753e-05,8.097207e-05,,,2.833140e-07,8.714842e-08
+"disc enters | LP centred, face values | 32",disc enters,"LP centred, face values",32,ok,163,12.98,1.316559e-03,1.397905e-03,1.316124e-03,,,-1.917502e-07,-4.970247e-08
+"disc enters | LP weno5, face values | 32",disc enters,"LP weno5, face values",32,ok,163,13.01,1.531250e-04,1.524189e-04,1.524472e-04,,,-1.901453e-07,-4.891326e-08
+"hump | LP centred, face values | 32",hump,"LP centred, face values",32,ok,120,1.71,,,,1.209333e+00,3.806093e-01,-2.006029e-08,-4.539924e-08
+"hump | LP weno5, face values | 32",hump,"LP weno5, face values",32,ok,120,1.87,,,,1.205296e+00,3.774849e-01,-2.030541e-08,-4.588646e-08
+"disc enters | LP weno5, characteristic, face values | 32",disc enters,"LP weno5, characteristic, face values",32,ok,163,14.0,1.527424e-04,1.526576e-04,1.523196e-04,,,-1.956585e-07,-5.850287e-08
+"disc enters | LP weno5, order 4 velocity, characteristic, face values | 32",disc enters,"LP weno5, order 4 velocity, characteristic, face values",32,ok,163,12.84,1.532377e-04,1.522965e-04,1.520433e-04,,,-1.942522e-07,-5.480742e-08
+"hump | LP weno5, characteristic, face values | 32",hump,"LP weno5, characteristic, face values",32,ok,120,3.73,,,,1.905739e-01,-7.543150e-02,6.781474e-09,8.652071e-09
+"disc enters | LP weno7-z, order 4 velocity, characteristic, face values | 32",disc enters,"LP weno7-z, order 4 velocity, characteristic, face values",32,ok,163,15.19,1.334514e-04,1.289606e-04,1.316191e-04,,,-1.942941e-07,-5.480467e-08
+"hump | LP weno5, order 4 velocity, characteristic, face values | 32",hump,"LP weno5, order 4 velocity, characteristic, face values",32,ok,120,5.18,,,,1.140152e-01,-4.079352e-02,7.475733e-10,-3.494097e-09
+"hump | LP weno7-z, order 4 velocity, characteristic, face values | 32",hump,"LP weno7-z, order 4 velocity, characteristic, face values",32,ok,120,4.96,,,,1.139627e-01,-4.076358e-02,7.334525e-10,-3.522383e-09
+"jet, inflow | LP centred, face values | 64","jet, inflow","LP centred, face values",64,ok,704,58.88,3.935396e-04,3.872523e-04,8.285775e-03,,,1.450858e-10,-1.281018e-08
+"jet, inflow | LP weno5, face values | 64","jet, inflow","LP weno5, face values",64,ok,704,83.18,2.925038e-04,2.887543e-04,7.155926e-03,,,-4.449395e-10,-1.374899e-08
+"jet, inflow | LP weno5, characteristic, face values | 64","jet, inflow","LP weno5, characteristic, face values",64,ok,704,88.53,2.894768e-04,2.857558e-04,5.062858e-03,,,-3.466445e-10,-1.316162e-08
+"jet, inflow | LP weno5, order 4 velocity, characteristic, face values | 64","jet, inflow","LP weno5, order 4 velocity, characteristic, face values",64,ok,704,113.84,3.673498e-05,3.521324e-05,8.541614e-04,,,-4.884655e-10,-8.187234e-11
+"jet, transmissive | LP centred, face values | 64","jet, transmissive","LP centred, face values",64,ok,704,44.68,1.364350e-02,1.345824e-02,2.005025e-01,,,-6.695689e-08,-1.882508e-07
+"jet, transmissive | LP weno5, face values | 64","jet, transmissive","LP weno5, face values",64,ok,704,42.82,1.032770e-03,1.018675e-03,1.551728e-02,,,-6.942258e-09,-2.950943e-08
+"jet, inflow | LP weno7-z, order 4 velocity, characteristic, face values | 64","jet, inflow","LP weno7-z, order 4 velocity, characteristic, face values",64,ok,704,75.35,3.704907e-05,3.549787e-05,8.594775e-04,,,-4.882060e-10,-9.791688e-11
+"jet, transmissive | LP weno5, characteristic, face values | 64","jet, transmissive","LP weno5, characteristic, face values",64,ok,704,61.39,2.936601e-04,2.898893e-04,5.076342e-03,,,-4.860045e-10,-1.380944e-08
+"uniform flow, inflow | LP centred, face values | 64","uniform flow, inflow","LP centred, face values",64,ok,851,58.3,8.156286e-05,1.085119e-04,6.017454e-04,,,6.807426e-11,-7.161192e-10
+"jet, transmissive | LP weno5, order 4 velocity, characteristic, face values | 64","jet, transmissive","LP weno5, order 4 velocity, characteristic, face values",64,ok,704,69.73,3.557780e-03,3.512941e-03,5.003376e-02,,,-6.694928e-10,-2.125198e-10
+"jet, transmissive | LP weno7-z, order 4 velocity, characteristic, face values | 64","jet, transmissive","LP weno7-z, order 4 velocity, characteristic, face values",64,ok,704,66.9,3.599851e-03,3.556221e-03,5.065654e-02,,,-7.058830e-10,-2.784805e-10
+"uniform flow, inflow | LP weno5, face values | 64","uniform flow, inflow","LP weno5, face values",64,ok,851,71.56,8.063322e-05,1.066556e-04,5.937621e-04,,,-1.106369e-10,-7.796609e-10
+"uniform flow, inflow | LP weno5, characteristic, face values | 64","uniform flow, inflow","LP weno5, characteristic, face values",64,ok,851,84.74,8.008674e-05,1.059303e-04,5.744139e-04,,,-3.841679e-11,-5.330598e-10
+"uniform flow, inflow | LP weno7-z, order 4 velocity, characteristic, face values | 64","uniform flow, inflow","LP weno7-z, order 4 velocity, characteristic, face values",64,ok,851,101.09,3.724367e-06,4.767766e-06,3.984706e-05,,,7.775838e-12,1.943579e-11
+"uniform flow, inflow | LP weno5, order 4 velocity, characteristic, face values | 64","uniform flow, inflow","LP weno5, order 4 velocity, characteristic, face values",64,ok,851,102.32,3.715301e-06,4.754260e-06,3.975813e-05,,,9.704065e-12,2.131930e-11
+"disc leaves | LP centred, face values | 64",disc leaves,"LP centred, face values",64,ok,326,117.27,2.078736e-04,2.225834e-04,2.090226e-04,,,7.116170e-08,2.374500e-08
+"disc leaves | LP weno5, face values | 64",disc leaves,"LP weno5, face values",64,ok,326,116.65,1.389251e-05,1.563789e-05,1.387218e-05,,,7.183330e-08,2.349669e-08
+"disc leaves | LP weno5, characteristic, face values | 64",disc leaves,"LP weno5, characteristic, face values",64,ok,326,120.72,1.393510e-05,1.558801e-05,1.398974e-05,,,6.972955e-08,2.007954e-08
+"disc leaves | LP weno5, order 4 velocity, characteristic, face values | 64",disc leaves,"LP weno5, order 4 velocity, characteristic, face values",64,ok,326,141.8,1.399592e-05,1.560191e-05,1.392964e-05,,,6.993656e-08,2.035444e-08
+"disc leaves | LP weno7-z, order 4 velocity, characteristic, face values | 64",disc leaves,"LP weno7-z, order 4 velocity, characteristic, face values",64,ok,326,153.76,1.228002e-05,1.381393e-05,1.224132e-05,,,6.661995e-08,1.942524e-08
+"disc enters | LP centred, face values | 64",disc enters,"LP centred, face values",64,ok,326,124.37,3.537402e-04,3.725249e-04,3.535050e-04,,,-4.768583e-08,-1.272378e-08
+"disc enters | LP weno5, face values | 64",disc enters,"LP weno5, face values",64,ok,326,139.59,1.148457e-05,1.047479e-05,1.187034e-05,,,-4.759795e-08,-1.269403e-08
+"hump | LP centred, face values | 64",hump,"LP centred, face values",64,ok,239,25.25,,,,1.502516e+00,4.297643e-01,1.007740e-08,1.948456e-08
+"hump | LP weno5, face values | 64",hump,"LP weno5, face values",64,ok,239,24.45,,,,1.492918e+00,4.227611e-01,9.695923e-09,1.872070e-08
+"disc enters | LP weno5, characteristic, face values | 64",disc enters,"LP weno5, characteristic, face values",64,ok,326,175.37,1.148253e-05,1.046207e-05,1.185716e-05,,,-4.886654e-08,-1.490745e-08
+"hump | LP weno5, characteristic, face values | 64",hump,"LP weno5, characteristic, face values",64,ok,239,49.91,,,,1.420705e-01,-7.716549e-02,6.112483e-10,5.824564e-10
+"hump | LP weno5, order 4 velocity, characteristic, face values | 64",hump,"LP weno5, order 4 velocity, characteristic, face values",64,ok,239,57.79,,,,9.438007e-02,-4.371997e-02,2.013621e-10,-2.398946e-10
+"disc enters | LP weno5, order 4 velocity, characteristic, face values | 64",disc enters,"LP weno5, order 4 velocity, characteristic, face values",64,ok,326,180.02,1.163776e-05,1.041156e-05,1.124759e-05,,,-4.853034e-08,-1.404165e-08
+"disc enters | LP weno7-z, order 4 velocity, characteristic, face values | 64",disc enters,"LP weno7-z, order 4 velocity, characteristic, face values",64,ok,326,181.52,1.083545e-05,9.555978e-06,1.038254e-05,,,-4.853093e-08,-1.404117e-08
+"hump | LP weno7-z, order 4 velocity, characteristic, face values | 64",hump,"LP weno7-z, order 4 velocity, characteristic, face values",64,ok,239,43.21,,,,9.440792e-02,-4.375561e-02,1.998590e-10,-2.429209e-10
