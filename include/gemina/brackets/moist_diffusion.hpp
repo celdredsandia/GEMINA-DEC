@@ -71,7 +71,8 @@ struct CellPairs;
  * Their root in y_a, and that of vapour for `ideal-gas-like`, is sqrt(K_a) sqrt(q_a / (q_a + q_trace)) with `trace_ratio` q_trace: linear in
  * q_a where little is left, so that the fluxes have derivatives there. It is never more than sqrt(K_a), so the bracket stays positive.
  *
- * Nothing passes through a wall.
+ * Nothing passes through a wall. Through an open side pass the fluxes of the next face inside, which boundary_expression() adds
+ * outside of the symmetric bracket.
  *
  * Needs the `moist-thermal-shallow-water` Hamiltonian, the entropy
  * `moist-shallow-water` and pi > 0 (checked at the start). An explicit

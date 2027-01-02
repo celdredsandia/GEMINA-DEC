@@ -1650,7 +1650,13 @@ statistic. Any entropy that grows with $S$ will do: `moist-shallow-water`, or
 
 Walls are free slip: they let no fluid through and exert no stress along them.
 No-slip walls are not implemented. The mesh has to be rectilinear, in 1D or 2D
-(the curl form in 2D), periodic or with `slip-wall` boundaries.
+(the curl form in 2D), periodic or with any [boundaries](#lp-boundaries).
+
+Through an [open side](#curl-form-open-faces) passes the stress of the flow beside it, that in the next face inside. A uniform
+strain then exerts no force at a side, and a viscous jet leaves without a layer there. This part is not in the symmetric
+bracket: it does work and changes the momentum and $S$, and the statistics `boundary_energy_rate` and
+`boundary_mass_rate_S` hold it. Where fluid enters for long use `inflow`: with viscosity, a jet that entered a $32^2$ box
+through `transmissive` sides of the curl form blew up after about 7 days.
 
 The two models have different grid modes. The curl form's strain is compact
 and damps every wave of the grid. In the Lie–Poisson form the derivatives along
@@ -1684,7 +1690,8 @@ not both 0. Energy, vapour and mass are conserved exactly in space, the last two
 cell by cell through fluxes, and the entropy never falls. For `zerroukat-allen` at uniform depth $\nabla T = T\,\frac\alpha g\nabla s$, so
 $\kappa$ diffuses the buoyancy $s$ with the diffusivity $\kappa\,\alpha T/(g\pi)$. Heat is
 $\pi\,dS$ here, and vapour carries no heat with it. (For `ideal-gas-like` the diffusivity of $s$ is $\kappa/g$.) The entropy does not
-depend on cloud and rain, so they are not diffused. Nothing passes through a wall.
+depend on cloud and rain, so they are not diffused. Nothing passes through a wall. Through an open side pass the heat and the
+vapour that pass the next face inside, outside of the bracket and its entropy production, as for the [viscosity](#shallow-water-viscosity).
 
 (moist-cross-effects)=
 **Cross effects.** A gradient of the temperature can also drive vapour (Soret effect), and a gradient of the
@@ -2345,17 +2352,25 @@ becomes $u_t + (c + u)\,\partial_n u = 0$. The potential vorticity that enters i
 through a `transmissive` face.
 
 - The condition is exact for waves normal to the face. Oblique ones reflect in part: of a round hump of 10 m, 0.13 m or less are
-  left in the box after one and a half crossings on `twisted-on-primal`, and 0.3 m or less on `straight-on-primal`.
+  left in the box after one and a half crossings on `twisted-on-primal`, and 0.3 m or less on `straight-on-primal`. A
+  [sponge](#sponge) takes up most of that.
 - A `transmissive` face has no memory of a state to return to, and where fluid enters through one it brings the
   values of the cells beside it. Use `inflow` where fluid enters for long.
-- The exterior state has to flow through the face more slowly than its gravity waves ($|u| < \sqrt{s h}$), and a whole face
-  takes one type and one state.
+- **Faster than the waves.** If $|u_T| > \sqrt{s h_T}$ both waves travel the same way. Where the exterior state enters that fast, the
+  flux is $h_T u_T$ as well, and the head is the one above with $|c + u_T|$ in place of $c + u_T$. Where it leaves that fast, the
+  face takes nothing from it but the potential vorticity, and works like a `transmissive` one. The exterior state decides, not the flow inside.
+  This needs `twisted-on-primal`.
+- **Several types on a side.** As in the [Lie–Poisson bracket](#lp-boundaries), a side may be a list of segments, each with its type and
+  state, walls included. A vertex between two `inflow` segments takes the mean of their potential vorticities. The place where
+  two segments meet adds no error that the same conditions on whole sides do not have. This needs `twisted-on-primal`.
 - With a [`step_limiter`](time-integration.md#shallow-water-bounded-steps) what enters has the ratios of the exterior state, and
   what leaves takes $\sigma_a F_b$ as far as the bounds of its cell allow. `local` counts the exterior ratio among the neighbours, and `global` holds
   if the exterior state is within the bounds. The members of `sums` leave with the ratios of their cell. A disc of buoyancy
   that enters or leaves with `local` bounds has errors at most 7% larger in $S$ than without a limiter ($32^2$ cells, `ssprk3`).
-- `vorticity.scheme: interior-product`, `transport.scheme: lie`, `vorticity.wall_circulation: hold` and `wall_rule:
-  boundary-data` are errors with open faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only.
+- `transport.scheme: lie` and `vorticity.scheme: interior-product` work on `twisted-on-primal`, at second order. What passes a face has the
+  ratios above with every scheme. The bounds of `mixing_ratios` know the cells inside alone, so they cut off a maximum on its way in: a patch that enters has three times the error
+  it has in a periodic box ($64^2$ cells, WENO5), and order 1.2 to 1.5. `buoyancy: ratio-weno5` does not have this.
+- `vorticity.wall_circulation: hold` and `wall_rule: boundary-data` are errors with open faces.
 
 Relative L2 errors (`error_v`) at $16^2$, $32^2$ and $64^2$ cells, from the
 [verification report](../verification/generated/tswe-open.md):
@@ -2480,6 +2495,10 @@ The viscous regularization carries no diffusive flux through any boundary
 face; the entropy-variable dissipation dissipates at slip walls against the
 mirror state ([below](#entropy-variable-dissipation)).
 
+[`step_limiter`](time-integration.md#shallow-water-bounded-steps) works with open sides and `velocity_order: 2`. What leaves takes
+the values of the sides as far as the bounds of its cell allow, and the force takes the same values, so the budgets stay exact. What enters has the
+ratios of the exterior state.
+
 (lp-open-condition)=
 **Waves that leave: `open_condition`.** With the mean velocity and pressure of the two cells (`central`) an open
 side sends back waves that should leave. An `inflow` side keeps all the energy of a wave in a fluid at rest, and a `transmissive` one
@@ -2560,6 +2579,31 @@ Problems that use segments and moving inflow
 `double-mach-reflection.yaml` (segmented bottom face, moving top face),
 `mach-80-jet.yaml` and `mach-2000-jet.yaml` (inflow segment with its own
 `uniform` state), `noh-2d.yaml` and `noh-3d.yaml` (moving exact inflow).
+
+(sponge)=
+### Sponge
+
+The conditions at open sides are exact for waves normal to the side. The forcing `sponge` takes up what they reflect of others, in any
+metriplectic model:
+
+```yaml
+model:
+  forcings:
+    - type: sponge
+      width: 2.0e6                      # of the strip along each side
+      rate: 1.0e-4                      # at the side, per second
+      sides: [x-low, x-high]            # optional; default: every side with an open part
+      state: {name: zonal-flow, params: {profile: uniform}}   # optional; default: the start of the run
+```
+
+$$
+x_t = \dots - r\,(1 - d/w)^2\,(x - x_{ref}) \quad\text{for } d < w,
+$$
+
+with $d$ the distance to the nearest of the sides. Every variable relaxes to its value in the state `state`, so that state stays as
+it is. The sponge changes the energy and the masses; `sponge_energy_rate` is its part of $dH/dt$. Take $w$ about as long as the waves to damp, and $r$ about
+$4c/w$ for waves of speed $c$; explicit methods need $\Delta t < 2/r$. A round hump of 1 % of the depth, in a box with `transmissive` sides and strips a quarter of its length wide, leaves 1.1 % of its
+norm with the curl form and 1.6 % with `lie-poisson` after 2.5 times the time a wave needs to a side, against 6.9 % and 6.3 % without the sponge ($32^2$ cells).
 
 (lp-mapped-meshes)=
 ### Mapped meshes

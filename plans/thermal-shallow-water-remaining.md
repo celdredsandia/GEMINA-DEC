@@ -11,7 +11,7 @@ Five steps, each one pull request or a few, in this order:
 | Step | Items | What it gives | Size | Needs DecLib++ |
 |---|---|---|---|---|
 | 1 (done) | S26, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
-| 2 | S18, S19 | limiters, Lie transport, viscosity and diffusion at open sides; several types on a side; flow faster than the waves | large | no, to be confirmed for the Lie transport |
+| 2 (done) | S18, S19 | limiters, Lie transport, viscosity and diffusion at open sides; several types on a side; flow faster than the waves; a sponge | large | [PR 280](https://github.com/celdredsandia/DecLib/pull/280), for exact derivatives of the order-5 limiters |
 | 3 | S16, S24, S11, S25 | second order at walls and open sides in the curl form | medium | S16 |
 | 4 | S8 (S9 closed) | no-slip walls, viscosity and moist diffusion on mapped grids; Lie transport beside `straight-on-primal` walls | large | S9 |
 | 5 | S10 (S21, S23 closed) | a decision on each: a short search with a fixed end, then a fix or a documented limit | small to start | S10, perhaps S21 |
@@ -50,6 +50,18 @@ with fast flow. The plan was:
 - If the disc falls below order 2 on `stretched`, use weights from the cell volumes, which are already at hand.
 
 ## C. Step 2: what open sides still refuse
+
+**Written on 2027-01-02.** What differs from the plan below:
+
+- **S18c.** No flux through a side was wrong: the error of a viscous jet grew with the resolution (`h` 3.8e-3, 5.4e-3 and 7.3e-3 at 16, 32 and 64 cells), and the curl form behind `transmissive` sides blew up at 64.
+  The sides now pass the stress and the heat of the next face inside: 4.4e-3, 3.5e-3 and 4.1e-3 (the exterior state does not decay, so the error levels off).
+- **S18a.** As planned, for `velocity_order: 2`. The error of a disc that enters and leaves grows by up to 19 %.
+- **S18b.** No exterior values were needed: the bracket stays closed and the boundary term carries what passes. The vorticity in an interior product had an error that did not fall with the resolution
+  in the first cell, because edges across the side took half of the velocity along it; counted twice, a jet has order 2. This does not cure S25.
+- **S19a, S19b.** `twisted-on-primal` only. The exterior state alone decides whether the flow is faster than the waves, so nothing switches with the state inside.
+- **S19c.** The sponge leaves a sixth (curl form) or a quarter (`lie-poisson`) of what a round hump leaves without it.
+
+What is left is in the new texts of S18 and S19. The plan was:
 
 **S18a. `step_limiter` in `lie-poisson` with open sides.** The limiter takes the fluxes through the sides as `OpenFaceFluxes`, which the curl form already provides. The
 Lie–Poisson term has to hand over its mass flux $|f|\,\hat h u_f$ and the ratios of the exterior state, and to use the limited $\hat a$ in the force as well, so that the energy budget still closes. *Tests:* ratios stay in

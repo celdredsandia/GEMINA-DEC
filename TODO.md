@@ -58,8 +58,8 @@ plan file is kept now that the work is finished; what is left of it is in this l
 | [S11](#s11) | Curl form: `v_wall` takes B_S from one cell only | Fix | Later |  |
 | S13 | Thermal shallow water with the `viscous-regularization` bracket | New | Later |  |
 | [S16](#s16) | `kinetic_energy: hollingsworth` is less than first order along `straight-on-primal` walls | Fix | Later | DecLib++ |
-| [S18](#s18) | Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson` | New | Later |  |
-| [S19](#s19) | Curl form: open faces of several types or with flow faster than the waves | New | Later |  |
+| [S18](#s18) | Open faces: `step_limiter` with order 4 in `lie-poisson`, bounds of mixing ratios in the curl form | New | Later |  |
+| [S19](#s19) | Curl form on `straight-on-primal`: open faces of several types, with flow faster than the waves or an interior product | New | Later |  |
 | [S24](#s24) | Curl form: `straight-on-primal` open faces are first order where the velocity across them varies | Fix | Later |  |
 | [S25](#s25) | Curl form with the vorticity in an interior product: the velocity along walls has order 1.6 | Fix | Later |  |
 | [S28](#s28) | `lie-poisson`: open sides on curved grids: `inflow` on wavy ones, waves with order 4 in a ring | Fix | Later |  |
@@ -280,19 +280,18 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
   halved at the wall, which gives a uniform flow the speeds 1.21 and 0.85 in the first two rows. The channel jet
   has order 0.8 in v and 0.7 in h from 128 to 256 cells; the other kinetic energies are second order (study
   `tswe-kinetic-energy`).
-- <a id="s18"></a>**S18. Open faces: viscosity, diffusion and the Lie options in the curl form, `step_limiter` in `lie-poisson`**
-  <br>`curl-form` refuses `transport.scheme: lie` and `vorticity.scheme: interior-product` next to `transmissive`
-  and `inflow` faces, and `shallow-water-viscosity` and `moist-diffusion` take slip walls only. The metric brackets need a flux of
-  momentum, heat and vapour through the face, or none. `lie-poisson` refuses `step_limiter` with open faces; the limiter takes
-  their fluxes (`OpenFaceFluxes`), which the bracket would have to provide.
+- <a id="s18"></a>**S18. Open faces: `step_limiter` with order 4 in `lie-poisson`, bounds of mixing ratios in the curl form**
+  <br>`lie-poisson` refuses `step_limiter` together with `transport.velocity_order: 4` and open faces: the order-4 velocity through the first
+  faces inside reads the velocity at the face, which the limited flux would have to follow. In the curl form with `transport.scheme: lie` the bounds of `mixing_ratios` beside an open face
+  know the cells inside alone and cut off a maximum that enters: error 3.7e-4 in h at 64 cells against 1.2e-4 in a periodic box. They need the exterior ratio among the neighbours, as
+  `step_limiter` has it.
 - <a id="s24"></a>**S24. Curl form: `straight-on-primal` open faces are first order where the velocity across them varies**
   <br>A half cell at the face takes the energy of the velocity across the face from the edge half a cell inside. A uniform flow through
   the sector of an annulus has `error_h` 1.3e-4, 6.8e-5 and 3.5e-5 at 16, 32 and 64 cells; `twisted-on-primal` has 5.9e-5, 1.9e-5
   and 6.2e-6.
-- <a id="s19"></a>**S19. Curl form: open faces of several types or with flow faster than the waves**
-  <br>A face has one type and one state, and an exterior state with |u| > sqrt(s h) is an error: such a face takes all
-  values or none from outside instead of one. The condition is exact for waves normal to the face; oblique waves reflect in part (a round
-  hump of 10 m leaves 0.1 m in the box, `tswe-open-waves`), which a sponge or a higher-order condition would lower.
+- <a id="s19"></a>**S19. Curl form on `straight-on-primal`: open faces of several types, with flow faster than the waves or an interior product**
+  <br>`twisted-on-primal` has all three. On `straight-on-primal` the velocity across a face is not a value of v: where flow enters faster than
+  the waves only its flux can be given and not its head, a segment ends inside a half cell, and the interior product needs the flux along the face.
 
 - <a id="s25"></a>**S25. Curl form with the vorticity in an interior product: the velocity along walls has order 1.6**
   <br>Solid rotation in a ring with `vorticity: {scheme: interior-product, reconstruction: weno3}` and `transport.scheme: lie`: the error of the velocity along the walls falls at

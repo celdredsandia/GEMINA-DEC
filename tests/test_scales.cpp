@@ -279,6 +279,11 @@ TEST_F(ScaledRun, EveryDimensionalKeyIsScaled)
                             {"mesh.boundaries", "{x-low: [{type: inflow, y: [1.0e6, 3.0e6], state: {name: shallow-water-gaussian, params: "
                                                 "{g: 9.0, H0: 700.0, dh: 50.0}}}, {type: transmissive}], "
                                                 "x-high: transmissive}"}})},
+        {"a sponge beside open boundaries",
+         with(kLiePoisson, {{"mesh.periodic", "[false, true]"},
+                            {"mesh.boundaries", "{default: transmissive}"},
+                            {"model.forcings", "[{type: sponge, width: 1.0e6, rate: 1.0e-4, state: {name: shallow-water-gaussian, params: "
+                                               "{g: 9.0, H0: 700.0, dh: 50.0}}}]"}})},
         {"annulus", with(kLiePoisson, {{"mesh.lengths", "[1.0, 1.0]"},
                                        {"mesh.periodic", "[false, true]"},
                                        {"mesh.geometry", "{type: annulus, radii: [1.0e6, 3.0e6], angles: [0, 360], center: [2.0e5, "
