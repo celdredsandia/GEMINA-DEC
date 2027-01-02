@@ -548,7 +548,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         // values are smooth and sparse: the curl form is exact, piecewise with its WENO edge values (its moist example takes the phase changes by
         // saturation adjustment, outside the tendency), and with relaxed phase changes only their max(0, .) is
         // piecewise. The logarithmic means of the entropy ideal-gas-like have a floor for vanishing ratios, and open
-        // faces switch between the values inside and outside.
+        // faces switch between the values inside and outside. The fourth-order bracket has its switch and its limiter.
         std::ifstream in(e.path());
         const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
         const auto has = [&](const char* s) { return text.find(s) != std::string::npos; };
@@ -557,7 +557,7 @@ TEST_F(Graph, ShallowWaterIsNative)
         const bool upwind = e.path().filename() == "double-vortex-ec.yaml";
         // The Lie-Poisson WENO presets have a smooth upwind switch by default; rain forms above a threshold, piecewise.
         const bool smooth = !curl && has("reconstruction: weno") && !bounded && !has("rain-formation");
-        const auto quality = smooth || (curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {")) ? LinearizationQuality::Exact
+        const auto quality = smooth || (curl && !has("weno5") && !has("ideal-gas-like") && !has("boundaries: {") && !has("fourth-order-regularization")) ? LinearizationQuality::Exact
                                      : LinearizationQuality::Piecewise;
         if (bounded && sys.linearization_quality() == LinearizationQuality::Approximate) {
             EXPECT_FALSE(sys.dense_linearization());

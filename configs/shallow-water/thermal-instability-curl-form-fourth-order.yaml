@@ -1,0 +1,35 @@
+# Thermal instability of a vortex (Tambyah, Lee and Bauer, arXiv:2411.08064, section 5.2), without dimensions, in the curl form
+# with centered edge values: the fourth-order bracket removes the grid-scale noise through the Laplacian of the velocity and of the
+# entropy, and keeps energy and mass. Its strength is about U / (16 c), as in thermal-instability-fourth-order.yaml.
+mesh:
+  dim: 2
+  cells: [96, 96]
+  origin: [-4.0, -4.0]
+  lengths: [8.0, 8.0]
+  periodic: true
+  grid_mapping: twisted-on-primal
+
+model:
+  poisson_brackets:
+    - type: curl-form
+      coriolis: 1.0
+      vorticity: {edge: centered}
+      transport: {depth: centered, buoyancy: ratio-of-means}
+  hamiltonian: {type: thermal-shallow-water}
+  entropy: {type: shallow-water, g: 1.0}
+  metric_brackets:
+    - {type: fourth-order-regularization, variable: entropy, strength: 0.00390625}
+
+initial-conditions:
+  name: thermal-vortex
+  params: {profile: gaussian, U0: 0.1, f: 1.0, s0: 1.0, H0: 1.0, radius: 1.0, perturbation: {amplitude: 0.01, waves: 4}}
+
+timestepping:
+  method: ssprk3
+  cfl: 0.5
+  final_time: 100.0
+
+output:
+  directory: runs/thermal-instability-curl-form-fourth-order
+  fields_every: 600
+  stats_every: 20

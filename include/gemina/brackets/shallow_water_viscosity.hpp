@@ -11,6 +11,7 @@
 
 namespace gemina {
 
+class CurlFormStress;
 class ShallowWaterCells;
 
 /**
@@ -88,7 +89,6 @@ public:
     void statistics(const State& x, StatsRow& row) const override;
 
 private:
-    struct CurlForm;
     struct LiePoisson;
     std::shared_ptr<const DecContext> ctx_;
     std::string path_;
@@ -96,7 +96,7 @@ private:
     std::size_t momentum_ = 0; // v or m
     const Entropy* S_ = nullptr;
     std::unique_ptr<ShallowWaterCells> cells_;
-    std::unique_ptr<CurlForm> curl_;  // one of the two
+    std::unique_ptr<CurlFormStress> curl_;  // one of the two
     std::unique_ptr<LiePoisson> lie_;
 };
 

@@ -8,6 +8,7 @@
 #include <functional>
 #include <numbers>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include <petscvec.h>
@@ -55,7 +56,8 @@ std::vector<std::string> all_meshes()
 const char* kIdealGas = "{type: ideal-gas, gamma: 1.4}";
 const char* kVanDerWaals = "{type: van-der-waals, a: 0.1, b: 0.075, gamma: 1.4}";
 
-Config config(const std::string& mesh, const std::string& eos = kIdealGas, const std::string& limiter = "relaxed")
+Config config(const std::string& mesh, const std::string& eos = kIdealGas, const std::string& limiter = "relaxed",
+              const std::string& order = "fourth")
 {
     Config c = Config::load_string(R"(
 model:
@@ -69,7 +71,7 @@ initial-conditions:
 timestepping: {method: ssprk3, cfl: 0.3, num_steps: 1}
 )");
     c.set("mesh", mesh);
-    c.set("model.metric_brackets", "[{type: fourth-order-regularization, limiter: " + limiter + "}]");
+    c.set("model.metric_brackets", "[{type: " + order + "-order-regularization, limiter: " + limiter + "}]");
     c.set("model.hamiltonian", "{type: compressible-euler, eos: " + eos + "}");
     return c;
 }
@@ -197,10 +199,12 @@ TEST_F(FourthOrder, ConservesAndProducesEntropy)
     // On rough states: mass, momentum and energy to round-off, positive entropy production (also by the statistic); with
     // generic gradients: symmetric, positive, and degenerate on the energy gradient.
     for (const auto& mesh : all_meshes())
-        for (const auto& [eos, limiter] : {std::pair{kIdealGas, "relaxed"}, std::pair{kIdealGas, "local"}, std::pair{kIdealGas, "none"},
-                                          std::pair{kVanDerWaals, "relaxed"}}) {
-            SCOPED_TRACE(mesh + " " + eos + " limiter " + limiter);
-            const Case c(config(mesh, eos, limiter));
+        for (const auto& [eos, limiter, order] :
+             {std::tuple{kIdealGas, "relaxed", "fourth"}, std::tuple{kIdealGas, "local", "fourth"}, std::tuple{kIdealGas, "none", "fourth"},
+              std::tuple{kVanDerWaals, "relaxed", "fourth"}, std::tuple{kIdealGas, "none", "second"}, std::tuple{kVanDerWaals, "relaxed", "second"}}) {
+            SCOPED_TRACE(mesh + " " + eos + " limiter " + limiter + " " + order);
+            const Case c(config(mesh, eos, limiter, order));
+            const std::string label = std::string(order) + "_order_";
             const State x = c.state([](const auto&, PetscInt i) { return rough(i); });
             Gradient dH = c.vars.make_gradient(), dS = c.vars.make_gradient();
             c.sys.energy_gradient(x, dH);
@@ -216,13 +220,15 @@ TEST_F(FourthOrder, ConservesAndProducesEntropy)
             }
             StatsRow row;
             c.sys.metric_brackets().at(0)->statistics(x, row);
-            EXPECT_NEAR(row.get("entropy_production_fourth-order-regularization"), production, 1e-11 * production);
-            EXPECT_GT(row.get("max_fourth_order_rate"), 0);
-            if (std::string(limiter) != "none") {
-                EXPECT_GE(row.get("min_fourth_order_factor"), 0);
-                EXPECT_LT(row.get("min_fourth_order_factor"), 1);
-                EXPECT_GT(row.get("mean_fourth_order_factor"), row.get("min_fourth_order_factor"));
-                EXPECT_LT(row.get("mean_fourth_order_factor"), 1);
+            EXPECT_NEAR(row.get(std::string("entropy_production_") + order + "-order-regularization"), production, 1e-11 * production);
+            EXPECT_GT(row.get("max_" + label + "rate"), 0);
+            if (std::string(limiter) != "none" && std::string(order) == "second") {
+                EXPECT_GT(row.get("min_second_order_factor"), 0.4); // (diffusion over the faces needs little limiting)
+            } else if (std::string(limiter) != "none") {
+                EXPECT_GE(row.get("min_" + label + "factor"), 0);
+                EXPECT_LT(row.get("min_" + label + "factor"), 1);
+                EXPECT_GT(row.get("mean_" + label + "factor"), row.get("min_" + label + "factor"));
+                EXPECT_LT(row.get("mean_" + label + "factor"), 1);
             }
 
             Gradient a = c.vars.make_gradient(), b = c.vars.make_gradient();

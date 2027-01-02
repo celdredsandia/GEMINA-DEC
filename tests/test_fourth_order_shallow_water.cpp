@@ -39,6 +39,12 @@ const std::vector<std::string> kMeshes = {
 struct Kind {
     bool moist;
     const char *entropy, *variable;
+    int order = 4;
+
+    [[nodiscard]] std::string type() const { return order == 2 ? "second-order-regularization" : "fourth-order-regularization"; }
+    [[nodiscard]] std::string label() const { return order == 2 ? "second_order" : "fourth_order"; }
+    /// The default strength: a wave of two cells decays at the rate speed / h.
+    [[nodiscard]] Real strength() const { return order == 2 ? 1.0 / 4 : 1.0 / 16; }
 };
 const char* kTotal = "{type: total-entropy, variable: S}";
 const std::vector<Kind> kKinds = {
@@ -50,6 +56,23 @@ const std::vector<Kind> kKinds = {
     {true, "{type: moist-shallow-water, family: ideal-gas-like, g: 1.0, H0: 1.0, q0: 0.1, alpha: 3.0}", "entropy"},
     {true, "{type: moist-shallow-water, family: zerroukat-allen, g: 1.0, H0: 1.0, q0: 0.1, alpha: 3.0}", "buoyancy"}};
 
+/// kKinds, and some of them with the bracket of second order.
+std::vector<Kind> all_kinds()
+{
+    std::vector<Kind> out = kKinds;
+    for (const std::size_t i : {0U, 1U, 2U, 5U, 6U}) {
+        out.push_back(kKinds[i]);
+        out.back().order = 2;
+    }
+    return out;
+}
+
+Kind second_order(Kind kind)
+{
+    kind.order = 2;
+    return kind;
+}
+
 Config config(const std::string& mesh, const Kind& kind, const std::string& limiter = "relaxed", bool mountain = false)
 {
     Config c = Config::load_string(R"(
@@ -59,7 +82,7 @@ initial-conditions: {name: shallow-water-gaussian}
 timestepping: {method: ssprk3, cfl: 0.3, num_steps: 1}
 )");
     c.set("mesh", mesh);
-    c.set("model.metric_brackets", "[{type: fourth-order-regularization, limiter: " + limiter + ", variable: " + kind.variable + "}]");
+    c.set("model.metric_brackets", "[{type: " + kind.type() + ", limiter: " + limiter + ", variable: " + kind.variable + "}]");
     c.set("model.hamiltonian", std::string("{type: ") + (kind.moist ? "moist-thermal-shallow-water, latent_energy: 0.5" : "thermal-shallow-water") +
                                    (mountain ? ", topography: {shape: gaussian, center: [0.5, 0.7], width: 0.15, amplitude: 0.4}}" : "}"));
     c.set("model.entropy", kind.entropy);
@@ -205,10 +228,10 @@ TEST_F(FourthOrderShallowWater, ConservesAndProducesEntropy)
     // with generic gradients: symmetric, positive, and degenerate on the energy gradient.
     const test::NodeByNode node_by_node;
     for (const auto& mesh : kMeshes)
-        for (const auto& kind : kKinds)
+        for (const auto& kind : all_kinds())
             for (const auto& [limiter, mountain] : {std::pair{"relaxed", false}, std::pair{"local", true}, std::pair{"none", true}}) {
                 if (mountain && mesh == kLine) continue;
-                SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable + " limiter " + limiter + (mountain ? " mountain" : ""));
+                SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable + " " + kind.label() + " limiter " + limiter + (mountain ? " mountain" : ""));
                 const Case c(config(mesh, kind, limiter, mountain));
                 const State x = c.state(rough);
                 Gradient dH = c.vars.make_gradient(), dS = c.vars.make_gradient();
@@ -231,8 +254,8 @@ TEST_F(FourthOrderShallowWater, ConservesAndProducesEntropy)
                 }
                 StatsRow row;
                 c.sys.metric_brackets().at(0)->statistics(x, row);
-                EXPECT_NEAR(row.get("entropy_production_fourth-order-regularization"), production, 1e-11 * production);
-                EXPECT_GT(row.get("max_fourth_order_rate"), 0);
+                EXPECT_NEAR(row.get("entropy_production_" + kind.type()), production, 1e-11 * production);
+                EXPECT_GT(row.get("max_" + kind.label() + "_rate"), 0);
 
                 Gradient a = c.vars.make_gradient(), b = c.vars.make_gradient();
                 generic_gradient(a, 3);
@@ -250,8 +273,8 @@ TEST_F(FourthOrderShallowWater, IsTheSameInMovingFrames)
 {
     const test::NodeByNode node_by_node;
     const std::array<Real, 2> V{7.3, -2.1};
-    for (const auto& kind : kKinds) {
-        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable);
+    for (const auto& kind : all_kinds()) {
+        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + " " + kind.label());
         const Case c(config(kMeshes[1], kind, "relaxed", true));
         const State y = c.bracket(c.state(rough)), z = c.bracket(c.state([&V](const Cell& at) {
             Point p = rough(at);
@@ -276,8 +299,8 @@ TEST_F(FourthOrderShallowWater, KeepsALakeAtRestAndUniformRatios)
     // ratios stay uniform, and so does a uniform velocity.
     const test::NodeByNode node_by_node;
     for (const auto& mesh : {kMeshes[1], kMeshes[2], kMeshes[3]})
-        for (const auto& kind : kKinds) {
-            SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable);
+        for (const auto& kind : all_kinds()) {
+            SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable + " " + kind.label());
             const Case c(config(mesh, kind, "relaxed", true));
             const State lake = c.state([](const Cell& at) { return Point{1.3 - at.bottom, 1.1, {0.05, 0.02, 0}, {0, 0}}; });
             const State wavy = c.state([](const Cell& at) { return Point{1.3 - at.bottom + 0.1 * noise(at.index, 0), 1.1, {0.05, 0.02, 0}, {0.3, -0.2}}; });
@@ -305,9 +328,9 @@ TEST_F(FourthOrderShallowWater, DampsGridScaleWaves)
     // no total of S can damp it.
     const test::NodeByNode node_by_node;
     const Real e = 1e-6, dx = 1.0 / 48, h0 = 1.2, s0 = 0.9, speed = std::sqrt(h0 * s0);
-    for (const auto& kind : kKinds)
+    for (const auto& kind : all_kinds())
         for (const bool buoyancy : {false, true}) {
-            SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + (buoyancy ? " buoyancy" : " depth"));
+            SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + " " + kind.label() + (buoyancy ? " buoyancy" : " depth"));
             const Case c(config(kLine, kind));
             const auto point = [&](Real size) {
                 return [=](const Cell& at) {
@@ -328,10 +351,10 @@ TEST_F(FourthOrderShallowWater, DampsGridScaleWaves)
 
 TEST_F(FourthOrderShallowWater, LeavesSmoothFlowAlone)
 {
-    // Third order in h, and no limiting.
+    // Third order in h (first order for the bracket of second order), and no limiting.
     const test::NodeByNode node_by_node;
-    for (const auto& kind : {kKinds[1], kKinds[2], kKinds[5], kKinds[6]}) {
-        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable);
+    for (const auto& kind : {kKinds[1], kKinds[2], kKinds[5], kKinds[6], second_order(kKinds[1]), second_order(kKinds[6])}) {
+        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + " " + kind.label());
         std::vector<Real> size, change;
         for (const char* cells : {"64", "128"}) {
             const std::string mesh = std::string("{dim: 1, cells: [") + cells + "], lengths: [1.0], periodic: true}";
@@ -347,7 +370,7 @@ TEST_F(FourthOrderShallowWater, LeavesSmoothFlowAlone)
             for (std::size_t i = 0; i < d.size(); ++i) VecAXPY(d[i].global_vec(), -1, rate[i].global_vec()); // (two meshes)
             change.push_back(d.norm2() / rate.norm2());
         }
-        EXPECT_NEAR(std::log2(size[0] / size[1]), 3.0, 0.15);
+        EXPECT_NEAR(std::log2(size[0] / size[1]), kind.order - 1.0, 0.15);
         EXPECT_LT(change[1], 1e-12) << change[0];
     }
 }
@@ -358,9 +381,9 @@ TEST_F(FourthOrderShallowWater, LimiterCreatesNoExtremes)
     // buoyancy from below (from above up to the heating) stay in the range of a cell and its face neighbours.
     const test::NodeByNode node_by_node;
     for (const auto& mesh : kMeshes)
-        for (const auto& kind : {Kind{false, "{type: shallow-water, g: 1.0}", "entropy"}, kKinds[2], kKinds[6]})
+        for (const auto& kind : {Kind{false, "{type: shallow-water, g: 1.0}", "entropy"}, kKinds[2], kKinds[6], second_order(kKinds[1]), second_order(kKinds[6])})
             for (const Real ratio : {0.0, 2.0, 20.0}) {
-                SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable + " ratio " + std::to_string(ratio));
+                SCOPED_TRACE(mesh + " " + kind.entropy + " " + kind.variable + " " + kind.label() + " ratio " + std::to_string(ratio));
                 const auto violation = [&](const char* limiter) {
                     const Case c(config(mesh, kind, limiter));
                     const State x = c.state([ratio](const Cell& at) {
@@ -372,7 +395,7 @@ TEST_F(FourthOrderShallowWater, LimiterCreatesNoExtremes)
                     StatsRow row;
                     c.sys.metric_brackets().at(0)->statistics(x, row);
                     State y = x.copy();
-                    y.axpy(1.0 / (16 * row.get("max_fourth_order_rate")), c.bracket(x)); // h / the largest speed
+                    y.axpy(kind.strength() / row.get("max_" + kind.label() + "_rate"), c.bracket(x)); // h / the largest speed
                     const auto C = c.vars.space("h");
                     const auto low = declib::NeighbourExtremum::create(C, declib::Extremum::Minimum);
                     const auto high = declib::NeighbourExtremum::create(C, declib::Extremum::Maximum);
@@ -400,7 +423,8 @@ TEST_F(FourthOrderShallowWater, LimiterCreatesNoExtremes)
                     return global_max(worst);
                 };
                 EXPECT_LT(violation("local"), 1e-9);
-                if (ratio == 2) EXPECT_GT(violation("none"), 1e-3);
+                if (ratio == 2 && kind.order == 4) EXPECT_GT(violation("none"), 1e-3);
+                if (ratio == 2 && kind.order == 2) EXPECT_LT(violation("none"), 1e-12); // (diffusion needs no limiter here)
             }
 }
 
@@ -409,8 +433,8 @@ TEST_F(FourthOrderShallowWater, GraphHasExactDerivatives)
     // The first and second derivatives in x, dH and dS are those of the active branch: Taylor tests, the dot-product test and
     // the symmetry of the second-order adjoint.
     const test::NodeByNode node_by_node;
-    for (const auto& kind : {kKinds[1], kKinds[2], kKinds[5]}) {
-        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable);
+    for (const auto& kind : {kKinds[1], kKinds[2], kKinds[5], second_order(kKinds[1]), second_order(kKinds[2])}) {
+        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + " " + kind.label());
         const Case c(config("{dim: 2, cells: [8, 8], lengths: [1.0, 1.5], periodic: [false, true]}", kind, "relaxed", true));
         const std::size_t m = c.vars.size();
         StateExprs xs, ps(m);
@@ -471,8 +495,8 @@ TEST_F(FourthOrderShallowWater, NewtonConvergesAndStepsKeepTheEnergy)
 {
     // Implicit steps of a bump of depth and buoyancy between walls, with everything linearized; energy-conserving steps keep
     // the energy to round-off while the entropy grows.
-    for (const auto& kind : {kKinds[1], kKinds[2]}) {
-        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable);
+    for (const auto& kind : {kKinds[1], kKinds[2], second_order(kKinds[1])}) {
+        SCOPED_TRACE(std::string(kind.entropy) + " " + kind.variable + " " + kind.label());
         Config c = config("{dim: 1, cells: [48], lengths: [1.0], periodic: false}", kind);
         c.set("initial-conditions.params", "{g: 1.0, H0: 1.0, dh: 0.3, c: 0.3}");
         c.set("output.stats_every", "1");

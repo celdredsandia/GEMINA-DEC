@@ -1,0 +1,25 @@
+# The thermal instability of a vortex in the curl form with centered edge values: without a metric bracket, with the fourth-order
+# and the second-order (H1) one, and WENO5 edge values for comparison; the second-order one in the Lie-Poisson form too.
+template: ../../configs/shallow-water/thermal-instability-curl-form-fourth-order.yaml
+run_name_template: "{variant}"
+variants:
+  centered: {model.metric_brackets: []}
+  weno5:
+    model.metric_brackets: []
+    model.poisson_brackets.0: {type: curl-form, coriolis: 1.0, vorticity: {edge: weno5}, transport: {depth: weno5, buoyancy: weno5}}
+  fourth-entropy: {}
+  fourth-buoyancy:
+    model.metric_brackets: [{type: fourth-order-regularization, variable: buoyancy, strength: 0.00390625}]
+  fourth-total-of-S:
+    model.entropy: {type: total-entropy, variable: S}
+  second-entropy:
+    model.metric_brackets: [{type: second-order-regularization, variable: entropy, strength: 0.00390625}]
+  second-entropy-weak:
+    model.metric_brackets: [{type: second-order-regularization, variable: entropy, strength: 0.0009765625}]
+  second-lie-poisson:
+    model.poisson_brackets.0: {type: lie-poisson, coriolis: 1.0, transport: {reconstruction: centered}}
+    model.metric_brackets: [{type: second-order-regularization, variable: entropy, strength: 0.00390625}]
+fixed:
+  mesh.cells: [96, 96]
+  output.fields_every: 0
+  output.stats_every: 50

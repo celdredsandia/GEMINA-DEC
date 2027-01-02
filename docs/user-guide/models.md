@@ -1684,12 +1684,13 @@ $h$, the pressure $hS/2$ and the temperature $hs/(2g)$, and the energy is a conv
 buoyancy where $\eta$ is 0. The Poisson brackets conserve this entropy to truncation error.
 
 (shallow-water-fourth-order)=
-### Fourth-order regularization of shallow water
+### Fourth- and second-order regularization of shallow water
 
 [`fourth-order-regularization`](#fourth-order-regularization) also works for `thermal-shallow-water` and
-`moist-thermal-shallow-water` in the `lie-poisson` form. It removes the grid-scale noise that centered transport makes, and
-conserves energy, mass, water and momentum exactly. `variable` names the density that it diffuses along with $h$ and $m$, and that
-receives the heating:
+`moist-thermal-shallow-water`, in the `lie-poisson` form and [in the curl form](#curl-form-regularization). It removes the grid-scale
+noise that centered transport makes, and conserves energy, mass and water exactly, in the Lie–Poisson form also momentum.
+`second-order-regularization` is [the same on first differences](#second-order-regularization). `variable` names the density
+that the bracket diffuses along with $h$ and $m$, and that receives the heating:
 
 ```yaml
   entropy: {type: shallow-water}
@@ -1711,7 +1712,7 @@ The moist model diffuses the water densities too, and uniform mixing ratios stay
 surface $h + b$ is smoothed in place of the depth, and a lake at rest stays at rest. The limiter bounds the surface, the mixing ratios and
 $S/h$ (or $e/h$); from above $S/h$ can pass its bound by the heating. $\pi$ and $s$ have to be positive at the start.
 The mesh, the other keys and the statistics are those of the
-[compressible Euler version](#fourth-order-regularization). `curl-form` is not supported.
+[compressible Euler version](#fourth-order-regularization).
 
 **Choose the strength for the flow.** The rate scales with the speed $c$ of the gravity waves, but the noise in the buoyancy grows
 with the flow $U$. Where the flow is slower than the waves the default `strength` of 1/16 damps more than it has to, and
@@ -1720,6 +1721,41 @@ instability then grows into clean spiral arms, with the noise and the kinetic en
 the perturbation, a few cells wide, is damped before it grows; at 1/4096 noise comes back. Centered transport alone breaks up
 at the grid scale ([the fourth-order bracket on the thermal instability of a
 vortex](../verification/generated/tswe-fourth-order.md)).
+
+(curl-form-regularization)=
+**In the curl form** the velocity $v$ is a 1-form on the edges, so the bracket is a sum of two, and each keeps the energy by itself:
+
+- on the edges the Laplacian $\Delta u = \nabla(\nabla\cdot u) + \nabla^\perp\zeta$ of the velocity,
+  $h\,u_t = -\Delta(h\nu\,\Delta u)$, with the heating $h\nu|\Delta u|^2/\pi$ in $S$;
+- in the cells the second differences of $e/h$ or $S/h$ (`variable`) and of the mixing ratios, with the limiter.
+
+The depth is left alone: waves of the surface are damped through the divergence of their velocity. Lakes at rest over a topography and uniform
+flows do not change. `velocity_strength` sets the strength of the first part, by default that of `strength`:
+
+```yaml
+    - type: fourth-order-regularization
+      variable: entropy
+      strength: 0.00390625
+      velocity_strength: 0.00390625   # curl form only
+```
+
+It runs on both grid mappings, on rectilinear and `stretched` meshes, periodic or with slip walls. Open boundaries are not supported. Beside a wall the
+stencils end, so the bracket has no force of its own there. An explicit integrator needs a step below about $0.6\,\Delta x/c$ at the
+default strengths. The example is `thermal-instability-curl-form-fourth-order.yaml`.
+
+(second-order-regularization)=
+**Second order (H1).** `second-order-regularization` takes the differences over the faces in place of second differences: it
+penalizes gradients, as viscosity and heat conduction do. All keys are the same, and it works for both forms (the curl form on
+rectilinear meshes) and for compressible Euler. Its diffusivity is $\nu = $ `strength` $\cdot\,c\,\Delta x$ with a default of 1/4, at which a
+wave of two cells decays as fast as with the fourth-order bracket at 1/16. In the curl form the velocity has the symmetric
+stress and the heating of [`shallow-water-viscosity`](#shallow-water-viscosity) with this $\nu$ and `lambda` 0, which damps the
+divergence twice as fast as shear.
+
+Prefer the fourth-order bracket for smooth flow. The second-order one is first-order accurate: on a steady vortex it multiplies
+the error of $S$ at 128 cells by 8 in the curl form and 4 in the Lie–Poisson form, where the fourth-order one adds 18 % and 4 % ([accuracy on a steady
+vortex](../verification/generated/tswe-regularization-accuracy.md)). On the thermal instability it also smooths the core of the vortex ([both orders in the
+curl form](../verification/generated/tswe-curl-form-regularization.md)). In return it creates no
+new extremes of its own.
 
 (moist-diffusion)=
 ### Heat conduction and diffusion

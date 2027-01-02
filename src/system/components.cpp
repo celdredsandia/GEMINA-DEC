@@ -211,6 +211,12 @@ void register_builtin_components()
         },
         "Abgrall-Busto-Dumbser / Svärd viscous regularization: common diffusion of (rho, m, E) with a symmetric or full stress and optional heat flux (symmetric, positive, degenerate)");
     MetricBracketRegistry::instance().add(
+        "second-order-regularization",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) {
+            return std::make_unique<FourthOrderRegularization>(std::move(ctx), b, 2);
+        },
+        "The same as fourth-order-regularization on first differences: diffusion with the heating that keeps the energy");
+    MetricBracketRegistry::instance().add(
         "fourth-order-regularization",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<FourthOrderRegularization>(std::move(ctx), b);

@@ -9,6 +9,7 @@
 #include "declib/declib.hpp"
 #include "declib/operators/flux_limiter.hpp"
 #include "../discrete/entry_formulas.hpp"
+#include "gemina/brackets/curl_form_regularization.hpp"
 #include "shallow_water_metric.hpp"
 #include "velocity_jumps.hpp"
 #include "gemina/core/errors.hpp"
@@ -32,22 +33,29 @@ struct FourthOrderRegularization::Ops {
     std::vector<declib::OpPtr> put;  // its transpose
     // Per axis: the undivided second difference of the cells with both neighbours, 0 in the cells beside a boundary.
     std::vector<std::shared_ptr<const declib::StencilOperator>> second;
-    std::vector<std::shared_ptr<const declib::StencilOperator>> back; // its transpose for values that are 0 in those cells
+    // Per axis: the difference of the bracket. Of order 4: `second`. Of order 2: the one over the face above a cell, kept as a value of
+    // that cell, 0 on a boundary.
+    std::vector<std::shared_ptr<const declib::StencilOperator>> difference;
+    std::vector<std::shared_ptr<const declib::StencilOperator>> back; // its transpose for values that are 0 where it is 0
+    // Order 2, per axis: the mean over the face above a cell (beside a boundary: the value), and its transpose.
+    std::vector<std::shared_ptr<const declib::StencilOperator>> mean, share;
     std::vector<std::shared_ptr<const declib::StencilOperator>> squared_jumps; // per axis: the mean of the two squared jumps
     std::vector<std::shared_ptr<const declib::StencilOperator>> common; // per axis: the part three neighbours share, as below
     std::vector<std::shared_ptr<const declib::StencilOperator>> extend; // per axis: into the cells beside a boundary (null: none)
     std::shared_ptr<const declib::Form> ones;                // 1 in every cell; beyond a boundary a stencil reads 0
     std::vector<std::shared_ptr<const declib::Form>> inner;  // per axis: 1 in the cells with both neighbours, 0 beside a
                                                              // boundary (null on a periodic axis)
+    std::vector<std::shared_ptr<const declib::Form>> sites;  // per axis: 1 where `difference` is not 0 (null: everywhere)
     // On a stretched grid, per axis: the parts -L^T (a value of the cell) that a cell receives from the cells below and
-    // above it, relative to that value and per volume (without the sign); empty on equal cells, where both are 1.
+    // above it, relative to that value and per volume (without the sign); empty on equal cells, where both are 1. Of order 2: from
+    // the face below and from the one above.
     std::vector<std::shared_ptr<const declib::Form>> from_below, from_above;
     std::shared_ptr<const declib::StencilOperator> lowest, highest; // over a cell and its face neighbours
     declib::Expr volume, sign, sign_m; // cell volumes, and the signs of the pairing of densities and vectors
-    std::vector<declib::Expr> inverse_width; // per axis: 1 / (the width of the cell)
+    std::vector<declib::Expr> inverse_width; // per axis: 1 / (the width of the cell, or the distance of the two cells)
     declib::Expr width;                      // the smallest width of the cell
     declib::Expr topography;                 // shallow water: the height of the bottom (null: 0)
-    std::vector<declib::Expr> bottom;        // per axis: its second difference
+    std::vector<declib::Expr> bottom;        // per axis: its difference
 };
 
 /// Point values per cell at a state: the densities (rho, m by component, s, and the water densities of a moist
@@ -119,10 +127,11 @@ declib::StencilValue part(const declib::StencilValue& room, const declib::Stenci
 
 } // namespace
 
-FourthOrderRegularization::FourthOrderRegularization(std::shared_ptr<const DecContext> ctx, const Config& block)
-    : ctx_(std::move(ctx)), path_(block.path())
+FourthOrderRegularization::FourthOrderRegularization(std::shared_ptr<const DecContext> ctx, const Config& block, int order)
+    : ctx_(std::move(ctx)), block_(block), path_(block.path()), order_(order), strength_(order == 2 ? 1.0 / 4 : 1.0 / 16)
 {
-    block.expect_keys({"type", "strength", "limiter", "point_jacobians", "variable"});
+    if (order != 2 && order != 4) throw Error("fourth-order-regularization: the order is 2 or 4");
+    block.expect_keys({"type", "strength", "limiter", "point_jacobians", "variable", "velocity_strength"});
     point_jacobians_ = point_jacobians_of(block);
     strength_ = block.get<Real>("strength", strength_);
     if (!(strength_ >= 0)) throw ConfigError(path_ + ".strength", "must be nonnegative");
@@ -136,21 +145,28 @@ FourthOrderRegularization::FourthOrderRegularization(std::shared_ptr<const DecCo
     }
     limited_ = limiter != "none";
     relaxed_ = limiter == "relaxed";
-    if (ctx_->mapped() && ctx_->geometry().type != MeshGeometry::Type::Stretched)
-        throw ConfigError(path_, "fourth-order-regularization needs a rectilinear or a stretched mesh: on the other mapped "
-                                 "ones its second differences do not remove linear fields, and momentum is not conserved");
 }
 
 FourthOrderRegularization::~FourthOrderRegularization() = default;
 
 void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian& H)
 {
+    curl_.reset();
+    if (vars.contains("v")) {
+        curl_ = std::make_unique<CurlFormRegularization>(ctx_, block_, order_);
+        curl_->bind(vars, H);
+        return;
+    }
+    if (ctx_->mapped() && ctx_->geometry().type != MeshGeometry::Type::Stretched)
+        throw ConfigError(path_, name() + " needs a rectilinear or a stretched mesh: on the other mapped "
+                                 "ones its differences do not remove linear fields, and momentum is not conserved");
     fluid_ = dynamic_cast<const FluidHamiltonian*>(&H);
     water_ = dynamic_cast<const ThermalShallowWaterHamiltonian*>(&H);
     if (!fluid_ && !water_)
         throw ConfigError(path_, "needs the energy of a fluid with a mass and an entropy density (compressible-euler, "
                                  "thermal-shallow-water or moist-thermal-shallow-water)");
-    if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket");
+    if (!vars.contains("m")) throw ConfigError(path_, "needs the momentum m of the lie-poisson bracket or the velocity v of curl-form");
+    if (block_.has("velocity_strength")) throw ConfigError(path_ + ".velocity_strength", "is for the curl form only");
     if (fluid_ && !variable_.empty()) throw ConfigError(path_ + ".variable", "is for the shallow water energies only");
     H_ = &H;
     vars_ = &vars;
@@ -228,6 +244,11 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
             return where(s, cell, here, s.read(0, cell), next);
         }, {o.inner.back()}));
     }
+    if (order_ == 2) face_differences(volume);
+    else {
+        o.difference = o.second;
+        o.sites = o.inner;
+    }
     o.lowest = declib::NeighbourExtremum::create(o.C, declib::Extremum::Minimum);
     o.highest = declib::NeighbourExtremum::create(o.C, declib::Extremum::Maximum);
     declib::Form sign = o.C->zeros(), sign_m = o.M->zeros(), width = o.C->zeros();
@@ -236,6 +257,10 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
     for (std::size_t a = 0; a < n; ++a) {
         declib::Form inverse = o.C->zeros();
         VecCopy(ctx_->axis_widths(static_cast<int>(a)).global_vec(), inverse.global_vec());
+        if (order_ == 2) { // (between the centers of the two cells)
+            const declib::Form width = inverse.copy();
+            o.mean[a]->apply({&width}, inverse);
+        }
         VecReciprocal(inverse.global_vec());
         o.inverse_width.push_back(declib::Expr::constant(std::move(inverse), "inverse cell widths"));
     }
@@ -253,28 +278,30 @@ void FourthOrderRegularization::bind(const VariableSet& vars, const Hamiltonian&
     declib::Form bottom = o.C->zeros();
     VecCopy(water_->topography().global_vec(), bottom.global_vec());
     if (bottom.norm2() == 0) return;
-    for (const auto& second : o.second) {
-        declib::Form curved = o.C->zeros();
-        second->apply({&bottom}, curved);
-        o.bottom.push_back(declib::Expr::constant(std::move(curved), "second difference of the topography"));
+    for (const auto& difference : o.difference) {
+        declib::Form d = o.C->zeros();
+        difference->apply({&bottom}, d);
+        o.bottom.push_back(declib::Expr::constant(std::move(d), "difference of the topography"));
     }
     o.topography = declib::Expr::constant(std::move(bottom), "topography");
 }
 
 void FourthOrderRegularization::bind_entropy(const Entropy& S)
 {
+    if (curl_) return curl_->bind_entropy(S);
     S_ = &S;
     if (!water_) return;
     // S itself is the entropy, or a nonlinear one of the densities, of which the bracket takes the gradient.
     const auto v = S.required_variables();
     if (std::find(v.begin(), v.end(), "S") == v.end())
-        throw ConfigError(path_, "fourth-order-regularization needs an entropy that depends on S: shallow-water, "
+        throw ConfigError(path_, name() + " needs an entropy that depends on S: shallow-water, "
                                  "moist-shallow-water, or total-entropy with variable: S");
     nonlinear_ = dynamic_cast<const TotalEntropy*>(&S) == nullptr;
 }
 
 void FourthOrderRegularization::adjust_initial_state(State& x) const
 {
+    if (curl_) return curl_->adjust_initial_state(x);
     if (!water_) return;
     cells_->check_temperature(*ctx_, x, path_, name());
     cells_->check_buoyancy(*ctx_, x, path_, name());
@@ -329,6 +356,67 @@ void FourthOrderRegularization::weigh_differences(std::size_t axis, const declib
         for (const unsigned cell : s.range_strata())
             s.assign(cell, s.coefficient(0, cell) * s.read(0, cell, down) - 2.0 * s.read(0, cell) + s.coefficient(1, cell) * s.read(0, cell, up));
     }, "transpose of the weighted second difference", {o.from_below[axis], o.from_above[axis]});
+}
+
+void FourthOrderRegularization::face_differences(const declib::Form& volume)
+{
+    auto& o = *ops_;
+    const bool stretched = ctx_->mapped();
+    constexpr Offset here{0, 0, 0};
+    o.back.clear();
+    o.from_below.clear();
+    o.from_above.clear();
+    for (std::size_t a = 0; a < o.pick.size(); ++a) {
+        const Offset up = along(static_cast<int>(a), 1), down = along(static_cast<int>(a), -1);
+        const auto stencil = [&o](const char* name, std::function<declib::StencilValue(declib::Stencil&, unsigned)> f,
+                                  const Coefficients& coefficients) {
+            return declib::StencilOperator::create({o.C}, o.C, [f = std::move(f)](declib::Stencil& s) {
+                for (const unsigned cell : s.range_strata()) s.assign(cell, f(s, cell));
+            }, name, coefficients);
+        };
+        Coefficients sites; // 1 in the cells with a neighbour above
+        if (!ctx_->periodic()[a]) {
+            declib::Form site = o.C->zeros();
+            stencil("cells with a neighbour above", [up](declib::Stencil& s, unsigned cell) { return s.read(0, cell, up); }, {})
+                ->apply({o.ones.get()}, site);
+            sites.push_back(std::make_shared<const declib::Form>(std::move(site)));
+        }
+        o.sites.push_back(sites.empty() ? nullptr : sites.front());
+        const bool bounded = !sites.empty();
+        o.difference.push_back(stencil("difference over a face", [=](declib::Stencil& s, unsigned cell) {
+            const auto d = s.read(0, cell, up) - s.read(0, cell);
+            return bounded ? where(s, cell, here, d, s.constant(0)) : d;
+        }, sites));
+        o.mean.push_back(stencil("mean over a face", [=](declib::Stencil& s, unsigned cell) {
+            const auto v = s.read(0, cell), m = 0.5 * (v + s.read(0, cell, up));
+            return bounded ? where(s, cell, here, m, v) : m;
+        }, sites));
+        if (!stretched) {
+            o.back.push_back(stencil("transpose of the difference over a face", [=](declib::Stencil& s, unsigned cell) {
+                return s.read(0, cell, down) - s.read(0, cell);
+            }, {}));
+            o.share.push_back(stencil("halves of two faces", [=](declib::Stencil& s, unsigned cell) {
+                return 0.5 * (s.read(0, cell, down) + s.read(0, cell));
+            }, {}));
+            continue;
+        }
+        // The volume between the centers of two cells is the mean of theirs.
+        declib::Form between = o.C->zeros(), below = o.C->zeros(), above = o.C->zeros();
+        o.mean[a]->apply({&volume}, between);
+        declib::StencilOperator::create({o.C, o.C}, o.C, [=](declib::Stencil& s) {
+            for (const unsigned cell : s.range_strata()) s.assign(cell, s.read(0, cell, down) / s.read(1, cell));
+        }, "part from the face below")->apply({&between, &volume}, below);
+        VecPointwiseDivide(above.global_vec(), between.global_vec(), volume.global_vec());
+        o.from_below.push_back(std::make_shared<const declib::Form>(std::move(below)));
+        o.from_above.push_back(std::make_shared<const declib::Form>(std::move(above)));
+        const Coefficients parts{o.from_below[a], o.from_above[a]};
+        o.back.push_back(stencil("transpose of the difference over a face", [=](declib::Stencil& s, unsigned cell) {
+            return s.coefficient(0, cell) * s.read(0, cell, down) - s.coefficient(1, cell) * s.read(0, cell);
+        }, parts));
+        o.share.push_back(stencil("halves of two faces", [=](declib::Stencil& s, unsigned cell) {
+            return 0.5 * (s.coefficient(0, cell) * s.read(0, cell, down) + s.coefficient(1, cell) * s.read(0, cell));
+        }, parts));
+    }
 }
 
 declib::Expr FourthOrderRegularization::on_cells(const declib::Expr& e) const
@@ -425,7 +513,7 @@ FourthOrderRegularization::Fields FourthOrderRegularization::fields(const StateE
     f.sigma = vw::divide(f.q.back(), f.rho);
 
     const auto th = fluid_->thermodynamics_nodes(x, point_jacobians_);
-    if (th.size() != 7) throw Error("fourth-order-regularization: the energy gives no thermodynamics as graph nodes");
+    if (th.size() != 7) throw Error(name() + ": the energy gives no thermodynamics as graph nodes");
     const declib::Expr &rho = th[0], &T = th[1], &c2 = th[2], &heat = th[3], &pT = th[6];
     // d2H (dq, dq) = compression drho^2 + 2 mixed drho dsigma + thermal dsigma^2 + rho |du|^2 per volume, from
     // dT/dsigma = rho T / C at fixed rho, dT/drho = T p_T / (rho C) at fixed sigma, C = rho c_v.
@@ -483,7 +571,7 @@ FourthOrderRegularization::Rooms FourthOrderRegularization::rooms(const Fields& 
         // bracket changes there in a step, and nothing beside a jump or in noise. And a small part of the range of the
         // neighbourhood: without it theta jumps from 1 to 0 where a part of a cell at an extreme changes its sign,
         // and Newton's method stalls there.
-        const Real scale = 16 * strength_ * static_cast<Real>(o.pick.size());
+        const Real scale = (order_ == 2 ? 4 : 16) * strength_ * static_cast<Real>(o.pick.size());
         constexpr Real share = 0.02;
         const auto allowance = [&](const declib::Expr& v, const declib::Expr& low, const declib::Expr& high) {
             declib::Expr sum;
@@ -522,12 +610,14 @@ declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& roo
     // Every cell receives three such parts per axis and gives each of them the share 1 / (3 dim) of its room, over the
     // step h / speed (h its smallest width): twice the step h / (2 speed) that the bounds are for, since x + t (R + R') is the mean of
     // x + 2 t R and x + 2 t R' and the rates R' of the rest of the system are given the other half.
+    // Of order 2 a face sends its value to the cell below it and takes it from the one above: two parts per axis and cell.
     const auto& o = *ops_;
     const declib::Expr &mass = parts.at(0), &entropy = parts.at(1);
     const Offset up = along(static_cast<int>(axis), 1), down = along(static_cast<int>(axis), -1);
-    const auto& inner = o.inner[axis]; // (the cells beside a boundary send nothing)
+    const auto& inner = o.sites[axis]; // (the others send nothing)
     const bool stretched = !o.from_below.empty();
-    const Real shares = 3.0 * static_cast<Real>(o.pick.size());
+    const bool faces = order_ == 2;
+    const Real shares = (faces ? 2.0 : 3.0) * static_cast<Real>(o.pick.size());
     Coefficients coefficients;
     if (inner) coefficients.push_back(inner);
     const unsigned first = inner ? 1 : 0; // (the parts from below and above on a stretched grid)
@@ -537,11 +627,12 @@ declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& roo
     const auto smallest = [&](const char* name, const std::vector<declib::Expr>& in, Part of_cell) {
         const auto op = declib::StencilOperator::create(
             std::vector<declib::SpacePtr>(in.size(), o.C), o.C,
-            [of_cell = std::move(of_cell), up, down, shares, stretched, first, bounded = inner != nullptr](declib::Stencil& s) {
+            [of_cell = std::move(of_cell), up, down, shares, stretched, faces, first, bounded = inner != nullptr](declib::Stencil& s) {
                 for (const unsigned cell : s.range_strata()) {
                     // (Input 0 is speed / h of the receiving cell.)
-                    auto least = of_cell(s, cell, Offset{0, 0, 0}, 2 * shares / s.read(0, cell));
-                    for (const unsigned side : {0U, 1U}) { // the cell above receives from below
+                    const auto own = (faces ? 1 : 2) * shares / s.read(0, cell);
+                    auto least = of_cell(s, cell, Offset{0, 0, 0}, faces && stretched ? s.coefficient(first + 1, cell) * own : own);
+                    for (unsigned side = 0; side < (faces ? 1U : 2U); ++side) { // the cell above receives from below
                         const Offset& to = side == 0 ? up : down;
                         const auto w = -shares / s.read(0, cell, to);
                         least = sm::min(least, of_cell(s, cell, to, stretched ? s.coefficient(first + side, cell, to) * w : w));
@@ -584,8 +675,9 @@ declib::Expr FourthOrderRegularization::factor(const Fields& f, const Rooms& roo
 }
 
 std::vector<declib::Expr> FourthOrderRegularization::expression(const StateExprs& x, const GradientExprs& dH,
-                                                                const GradientExprs& dS, const StateExprs&) const
+                                                                const GradientExprs& dS, const StateExprs& poisson) const
 {
+    if (curl_) return curl_->expression(x, dH, dS, poisson);
     return evaluate(x, dH, dS, nullptr);
 }
 
@@ -602,14 +694,20 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
         to_entropy_variable(f, g);
         to_entropy_variable(f, a);
     }
-    const declib::Expr &T = g[is], &as = a[is];
     const Rooms room = limited_ ? rooms(f) : Rooms{};
 
     std::vector<declib::Expr> rate(k); // of the densities
     for (std::size_t axis = 0; axis < n; ++axis) {
+        // The value of the cell, or of order 2 the mean of the two cells of the face.
+        const auto at = [&](const declib::Expr& v) { return order_ == 2 ? value_of(o.mean[axis], v) : v; };
+        const declib::Expr rho = at(f.rho), sigma = at(f.sigma), slope = f.slope ? at(f.slope) : f.slope;
+        const declib::Expr T = at(g[is]), as = at(a[is]);
+        std::vector<declib::Expr> u, ratios;
+        for (const auto& v : f.u) u.push_back(at(v));
+        for (const auto& v : f.ratios) ratios.push_back(at(v));
         const auto difference = [&](const std::vector<declib::Expr>& v) {
             std::vector<declib::Expr> out;
-            for (const auto& e : v) out.push_back(value_of(o.second[axis], e));
+            for (const auto& e : v) out.push_back(value_of(o.difference[axis], e));
             return out;
         };
         auto Lq = difference(f.q);
@@ -619,35 +717,37 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
             // difference, and uniform velocities, buoyancies and ratios stay uniform.
             const auto& b = o.bottom[axis];
             Lq[0] = Lq[0] + b;
-            for (std::size_t i = 0; i < n; ++i) Lq[1 + i] = Lq[1 + i] + vw::multiply(b, f.u[i]);
-            Lq[is] = Lq[is] + vw::multiply(b, f.sigma);
-            for (std::size_t i = 0; i < f.ratios.size(); ++i) Lq[is + 1 + i] = Lq[is + 1 + i] + vw::multiply(b, f.ratios[i]);
+            for (std::size_t i = 0; i < n; ++i) Lq[1 + i] = Lq[1 + i] + vw::multiply(b, u[i]);
+            Lq[is] = Lq[is] + vw::multiply(b, sigma);
+            for (std::size_t i = 0; i < f.ratios.size(); ++i) Lq[is + 1 + i] = Lq[is + 1 + i] + vw::multiply(b, ratios[i]);
         }
         // The changes of u and sigma that belong to the change Lq of the densities.
         const auto change = [&](const declib::Expr& value, const declib::Expr& dq) {
-            return detail::formula("change of a specific value", {f.rho, value, Lq[0], dq}, o.C,
+            return detail::formula("change of a specific value", {rho, value, Lq[0], dq}, o.C,
                                    [](const Values& v) { return (v[3] - v[1] * v[2]) / v[0]; });
         };
         std::vector<declib::Expr> du;
-        for (std::size_t i = 0; i < n; ++i) du.push_back(change(f.u[i], Lq[1 + i]));
+        for (std::size_t i = 0; i < n; ++i) du.push_back(change(u[i], Lq[1 + i]));
         declib::Expr internal;
         if (water_) {
-            declib::Expr ds = change(f.sigma, Lq[is]);
-            if (f.slope) ds = vw::divide(ds, f.slope);
-            internal = detail::formula("size of the internal energy", {f.compression, f.thermal, Lq[0], ds}, o.C,
+            declib::Expr ds = change(sigma, Lq[is]);
+            if (slope) ds = vw::divide(ds, slope);
+            internal = detail::formula("size of the internal energy", {at(f.compression), at(f.thermal), Lq[0], ds}, o.C,
                                        [](const Values& v) { return v[0] * v[2] * v[2] + v[1] * v[3] * v[3]; });
         } else {
             internal = detail::formula(
-                "second derivative of the internal energy", {f.compression, f.mixed, f.thermal, Lq[0], change(f.sigma, Lq.back())}, o.C,
+                "second derivative of the internal energy", {at(f.compression), at(f.mixed), at(f.thermal), Lq[0], change(sigma, Lq.back())}, o.C,
                 [](const Values& v) { return v[0] * v[3] * v[3] + 2.0 * v[1] * v[3] * v[4] + v[2] * v[4] * v[4]; });
         }
-        declib::Expr b = internal + vw::multiply(f.rho, dot(du, du)) + f.floor, floor = f.floor;
+        declib::Expr b = internal + vw::multiply(rho, dot(du, du)), floor = at(f.floor);
+        b = b + floor;
         const declib::Expr heat = dot(Lq, Lg); // Lx . L dH
         declib::Expr work = heat;              // Lx . Phi of the entropy, which is L dH where that is the variable
         if (other_entropy) {
-            work = vw::multiply(f.entropy[is], heat) - vw::multiply(T, dot(Lq, difference(f.entropy)));
-            b = vw::multiply(f.entropy[is], b);
-            floor = vw::multiply(f.entropy[is], floor);
+            const declib::Expr slope_S = at(f.entropy[is]);
+            work = vw::multiply(slope_S, heat) - vw::multiply(T, dot(Lq, difference(f.entropy)));
+            b = vw::multiply(slope_S, b);
+            floor = vw::multiply(slope_S, floor);
         }
         const declib::Expr psi = detail::formula("switch", {work, b, floor}, o.C, [](const Values& v) {
             const auto zero = v[0].stencil()->constant(0), one = v[0].stencil()->constant(1);
@@ -655,7 +755,7 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
             const auto t = sm::min(sm::max(10.0 * z, zero), one);
             return sm::select(z - 0.1, 1.0 / sm::max(z, 0.1 * one), 10.0 * t * (3.0 - 2.0 * t));
         });
-        declib::Expr weight = detail::formula("weight", {f.speed, psi, b, T, o.inverse_width[axis]}, o.C, [c = strength_](const Values& v) {
+        declib::Expr weight = detail::formula("weight", {at(f.speed), psi, b, T, o.inverse_width[axis]}, o.C, [c = strength_](const Values& v) {
             return c * v[4] * v[0] * v[1] / (v[3] * v[2]); // nu psi / (T b)
         });
         if (limited_) {
@@ -675,11 +775,12 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
         });
         const declib::Expr Tp = vw::multiply(T, p);
         for (std::size_t i = 0; i < k; ++i) {
-            // (Lq is 0 in the cells beside a boundary, so this is the transpose of `second` there too.)
+            // (Lq is 0 beside a boundary, so this is the transpose of `difference` there too.)
             const declib::Expr r = -1.0 * value_of(o.back[axis], vw::multiply(Tp, Lq[i]));
             rate[i] = rate[i] ? rate[i] + r : r;
         }
-        rate[is] = rate[is] + vw::multiply(p, heat);
+        const declib::Expr heating = vw::multiply(p, heat);
+        rate[is] = rate[is] + (order_ == 2 ? value_of(o.share[axis], heating) : heating);
     }
     if (entropy_variable) {
         // Back to S: e_S S_t = e_t - e_h h_t - e_Q Q_t.
@@ -708,6 +809,8 @@ std::vector<declib::Expr> FourthOrderRegularization::evaluate(const StateExprs& 
 
 void FourthOrderRegularization::statistics(const State& x, StatsRow& row) const
 {
+    if (curl_) return curl_->statistics(x, row);
+    const std::string label = order_ == 2 ? "second_order" : "fourth_order";
     const auto gradient = [](const declib::ScalarExpr& F, const StateExprs& v, const char* name) {
         const auto graph = declib::ComposedFunctional::create(F, v, name);
         GradientExprs g;
@@ -726,10 +829,10 @@ void FourthOrderRegularization::statistics(const State& x, StatsRow& row) const
                 if (dS[j]) sum = sum + declib::sum_of(vw::multiply(vw::multiply(on_cells(dS[j]), ops_->sign), on_cells(rate[j])));
             return sum;
         });
-        row.add("entropy_production_fourth-order-regularization", production, S_->unit() / Unit::time());
+        row.add("entropy_production_" + name(), production, S_->unit() / Unit::time());
     }
     const Real rate = stats_(x, "rate", [this](const StateExprs& v) { return declib::max_of(vw::divide(fields(v).speed, ops_->width)); });
-    row.add("max_fourth_order_rate", strength_ * rate, Unit::one() / Unit::time());
+    row.add("max_" + label + "_rate", strength_ * rate, Unit::one() / Unit::time());
     if (!limited_) return;
     const auto factors = [&](const StateExprs& v) {
         std::vector<declib::Expr> theta;
@@ -749,8 +852,8 @@ void FourthOrderRegularization::statistics(const State& x, StatsRow& row) const
     });
     PetscInt cells = 0;
     VecGetSize(ctx_->cell_volumes().global_vec(), &cells);
-    row.add("min_fourth_order_factor", least, Unit::one());
-    row.add("mean_fourth_order_factor", sum / static_cast<Real>(cells * ctx_->dim()), Unit::one());
+    row.add("min_" + label + "_factor", least, Unit::one());
+    row.add("mean_" + label + "_factor", sum / static_cast<Real>(cells * ctx_->dim()), Unit::one());
 }
 
 } // namespace gemina

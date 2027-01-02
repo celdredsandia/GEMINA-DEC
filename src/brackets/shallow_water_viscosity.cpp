@@ -12,76 +12,7 @@ namespace {
 
 namespace vw = declib::valuewise;
 
-/// One part of the strain on the staggered grid: E = d(u) - beta d(u[H]), with its weight.
-struct Part {
-    declib::Expr of_u;   // d(u[H])
-    declib::Expr stress; // weight times E[S]
-};
-
 } // namespace
-
-/// The strain of the velocity 1-form: d of the volume flux U = *v and of U and v with the y component flipped.
-struct ShallowWaterViscosity::CurlForm {
-    CurlForm(const DecContext& ctx, const VariableSet& vars, Real nu, Real lambda)
-        : nu_(nu), lambda_(lambda), edges_(ctx, vars.space("h")), force_(ctx, vars), dF_(edges_.divergence), dv_(force_.dv),
-          star_(declib::HodgeStar::create(vars.dual_space("v"))), R_(declib::TriskR::create(vars.space("h"))),
-          flip_(axis_signs(vars.dual_space("v"))), volume_(declib::trisk_cell_measures(vars.space("h"))),
-          vertex_volume_(dv_->range()->zeros())
-    {
-        R_->apply(volume_, vertex_volume_);
-    }
-
-    /// Adds the tendencies of v, S and v_wall.
-    void tendency(const ShallowWaterCells& cells, const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
-                  const declib::Expr& T, const declib::Expr& pi, const declib::Expr& beta, std::vector<declib::Expr>& out) const
-    {
-        const declib::Expr& h = x.at(cells.h);
-        const declib::Expr iv = cells.inverse_volumes(), flip = constant(flip_, "+1 (x) or -1 (y)");
-        const declib::Expr depth = edges_.mean(vw::multiply(h, iv));
-        const auto shearing = [&](const declib::Expr& U) { return (*dv_)((*star_)(vw::multiply(flip, U))); };
-        const declib::Expr U = vw::divide(dH.at(force_.v), depth);
-        declib::Expr G; // the velocity of the gradient dS, zero for an entropy of the densities
-        if (dS.at(force_.v)) G = vw::divide(dS.at(force_.v), depth);
-        const auto part = [&](const auto& strain, const declib::Expr& b, const declib::Expr& weight) {
-            Part p;
-            p.of_u = strain(U);
-            declib::Expr E;
-            if (b) E = -vw::multiply(b, p.of_u);
-            if (G) E = E ? E + strain(G) : strain(G);
-            p.stress = vw::multiply(weight, E);
-            return p;
-        };
-
-        // The divergence and the stretching at the mass points, as integrals over the cells.
-        const declib::Expr W = vw::multiply(vw::multiply(h, T), vw::multiply(iv, iv));
-        const Part div = part([&](const declib::Expr& u) { return (*dF_)(u); }, beta, (nu_ + lambda_) * W);
-        declib::Expr acceleration = (*declib::transpose(dF_))(div.stress), work = vw::multiply(div.stress, div.of_u);
-        if (nu_ > 0) {
-            const Part stretch = part([&](const declib::Expr& u) { return (*dF_)(vw::multiply(flip, u)); }, beta, nu_ * W);
-            // The shear at the vorticity points: weight h_v / (|v| mean(1 / T)).
-            const declib::Expr volume = constant(volume_, "|c|"), Rc = constant(vertex_volume_, "R|c|");
-            declib::Expr bv;
-            if (beta) bv = vw::divide((*R_)(vw::multiply(beta, volume)), Rc);
-            const declib::Expr Wv = vw::multiply(constant(*force_.vertex_weight, "0 on walls"),
-                                                 vw::divide((*R_)(h), vw::multiply((*R_)(vw::divide(volume, T)), Rc)));
-            const Part shear = part(shearing, bv, nu_ * Wv);
-            acceleration = acceleration + vw::multiply(flip, (*declib::transpose(dF_))(stretch.stress)) +
-                           vw::multiply(flip, (*declib::transpose(star_))((*declib::transpose(dv_))(shear.stress)));
-            work = work + vw::multiply(stretch.stress, stretch.of_u) +
-                   vw::multiply(volume, (*declib::transpose(R_))(vw::divide(vw::multiply(shear.stress, shear.of_u), Rc)));
-        }
-        force_.apply(vw::divide(acceleration, depth), out);
-        out[cells.S] = -vw::divide(work, pi);
-    }
-
-private:
-    Real nu_, lambda_;
-    CellPairs edges_;
-    CurlFormForce force_;
-    declib::OpPtr dF_, dv_, star_, R_;
-    declib::Form flip_;                   // of the components of the velocity
-    declib::Form volume_, vertex_volume_; // |c| and R|c|
-};
 
 /// The stress on the faces between cells and the bulk stress in the cells, for the momentum m.
 struct ShallowWaterViscosity::LiePoisson {
@@ -171,7 +102,7 @@ void ShallowWaterViscosity::bind(const VariableSet& vars, const Hamiltonian& H)
     lie_.reset();
     momentum_ = vars.index(vars.contains("v") ? "v" : "m");
     try {
-        if (vars.contains("v")) curl_ = std::make_unique<CurlForm>(*ctx_, vars, nu_, lambda_);
+        if (vars.contains("v")) curl_ = std::make_unique<CurlFormStress>(*ctx_, vars, nu_, lambda_);
         else lie_ = std::make_unique<LiePoisson>(*ctx_, vars, nu_, lambda_);
     } catch (const declib::Error& e) {
         throw ConfigError(path_, e.what());
