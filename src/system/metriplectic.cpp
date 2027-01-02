@@ -81,6 +81,7 @@ public:
         return true;
     }
     [[nodiscard]] bool has_exact_solution() const override { return ic_.has_exact_solution(); }
+    [[nodiscard]] int quadrature_order() const override { return ic_.quadrature_order(); }
 
 private:
     const InitialCondition& ic_;

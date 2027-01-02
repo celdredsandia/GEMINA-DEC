@@ -906,11 +906,17 @@ What changes with another star than the diagonal one:
 - **`cfl`** is scaled by the largest frequency of the discrete equations (a power iteration at the start),
   so Störmer–Verlet is stable up to $1/\sqrt 3$ with every such star, as on cubes with the diagonal one.
 - `high-order` stars need constant `epsilon` and `mu`; `collocation` takes profiles.
-- **Jumps of the material** belong on grid planes. The edges and faces that lie in the interface then take the mean of the two sides
-  (of `epsilon` for $\mathsf E$, of `1/mu` for $B$), except on an `annulus`. That gives about second order, also with the high-order stars.
+- **Jumps of the material** can lie anywhere with the `diagonal`, `metric-averaged` and `collocation` stars on boxes, `stretched`
+  meshes and the `annulus`. An edge and its dual face span a box one cell wide; where a coefficient jumps in it, the star takes the average of
+  layers there, harmonic along the edge of the arithmetic means across it, with the exact fraction of each side (for `mu` a face and its
+  dual edge). An interface normal to a grid axis then keeps second order, also with the high-order stars; one at an angle
+  to the axes is first order. (Where a field has a kink inside a cell, its mean over the cell is $O(h)$ from its value in the middle, which
+  shows as order 1.5 in `error_B`; the fields on either side are of second order.) Where the coefficient is smooth it is read at the point. The `galerkin` stars integrate it over each cell: put
+  the interfaces on grid planes for them, and on `wavy` and other skewed meshes for all stars.
 - `mesh.grid_mapping` must be `straight-on-primal`.
-- The implicit Runge–Kutta methods need a sparse matrix, so they refuse stars whose $\mathsf E$ is a
-  solve. The staggered and energy-conserving methods take every star.
+- The implicit Runge–Kutta methods solve each stage for $\mathsf E$ and take every star, without metric brackets
+  ([Time integration](time-integration.md)). With `dissipative-em` they need a sparse matrix, so they
+  refuse stars whose $\mathsf E$ is a solve. The staggered and energy-conserving methods take every star.
 - `dissipative-em` weighs its terms with the same stars unless its own `hodge_star` block names others
   (see [Dissipative electrodynamics](#dissipative-electrodynamics)).
 
@@ -1019,7 +1025,9 @@ without error columns.
   $X'' + (\varepsilon\omega^2 - k_y^2)X = 0$ in each layer, $X$ and $X'$
   continuous. `root` (1) picks the frequency in increasing order (root 1 is
   the fundamental, evanescent in the low-$\varepsilon$ layer when the contrast
-  is large), `mode_y` (1), `amplitude`.
+  is large), `mode_y` (1), `amplitude`. With `polarization: te` and a periodic $z$ axis the magnetic field is along $z$,
+  $\mathsf H_z = Y(x)\cos(k_y y)\cos\omega t$, and $E$ crosses the interface, where $Y'/\varepsilon$ is continuous. If the
+  interface is off the grid planes, look at `error_B`: the exact $E$ of the edges across it is not integrated exactly.
 - `annulus-mode` (`geometry: annulus`): a standing wave between two conducting cylinders,
   built from $u = R(r)\,g(\nu(\theta - \theta_0))$ with $R$ a combination of the Bessel functions
   $J_\nu(kr)$ and $Y_\nu(kr)$ and $\omega = k/\sqrt{\varepsilon\mu}$. `polarization: tm` (default) is
@@ -1036,7 +1044,8 @@ single mode's $k^2$ becomes the Yee grid's
 $K_h^2 = \sum_a (2/\Delta x_a)^2 \sin^2(k_a\Delta x_a/2)$ and $\mathsf H$ is
 scaled by $\prod_{a\ne c}\mathrm{sinc}(k_a\Delta x_a/2)$: the fields are then
 the exact solution of the semi-discrete equations and only the time error
-remains.
+remains, down to round-off: these fields and the `current` forcing are integrated over
+the faces by 7-point Gauss quadrature.
 
 The initial fields are the face fluxes of $\varepsilon E$ and $\mu H$ in a
 uniform medium. Where `epsilon` (or `mu`) is a profile, $D$ is
@@ -1105,8 +1114,10 @@ at the configs' resolutions:
 | `high-contrast-inclusion.yaml` | dielectric cube, $\varepsilon = 100$ | energy to the solver tolerance, $dB$ 2e-17 |
 | `current-sheet.yaml` | radiating current sheet | 2.6e-2 and 6.4e-3 at 256 and 512 cells |
 | `driven-cavity-resonance.yaml` | cavity driven at resonance (Yee) | 3.7e-2 at $t = 5$, $16^3$: the phase error $(\omega - \omega_h)t$ |
-| `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | no exact solution; `charge_balance` 1e-19 |
+| `hertzian-dipole.yaml` | Gaussian dipole pulse in a PEC box | `charge_balance` 1e-19; exact fields in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `open-oblique-wave.yaml` | wave through open faces at 45°, with its reflection | 6.6e-3 at $t = 1$ ($32^2$ cells) |
+| `lossy-cavity.yaml` | standing wave with conduction, magnetization relaxation and heat conduction | shadow energy to 1e-12 |
+| `cavity-implicit.yaml` | standing wave on a stretched grid at 5 times the explicit step | energy to 1e-12 |
 | `open-dipole.yaml` | dipole pulse in a box with absorbing faces | 1e-3 of the radiated energy left at $t = 3$ |
 
 ## Dissipative electrodynamics
@@ -1174,7 +1185,8 @@ any coefficients and any state (see
   $C_{qj}^2 \le C_{qq}C_{jj}$.
 - **Conductivity that varies in space.** `conductivity` takes a number or a profile block (the shapes of `epsilon`), which may be zero in
   places, such as `{shape: layers, axis: 0, interfaces: [0.25, 0.75], values: [0, 600, 0]}` for a slab in vacuum. The profile is a weight inside the star, so
-  the current keeps the order of the star where it is smooth. Edges in an interface take the mean of the two sides. With `ottinger` the profile is $C_{jj}$. It
+  the current keeps the order of the star where it is smooth. The conductor can end inside a cell, as for
+  `epsilon`: an edge takes the mean of the profile over its dual face. With `ottinger` the profile is $C_{jj}$. It
   does not combine with `thermoelectric`. On non-orthogonal meshes a jump needs `galerkin` or collocation with
   `metric_stencil: split`; the averaged stencils refuse it, because they are no sums of squares there.
 - **Heat law.** With `heat_law: coefficients` (the default) and constant $\hat C_{qq}$ the heat flux is
@@ -1213,7 +1225,7 @@ any coefficients and any state (see
   tolerance and treat a stiff conductivity implicitly; $H$ is not a
   polynomial, so give `quadrature_points` (4 is ample). Explicit Runge–Kutta
   methods work while $\hat C_{jj}\,dt/\varepsilon$ and the diffusion numbers
-  are small. With conductivity alone, `leapfrog-ohmic` is explicit and works for any conductivity
+  are small. `leapfrog-ohmic` takes the waves explicitly and the losses implicitly, for coefficients of any size
   ([Time integration](time-integration.md)). The other staggered methods do not take metric brackets themselves, but can advance
   the waves in a `split` step, with `exact-ohmic` for the conduction. Examples: `configs/maxwell/conducting-slab.yaml` and
   `configs/maxwell/split-damped-wave.yaml`.
@@ -1314,7 +1326,7 @@ dissipative test problems (energy-conserving method, configs in
 |---|---|---|
 | `charge-relaxation.yaml` | charge decaying in a conductor (potential IC) | `error_D` 6.9e-7 at $t = 0.5$: time error only |
 | `overdamped-plane-wave.yaml` | magnetic diffusion (slow real root) | 3.7e-3 (D), 1.0e-2 (B) at $t = 1$ |
-| `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets (no exact solution in C++) |
+| `thermoelectric-relaxation.yaml` | Seebeck relaxation from a temperature wave | budgets; linear solution in [Reference solutions](reference-solutions.md#maxwell-problems) |
 | `damped-cavity.yaml` | damped cavity mode, discrete wavenumber | 7.5e-9 (D), 1.4e-6 (B) at $t = 2$ |
 | `damped-cavity-scaled.yaml` | cavity with Ohmic loss in SI units, with [`scales`](#scaled-variables) | 1.3e-6 (D), 5.7e-5 (B) after one oscillation |
 | `heat-conduction-box.yaml` | heat conduction between adiabatic walls | $T$ reaches the mean of its initial profile (1.044) |

@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <optional>
+#include <utility>
 #include <string>
 #include <vector>
 
@@ -150,18 +151,26 @@ public:
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
     void statistics(const State& x, StatsRow& row) const override;
 
-    /// @brief Why conduct() does not cover this bracket, or empty.
+    /// @brief Why advance() does not cover this bracket, or empty.
     [[nodiscard]] std::string conduction_obstacle(Conduction how) const;
+    /// @brief Why advance_electric() and advance_magnetic() do not cover this bracket, or empty. @p open: with open faces.
+    [[nodiscard]] std::string step_obstacle(Conduction how, bool open) const;
+    /// @brief Whether the bracket has polarization relaxation, a loss of B: advance_magnetic() then takes the place of
+    ///        advance_electric().
+    [[nodiscard]] bool relaxes_polarization() const noexcept { return CEE_ > 0; }
     /**
-     * @brief Solve Ohmic conduction together with a constant source of D over @p dt: D' = a - J, J = sigma star E, while the
-     *        lost field energy heats the medium. For the integrators `exact-ohmic` (a = 0) and `leapfrog-ohmic`.
+     * @brief Solve the losses of D together with a constant source over @p dt, D' = a - J + d H*, while the lost field energy
+     *        heats the medium and the heat is conducted. For the integrators `exact-ohmic` (a = 0) and `leapfrog-ohmic`.
      *
-     * The step of D is an ElectricStep. With the diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and
-     * the step is exact or a midpoint rule (conduction_factors()). With another star and an eps or sigma that varies, the
-     * midpoint rule is a solve for the mean E of the ends, (M_eps + dt/2 M_sigma) E = D + dt a / 2, and there is no exact step.
+     * The step of D is an ElectricStep with Ohmic conduction and magnetization relaxation. Without the latter, and with the
+     * diagonal star, or another star and constant eps and sigma, J = r D dof by dof with r = sigma / eps, and the step is
+     * exact or a midpoint rule (conduction_factors()). Else the midpoint rule is a solve for the mean E of the ends, and there is
+     * no exact step.
      *
-     * The heat int J . E dt of an edge goes to its two end vertices in equal parts and heats them at constant volume. So the
-     * energy changes by the work int a . E dt of the source alone, to round-off, for any dt. With the diagonal star every
+     * The heat int J . E dt of an edge goes to its two end vertices in equal parts, that of a face, int H* . dE dt, to its four
+     * corners. Each vertex takes up its heat at constant volume; with heat conduction this is a HeatStep with the heat as a
+     * constant source, with the mass matrix of the star. So the energy changes by the work int a . E dt of
+     * the source alone, to round-off, for any dt. With the diagonal star every
      * vertex is heated, so the entropy grows; with the others D E of one edge can be negative, as in the bracket. At
      * a varying T the step differs from the bracket by O(h^2): there the ends of an edge share its entropy production
      * equally, not its heat, and with a star that is not diagonal the current feels T (not with `temperature: vertices`).
@@ -171,18 +180,34 @@ public:
      *        domain and heats nothing.
      * @throws Error where a vertex would lose all its heat.
      */
-    void conduct(State& x, const declib::Form* source, Real dt, Conduction how, const AbsorbingBoundary* open = nullptr) const;
-    /// @brief conduct() exactly, without a source: D decays as exp(-sigma dt / eps), and two half steps are one step.
+    void advance_electric(State& x, const declib::Form* source, Real dt, Conduction how, const AbsorbingBoundary* open = nullptr) const;
+    /**
+     * @brief Solve polarization relaxation together with a constant source of B over @p dt, B' = b - d E*, E* = C_EE star dH, by the
+     *        midpoint rule, with the heat as in advance_electric().
+     *
+     * With M the mass matrix of the edges without epsilon, M_mu that of the faces and C the curl, E* at the mean of the ends
+     * solves (M / C_EE + dt/2 C^T M_mu C) E* = C^T M_mu (B + dt b / 2) (ImplicitField), and is zero on the conducting walls. The heat of an
+     * edge is dt E* . dH.
+     */
+    void advance_magnetic(State& x, const declib::Form& source, Real dt) const;
+    /// @brief Conduction alone, exactly, without a source: D decays as exp(-sigma dt / eps), and two half steps are one step.
     void advance(State& x, Real dt) const;
 
 private:
     struct Ops;
     struct Step;
 
+    /// Give the vertices the heats @p q (in the layout of s) and conduct heat for @p dt.
+    void take_up(State& x, const declib::Form& q, Real dt) const;
+    /// The heats of edges and faces (either may be empty) as those of the vertices, in the layout of s.
+    [[nodiscard]] declib::Expr share(const declib::Expr& edges, const declib::Expr& faces) const;
+    /// The mass matrix of the edges without a weight, and a sparse equivalent, for heat conduction.
+    [[nodiscard]] std::pair<declib::OpPtr, declib::OpPtr> heat_mass() const;
+
     /// The conductivity at a point, in the solver's variables (Cjj_, or its profile, at least 1e-100).
     [[nodiscard]] Real conductivity(std::span<const Real> x) const;
     /// The conductivity's profile as a weight for the stars, or null.
-    [[nodiscard]] declib::MaterialPtr conductivity_weight() const;
+    [[nodiscard]] declib::MaterialPtr conductivity_weight(const declib::HodgeOptions& star) const;
     /// The mass matrix M_sigma of the edges with the energy's star. @throws declib::Error where there is none.
     [[nodiscard]] const declib::OpPtr& energy_mass() const;
     /// The tendencies of `temperature: vertices`, before the signs: the terms of s, D (edge layout) and their sums.
@@ -202,7 +227,7 @@ private:
     std::vector<declib::BoundaryRegion> walls_;
     std::size_t variables_ = 0;            // the number of variables
     std::vector<declib::SpacePtr> spaces_;   // their spaces
-    mutable std::unique_ptr<Step> step_;     // of conduct()
+    mutable std::unique_ptr<Step> step_;     // of advance_electric(), advance_magnetic() and take_up()
 };
 
 } // namespace gemina
