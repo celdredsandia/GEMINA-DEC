@@ -651,16 +651,16 @@ compressible-euler/wall-reflection.yaml/model/s:
   - 0.83821650387616231
   - -1.2147143677909797
 maxwell/cavity-implicit.yaml/energy:
-  - 0.062522986189166324
+  - 0.061775836659280672
 maxwell/cavity-implicit.yaml/energy gradient/B:
   - 0
   - 0
 maxwell/cavity-implicit.yaml/energy gradient/D:
-  - 2.9393099524537569
-  - 5.2199970875259467
+  - 2.9393058820132327
+  - 5.2201368974055047
 maxwell/cavity-implicit.yaml/model/B:
-  - 0.72044808100847779
-  - 0.021575723326754483
+  - 0.72044847366059783
+  - 0.021507103640078781
 maxwell/cavity-implicit.yaml/model/D:
   - 0
   - 0
