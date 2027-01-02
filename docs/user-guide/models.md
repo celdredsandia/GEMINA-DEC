@@ -196,9 +196,11 @@ at a wall from values on both sides of it (a `vector` velocity with forms on the
 primal complex, a `flux` with forms on the other one), the outermost value beyond
 the wall is set so that the interpolated one is zero. Densities between slip walls
 keep their total and closed forms stay closed, to round-off, on boxes and on mapped
-meshes. One case is left: densities on the dual complex (`straight-on-primal`) of a
-box with both slip walls and open faces, where some mass can pass a slip wall
-(about 0.1 % per period in `deformation` at $32^2$ cells).
+meshes, also beside open faces. Slip walls take no data: beyond them the forms are continued from
+the three nearest cells inside (DecLib++'s `ClosedWalls`), so forms on the dual complex, whose
+cells the walls cut, converge there too. A 1-form that turns with a full annulus has maximum
+errors of 4.5e-2, 3.7e-3 and 1.4e-4 with 16, 32 and 64 cells across (WENO5-Z). Along a walled axis of
+fewer than four cells there is no continuation, and zeros count as data.
 
 The data are written into DecLib++'s exterior values and read only where
 the velocity enters. A zero state (`state: {name: form-fields, params: {q:

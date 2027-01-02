@@ -442,4 +442,4 @@ What was done differently: no quiet machine was at hand. Two runs went side by s
 
 **Left.** Chris made `weno5-z` the default reconstruction of `prescribed-advection` (2026-12-27), in place of the first-order `upwind`; `weno7-z` would need a wider stencil than the default mesh has.
 The brackets of the other models keep `upwind`, since the study did not cover them. On rough grids name `mp5`. The user guide says which scheme to take for what. The items the study left to the codes
-were A15 to A19 of `TODO.md`; what remains of A15 and A18 is there.
+were A15 to A19 of `TODO.md`; A15 is done since 2027-01-02, what remains of A18 is there.

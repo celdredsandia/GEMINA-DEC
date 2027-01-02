@@ -129,7 +129,6 @@ the deviations listed in the plan's steps 4, 7 and 8).
 | | Item | Kind | Urgency | Waits on |
 |---|---|---|---|---|
 | [A1](#a1) | Archive the two old repositories | Fix | Next | Chris (a repository setting) |
-| [A15](#a15) | Prescribed advection: a closure for slip walls that cut dual cells | New | Later | DecLib++ (closed walls) |
 | [A18](#a18) | Prescribed advection: second-order fiber terms that are left | New | Later | DecLib++ (fiber term) |
 | [A3](#a3) | DecLib++ operators the two models wait for | New | Later | DecLib++ |
 | [A4](#a4) | Inflow data as parameters of the graph | New | Later |  |
@@ -513,13 +512,6 @@ in the `hodge-laplacian` model. The details of A6 are in the section before.
 - <a id="a7"></a>**A7. Mixed formulation in time, and a matrix-free primal solve**
   <br>`hodge-laplacian`: the mixed formulation in time (a DAE: `sigma` is algebraic), and a matrix-free primal
   solve option (HodgeLaplacianDEC's `matrix_free`).
-- <a id="a15"></a>**A15. Prescribed advection: a closure for slip walls that cut dual cells**
-  <br>Forms hosted on the dual complex, whose cells the walls cut, have two defects at slip walls. DecLib++ takes the zero exterior
-  values as data on the cut cells: a 1-form on an annulus does not converge in the max norm (0.65, 2.1, 1.4 with 16, 32, 64
-  cells across; with exact data at the circles 0.025, 0.008, 0.005; second order inside). And it opens all walls of cut cells once a form
-  has inflow data: on a box with both slip walls and open faces a density can cross the slip walls (0.1 % of its mass per
-  period in `deformation` at 32 x 32 cells). To do in DecLib++: walls marked as closed, with no flux through them and traces
-  from inside, for each wall.
 - <a id="a18"></a>**A18. Prescribed advection: second-order fiber terms that are left**
   <br>The fiber term of tangent- and cotangent-valued forms takes a velocity gradient of order 4 with `velocity_order` 4 or 6. It is
   still second order for a flux on a mapped mesh, whose value at a face centre already is, and in the adjoint fiber term.

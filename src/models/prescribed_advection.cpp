@@ -363,6 +363,7 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
         return v.type.degree == n && v.type.bundle.rank() == 1;
     });
     if (open_) close_slip_walls(*X_, *ctx_, velocity_order_, carrier_velocity_);
+    if (open_ && !use_skew) closed_walls_ = closed_walls();
 
     // The tendency -L_X alpha of every variable, as one expression graph.
     std::vector<declib::Expr> args, outputs;
@@ -384,6 +385,7 @@ PrescribedAdvection::PrescribedAdvection(std::shared_ptr<const DecContext> ctx, 
                 const bool wide = std::all_of(ctx_->cells().begin(), ctx_->cells().end(), [](PetscInt c) { return c >= 5; });
                 if (velocity_order_ >= 4 && wide && !(ctx_->mapped() && rep == "flux")) o.gradient_order = 4;
                 o.mixing_ratio = density_bounds;
+                o.closed_walls = closed_walls_;
                 if (euler_step_) {
                     o.flux_limiter = declib::LimitedFlux::create(ctx_->space(v.type), limiter_options_);
                     o.time_step = euler_step_.get();
@@ -513,6 +515,32 @@ void PrescribedAdvection::check_run_kind(const std::string& kind, const Config& 
     if (euler_step_ && kind != "timestepping")
         throw ConfigError(config.child("model").child("transport").child("flux_limiter").path(),
                           "it bounds time steps: not in a " + kind + " run");
+}
+
+std::shared_ptr<const declib::ClosedWalls> PrescribedAdvection::closed_walls() const
+{
+    const auto open = [](const BoundarySegment& s) { return s.type != BoundaryType::SlipWall; };
+    // DecLib++ continues the forms beyond a closed wall from cells inside, which a grid of fewer than four does not have.
+    bool any = false;
+    for (int a = 0; a < ctx_->dim(); ++a) {
+        if (ctx_->periodic()[a]) continue;
+        if (ctx_->cells()[a] < 4) return nullptr;
+        for (int side = 0; side < 2; ++side) {
+            const auto b = ctx_->boundary(a, side);
+            any = any || b == BoundaryType::SlipWall || b == BoundaryType::Mixed;
+        }
+    }
+    if (!any) return nullptr;
+    return declib::ClosedWalls::create(ctx_->manifold_ptr(), [ctx = ctx_, open](int axis, int side, std::span<const Real> xi) {
+        // The centre of a cell at the wall, as a point of the face (a cell cut by another wall is centred on that wall).
+        std::array<Real, 3> s{}, x{}, normal{};
+        for (std::size_t a = 0; a < xi.size(); ++a)
+            s[a] = std::clamp((xi[a] - ctx->origin()[a]) / ctx->lengths()[a], Real(0), Real(1));
+        ctx->face_point(axis, side, s, x, normal);
+        for (const auto* seg : ctx->segments(axis, side))
+            if (seg->contains(std::span<const Real>(x.data(), xi.size()))) return !open(*seg);
+        return true;
+    });
 }
 
 void PrescribedAdvection::check_slip_walls(const Config& model) const
@@ -788,10 +816,11 @@ void PrescribedAdvection::set_inflow(Real t, State& w) const
             }
             data[static_cast<std::size_t>(k)](x, v);
         };
-        // With data DecLib++ opens the walls of cut cells to a density and extrapolates the velocity to them. Without
-        // any the walls are closed, as they should be when every face is a slip wall.
-        if (type.degree == n && !ctx_->has_open_boundaries() && ctx_->space(type)->cells().complex == declib::Complex::Dual) continue;
-        // Dual-hosted forms close their cut boundary cells with the data, so every face gets some (zero off inflow).
+        // Beyond slip walls DecLib++ continues the forms from inside (closed_walls()), whatever the values there. On grids
+        // too coarse for that zeros are data of the cut cells, and without any the walls are closed to a density.
+        if (!ctx_->has_open_boundaries() &&
+            (closed_walls_ || (type.degree == n && ctx_->space(type)->cells().complex == declib::Complex::Dual)))
+            continue;
         w[i].set_exterior_values(omega, components_kind(type, n), declib::Quadrature{6});
     }
 }

@@ -43,16 +43,16 @@ class AdvectionMeasures : public Advection {};
 
 TEST_F(AdvectionMeasures, ErrorsConvergeOnAnAnnulus)
 {
+    // Straight 1-forms and twisted 2-forms are hosted on the dual complex, whose cells the two circles cut: there DecLib++
+    // continues them from inside. With zeros beyond the circles the maximum error of the 1-form did not converge.
     for (int k : {0, 1, 2})
         for (const char* o : {"straight", "twisted"}) {
             Real e[2][3];
             for (int i : {0, 1}) {
                 const auto sim = simulate(annulus(k, o, "flux", 16 << i, "{shape: gaussian, center: [1.0, 0.0], width: 0.25}"));
                 const StatsRow& last = sim->history().back();
-                // Straight 1-forms are hosted on the dual complex, whose cut cells at the two circles do not converge.
-                const std::string in = k == 1 && std::string(o) == "straight" ? "interior_" : "";
-                e[i][0] = last.get("error_l1_" + in + "q"), e[i][1] = last.get("error_l2_" + in + "q");
-                e[i][2] = last.get("error_linf_" + in + "q");
+                e[i][0] = last.get("error_l1_q"), e[i][1] = last.get("error_l2_q");
+                e[i][2] = last.get("error_linf_q");
             }
             PetscPrintf(PETSC_COMM_WORLD, "  annulus %d-form %-8s rates %.2f %.2f %.2f\n", k, o, std::log2(e[0][0] / e[1][0]),
                         std::log2(e[0][1] / e[1][1]), std::log2(e[0][2] / e[1][2]));
