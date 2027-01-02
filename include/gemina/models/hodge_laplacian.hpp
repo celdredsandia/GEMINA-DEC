@@ -117,6 +117,8 @@ public:
     ///        star that is not diagonal its matrix-free form, preconditioned by multigrid on
     ///        HodgeProblem::lumped_schur_complement().
     void steady_solver_options(declib::LinearSolverOptions& options) const override;
+    /// @brief set_auxiliary_space_preconditioner(), for `preconditioner: auxiliary-space`.
+    void steady_solver_setup(KSP ksp) const override;
     /// @brief Set the harmonic part to the manufactured solution's (or zero).
     void steady_solution(Real t, State& x) const override;
     /// @brief \f$K\f$ (primal) or the mixed block operator, homogeneous conditions.
@@ -170,6 +172,7 @@ private:
     bool mixed_ = false;
     declib::HodgeOptions star_;
     HodgePrimalOperator primal_op_ = HodgePrimalOperator::DecLib;
+    bool auxiliary_space_ = false; // set_auxiliary_space_preconditioner() in steady runs, not the Schur complement
     // `measures`: the star of the common norm and the layer of cells at the walls that is measured apart.
     std::optional<declib::HodgeOptions> preconditioner_star_; // the star of the preconditioner of steady runs, unless star_
     std::optional<declib::HodgeOptions> common_star_;

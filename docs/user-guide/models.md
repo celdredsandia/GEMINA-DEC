@@ -432,8 +432,9 @@ matrices of the dual cells are the sparse ones; every scheme can do this except
 data on `natural` faces. The error columns use the norm of the chosen star. Steady runs of the mixed form
 precondition the Schur complement with
 $M_k D\,\mathrm{diag}(M_{k-1})^{-1} D^T M_k + D^T M_{k+1} D$, factored by MUMPS
-in 1D and 2D and approximated by multigrid (GAMG) in 3D, or without MUMPS; the
-options `-steady_fieldsplit_u_pc_type` and so on override it.
+in 1D and 2D, or approximated by multigrid (GAMG) without MUMPS; the
+options `-steady_fieldsplit_u_pc_type` and so on override it. In 3D the
+default is another one, described below (`preconditioner`).
 
 That matrix has many entries for the high orders, and multigrid works badly on
 it. `preconditioner_star` (a block like `hodge_star`, off by default) builds
@@ -448,12 +449,34 @@ model:
 
 With smooth coefficients of moderate size and moderately skewed meshes the
 iterations do not grow with the grid while this matrix is factored (1D and
-2D), and a run on $128^2$ cells is about ten times faster for the high orders. In 3D, and on uniform 2D grids, BoomerAMG
+2D), and a run on $128^2$ cells is about ten times faster for the high orders. On uniform 2D grids, BoomerAMG
 (`petsc: {options: "-steady_fieldsplit_u_pc_type hypre"}`, where PETSc has it)
 is as good as the factorization. On skewed grids its iterations grow. **Leave it out** with large contrasts (above about 10), tensors at an
 angle to the grid, and maps close to folding: the two stars then differ too
 much and the solve needs thousands of iterations. The matrix of the star
 itself, factored, needs about 40 in all these cases.
+
+**In 3D, and for hard coefficients**, `preconditioner` chooses the method:
+
+| `preconditioner` | Method |
+|---|---|
+| `schur-complement` | the one above; the default in 1D and 2D, and in 3D without hypre |
+| `auxiliary-space` | the inner products of the spaces of $\sigma$ and $u$; the default in 3D. Needs PETSc with hypre |
+
+`auxiliary-space` solves with the two matrices
+
+$$ M_{k-1} + \alpha^{-1} D^T M_k D, \qquad \alpha M_k + D^T M_{k+1} D, $$
+
+where $\alpha$ is about the lowest eigenvalue, by a few steps of CG. Those
+are preconditioned with the same matrices of a low-order star
+(`preconditioner_star`, Whitney forms by default) and hypre's multigrid for
+each kind of form: BoomerAMG for 0-forms, AMS for 1-forms, ADS for 2-forms.
+Here the low-order star is good enough for any contrast, because both
+matrices have the same kernel and grow with the coefficients in the same
+way. The solver needs 10 to 60 iterations whatever the grid and the
+contrast. The options of the two solves begin with `-steady_space_sigma_` and
+`-steady_space_u_`. With smooth coefficients `schur-complement` with
+`preconditioner_star` and BoomerAMG is faster in 3D ({doc}`hodge-stars`).
 
 **Comparing stars.** The errors `error_weighted_u`, `error_du` and
 `error_delta_u` are measured with the star that solved the problem. The block

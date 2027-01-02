@@ -343,8 +343,8 @@ For errors of a few percent the diagonal or the metric-averaged star is enough, 
 \item On \textbf{rough grids} only the discrete geometric star keeps converging.
 \item \textbf{Strong anisotropy} at an angle to the grid needs a star of order 6 or MGD 4, also for modest accuracy.
 \item \textbf{Weights that jump} need a second-order star, or collocation on a uniform grid. MGD is of first order there.
-\item \textbf{Solvers:} the matrix of a low-order star preconditions a high-order one well on smooth problems, and fails on hard ones.
+\item \textbf{Solvers:} the matrix of a low-order star preconditions a high-order one well on smooth problems. On hard ones use the own matrix in 2D, and auxiliary spaces (AMS, ADS) in 3D.
 \item \textbf{Forms on the dual grid} need no other star: MGD is as good there or better, second-order stars lose half an order at essential walls.
 \end{itemize}
-\textbf{Left open:} high-order stars that stop at interfaces, preconditioners for hard 3D problems, larger 3D grids.
+\textbf{Left open:} high-order stars that stop at interfaces, larger 3D grids.
 \end{frame}

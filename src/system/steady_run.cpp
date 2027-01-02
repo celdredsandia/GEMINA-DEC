@@ -66,6 +66,7 @@ void SteadyRun::solve()
         auto start = Clock::now();
         solver.set_problem(problem);
         const KSP ksp = reinterpret_cast<KSP>(solver.ksp());
+        if (ksp) own->steady_solver_setup(ksp);
         if (cost_) {
             // The factorizations, which would otherwise be part of the first solve.
             if (ksp && (KSPSetUp(ksp) || KSPSetUpOnBlocks(ksp))) throw Error("steady run: PETSc error in KSPSetUp");

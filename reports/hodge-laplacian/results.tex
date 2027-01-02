@@ -711,7 +711,7 @@ $10^5$ or a tensor ratio of 1000. The low-order matrix is a good preconditioner 
 \item \textbf{Contrast:} already at 10 MGD needs 130 to 180 iterations, at 100 MGD 4 needs 8600, and at 1000 no Galerkin star finishes within a minute.
 \item \textbf{Tensors along the axes} are tolerable up to a ratio of 100 (50 to 320 iterations). \textbf{At $45^\circ$} a ratio of 10 costs 100 to 330 iterations and a ratio of 100 thousands.
 \end{itemize}
-BoomerAMG on the own matrix fails in the same places. So the model keeps the own matrix by default, and the low-order one is an option, \texttt{preconditioner\_star}.
+BoomerAMG on the own matrix fails in the same places. So the model keeps the own matrix by default in 2D, and the low-order one is an option, \texttt{preconditioner\_star}.
 
 \begin{figure}[htbp]
 \centering
@@ -733,8 +733,30 @@ With the low-order matrix the ranking is the same and the gaps at small errors a
 (Table~\ref{tab:solvers-scalar}). With GAMG, the model's default, the counts of the high-order stars grow slowly, up to 78 for MGD 6. The low-order matrix brings nothing here.
 
 \paragraph{Three dimensions.} A factorization is too large, so multigrid is all there is (Table~\ref{tab:solvers-cube}). With the low-order matrix the iterations are the same from $12^3$ to $24^3$ cells: 15 for collocation 4
-and 40 to 48 for the Galerkin stars. MGD 4 takes 2.1 seconds on $12^3$ cells instead of 40 with the model's default, GAMG on the own matrix, which does not finish on $16^3$ cells within the limit. On $24^3$ cells it takes 35 seconds, a quarter of
+and 40 to 48 for the Galerkin stars. MGD 4 takes 2.1 seconds on $12^3$ cells instead of 40 with GAMG on the own matrix, the default when these runs were made, which does not finish on $16^3$ cells within the limit. On $24^3$ cells it takes 35 seconds, a quarter of
 them for setup, for 52 million matrix entries. Collocation 4 is much cheaper there: 3.2 seconds for an error of $6\cdot10^{-4}$, against $3\cdot10^{-4}$ for MGD 4.
+
+\paragraph{Hard problems in three dimensions.}\label{par:spaces} The low-order Schur complement fails with contrast because of its first term, $M_k D\,\mathrm{diag}(M_{k-1})^{-1}D^T M_k$. It measures the
+codifferential, and a field whose codifferential vanishes for one star has one that does not vanish for the other. The ratio of the two forms then grows like $w_k^2/(w_{k-1}w_{k+1})$. The
+inner products of the spaces do not have this fault. The mixed system is well conditioned in them \cite{AFW2006,MardalWinther2011}, so
+\[
+\begin{pmatrix} M_{k-1} + \alpha^{-1} D^T M_k D & 0 \\ 0 & \alpha M_k + D^T M_{k+1} D \end{pmatrix}^{-1}
+\]
+with $\alpha$ near the lowest eigenvalue is a good preconditioner, whatever the weights. Both blocks are sums of masses, which grow with the weights, and $D$ does not depend on the star. So a low-order star
+gives equivalent blocks, with the constants of the mass matrices, which the contrast does not enter. The blocks are solved by CG to $10^{-3}$, preconditioned with the blocks of Whitney forms and the multigrid
+methods of hypre for each space: BoomerAMG for 0-forms, AMS for 1-forms and ADS for 2-forms \cite{HiptmairXu2007,KolevVassilevski2009,KolevVassilevski2012}.
+
+Table~\ref{tab:solvers-spaces} has the results. The iterations stay between 15 and 62 up to a contrast of $10^4$ and for a tensor of ratio 100 at $45^\circ$, and they do not grow with the grid. MGD 4 takes 63 seconds
+on $24^3$ cells at a contrast of 100. On $8^3$ cells, with natural walls, it takes 1.4 seconds there and GAMG on the own matrix 35. On smooth problems the low-order Schur complement with BoomerAMG stays the faster one: on $24^3$ cells it takes 3.2 seconds for
+collocation 4, against 31 here, and 35 for MGD 4, against 51. A large contrast needs a smaller tolerance: the iteration stops by the residual, and a factorization usually overshoots it.
+The model uses the auxiliary spaces by default in 3D. The key is \texttt{preconditioner: auxiliary-space}.
+
+\begin{table}[htbp]
+\centering\small
+\caption{The auxiliary-space preconditioner in 3D, uniform cube, essential walls: iterations of FGMRES, steps of CG for $u$ in all of them, and seconds for setup and solution. Top: collocation 4. Bottom: MGD 4.}\label{tab:solvers-spaces}
+\resizebox{\linewidth}{!}{\input{tables/solvers-spaces-collocation-4}}\\[8pt]
+\resizebox{\linewidth}{!}{\input{tables/solvers-spaces-mgd-4}}
+\end{table}
 
 \paragraph{Assembled or matrix-free MGD.} The star can also be applied without its matrix, by integrating over the cells again (Table~\ref{tab:solvers-free}). Without the matrix, the build
 is 3 to 7 times faster and a product 4 to 16 times slower for MGD. The matrix pays off after 20 to 90 products. Every solve above needs hundreds
