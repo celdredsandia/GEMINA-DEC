@@ -8,7 +8,7 @@
 
 namespace gemina {
 
-std::function<Real(std::span<const Real>)> sampled_function(const DecContext& ctx, std::function<Real(std::span<const Real>)> f, InterfaceMean mean)
+PointFunction sampled_function(const DecContext& ctx, PointFunction f, InterfaceMean mean)
 {
     if (!ctx.keeps_box()) return f;
     const std::vector<Real> low = ctx.origin(), length = ctx.lengths();
@@ -30,7 +30,7 @@ std::function<Real(std::span<const Real>)> sampled_function(const DecContext& ct
     };
 }
 
-declib::MaterialPtr sampled_material(const DecContext& ctx, std::function<Real(std::span<const Real>)> f, InterfaceMean mean)
+declib::MaterialPtr sampled_material(const DecContext& ctx, PointFunction f, InterfaceMean mean)
 {
     return declib::Material::from_function(ctx.manifold().geometry_ptr(), [f = sampled_function(ctx, std::move(f), mean)](std::span<const Real> x, std::span<Real> v) { v[0] = f(x); });
 }
