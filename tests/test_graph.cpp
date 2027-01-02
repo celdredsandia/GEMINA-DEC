@@ -344,7 +344,8 @@ TEST_F(Graph, BracketPartsAndGroupsAddUpOnEveryKindOfExample)
         sys->entropy_gradient(x, dS);
         sys->rhs_frozen(x, dH, sys->has_metric() ? &dS : nullptr, graph);
         EXPECT_LE(component_distance(graph, ref), tol);
-        // The groups of a partitioned Poisson bracket add up to it (`model` without the metric brackets).
+        // The groups of a partitioned Poisson bracket add up to it (`model` without the metric brackets). They are the
+        // bracket in the domain: what leaves and enters through open faces is the boundary term beside them.
         if (sys->brackets_partitioned()) {
             std::vector<bool> poisson = sys->expand_terms(model);
             std::fill(poisson.begin() + static_cast<std::ptrdiff_t>(model.size()), poisson.end(), false);
@@ -352,6 +353,9 @@ TEST_F(Graph, BracketPartsAndGroupsAddUpOnEveryKindOfExample)
             graph.fill(0);
             sys->group_tendency(0, x, graph);
             sys->group_tendency(1, x, graph);
+            State faces = vars.make_state();
+            EXPECT_EQ(sys->boundary_term(x, faces), !sys->open_obstacle().empty());
+            graph.axpy(1, faces);
             EXPECT_LE(component_distance(graph, ref), tol);
         }
         ++checked;
