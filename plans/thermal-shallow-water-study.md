@@ -657,7 +657,7 @@ report; data: `reports/thermal-shallow-water/data/grids-*.csv`; runner: `reports
 
 ## AA. Defaults at open sides, and open sides on other grids
 
-2027-01-02. Step 1 of [the plan for what is left](thermal-shallow-water-remaining.md) (S26, S27). Replaces the numbers for discs and the sentence on defaults in section Z. Details: the section on open sides of the report; 344 runs in `openings.csv`.
+2027-01-02. Step 1 of [the plan for what is left](thermal-shallow-water-remaining.md) (S29, S27). Replaces the numbers for discs and the sentence on defaults in section Z. Details: the section on open sides of the report; 344 runs in `openings.csv`.
 
 - **A defect behind `inflow` sides:** in the first face inside, WENO5 and WENO7 have one cell upstream and took the others from downstream. Waves of two cells grow there when the flow is faster than about half the waves, in a box as in a ring, with every option of the sides. Discs that crossed a ring sector ended with errors of 10 to 19 % on $32^2$ cells, and the runs stopped on $64^2$ cells. A linear model in one dimension has the same growth, at a rate that doubles with the number of cells.
 - **The cure, part of `open_values: faces`:** the mean of the two cells in that face, for the transport and the force. The bracket stays skew. Discs in the ring sector then have errors of $3\cdot10^{-5}$ to $4\cdot10^{-5}$ on $64^2$ cells, a quarter of those of CF or less. The price is second order in that face: in the box discs have $3.4\cdot10^{-5}$ (leaving) and $3.6\cdot10^{-5}$ (entering), 2 and 3.4 times the numbers of section Z.

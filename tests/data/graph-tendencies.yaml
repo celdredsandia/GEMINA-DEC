@@ -1666,6 +1666,37 @@ shallow-water/open-channel-jet-curl-form.yaml/model/v:
 shallow-water/open-channel-jet-curl-form.yaml/model/v_wall:
   - 31.228588156282424
   - 67.871478033570241
+shallow-water/thermal-instability-fourth-order.yaml/energy:
+  - 30.964155817563192
+shallow-water/thermal-instability-fourth-order.yaml/energy gradient/S:
+  - 48.000010738347967
+  - 4.2331373040100493
+shallow-water/thermal-instability-fourth-order.yaml/energy gradient/h:
+  - 46.445647508044622
+  - 2.6223250165322209
+shallow-water/thermal-instability-fourth-order.yaml/energy gradient/m:
+  - 3.5050898248102054
+  - 0.0095425693653361093
+shallow-water/thermal-instability-fourth-order.yaml/entropy:
+  - -2.3848331034290555
+shallow-water/thermal-instability-fourth-order.yaml/entropy gradient/S:
+  - 100.39653366013718
+  - 8.2474278048340572
+shallow-water/thermal-instability-fourth-order.yaml/entropy gradient/h:
+  - 99.873874983515577
+  - -5.788728462659126
+shallow-water/thermal-instability-fourth-order.yaml/entropy gradient/m:
+  - 0
+  - 0
+shallow-water/thermal-instability-fourth-order.yaml/model/S:
+  - 0.0022610602137432762
+  - 4.5949421157756419e-05
+shallow-water/thermal-instability-fourth-order.yaml/model/h:
+  - 0.0032746370749626723
+  - -0.00085692033972023594
+shallow-water/thermal-instability-fourth-order.yaml/model/m:
+  - 0.0029535270724093637
+  - -0.0072596852044158619
 shallow-water/thermal-lake-at-rest-a.yaml/energy:
   - 6.7543339524629004e+19
 shallow-water/thermal-lake-at-rest-a.yaml/energy gradient/Qc:

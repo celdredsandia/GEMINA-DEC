@@ -1,6 +1,7 @@
 /**
  * @file fourth_order_regularization.hpp
- * @brief Metric bracket on second differences: hyperdiffusion of (rho, m, s) that keeps the total energy.
+ * @brief Metric bracket on second differences: hyperdiffusion of (rho, m, s), or of (h, m, S) in shallow water, that keeps the
+ *        total energy.
  */
 #pragma once
 
@@ -15,8 +16,11 @@
 
 namespace gemina {
 
+class ShallowWaterCells;
+class ThermalShallowWaterHamiltonian;
+
 /**
- * @brief Fourth-order dissipation of the Lie-Poisson compressible Euler equations.
+ * @brief Fourth-order dissipation of the Lie-Poisson compressible Euler and thermal shallow water equations.
  *
  * With x = (rho, m, s) per volume, the gradient dH = (B, u, T) and L the
  * undivided second difference along an axis, the force of a gradient a and
@@ -80,9 +84,29 @@ namespace gemina {
  * width of the cell along the axis in nu and its smallest width in the limiter's step. All of the above
  * holds, with h the smallest over the cells in the bounds on the step.
  *
+ * **Shallow water** (`thermal-shallow-water`, `moist-thermal-shallow-water`, with `lie-poisson`). The depth h takes the
+ * place of rho, and `variable` names the density that takes the place of s, which also receives the heating:
+ *
+ * - `entropy` (the default): the density e = h eta of the model's entropy. Then T = pi / e_S, pi = dH/dS = h / 2 + b, and the
+ *   gradients are those by (h, m, e, Q); S_t follows from e_S S_t = e_t - e_h h_t - e_Q Q_t. With
+ *   `total-entropy` of S this is S itself.
+ * - `buoyancy`: S, with T = pi, whatever the entropy is. The weight is then the one for which the tendency
+ *   on dS is -L (nu L x) where the switch is open: z compares Lx . Phi(dS) with its size.
+ *
+ * The energy is no convex function of S: the energy h |du|^2 + P dh dS of a change has no sign, so nothing that
+ * conserves energy and only raises the total of S can damp a wave of the buoyancy at uniform depth. With
+ * `total-entropy` such waves are left alone. A concave entropy (`shallow-water`, `moist-shallow-water`) gives
+ * them a force, in both variables. The measure b is h |du|^2 + P (s dh^2 + h^2 ds^2 / (2 s)), times e_S for `buoyancy`.
+ *
+ * The water densities Q of the moist model are diffused with h, so uniform mixing ratios stay uniform. Over a topography
+ * b, L h is replaced by L (h + b) and the other densities move with that water, L m + u L b, L S + s L b, ..., so a lake at
+ * rest stays at rest. The limiter bounds the surface h + b in place of the depth (which keeps at least half of the lowest one around it),
+ * and from both sides the mixing ratios and e / h or S / h (from above up to the heating). pi and s have to be
+ * positive at the start.
+ *
  * Only rectilinear and stretched meshes. YAML: `strength` (1/16, >= 0; at 1/16 a
  * wave of two cells decays at the rate speed / h per axis), `limiter`
- * (`relaxed`, `local` or `none`) and `point_jacobians`.
+ * (`relaxed`, `local` or `none`), `variable` (shallow water: `entropy` or `buoyancy`) and `point_jacobians` (compressible Euler).
  *
  * Statistics: `entropy_production_fourth-order-regularization`, (S, S),
  * `max_fourth_order_rate`, the largest nu (with the smallest width of each cell), and with the limiter
@@ -97,7 +121,8 @@ public:
     [[nodiscard]] std::string name() const override { return "fourth-order-regularization"; }
     [[nodiscard]] bool supports_scales() const override { return true; }
     void bind(const VariableSet& vars, const Hamiltonian& H) override;
-    void bind_entropy(const Entropy& S) override { S_ = &S; }
+    void bind_entropy(const Entropy& S) override;
+    void adjust_initial_state(State& x) const override;
     /// @brief The tendency above, linear in @p dS.
     [[nodiscard]] std::vector<declib::Expr> expression(const StateExprs& x, const GradientExprs& dH,
                                                        const GradientExprs& dS, const StateExprs& poisson) const override;
@@ -115,11 +140,14 @@ private:
     /// The values per cell of a gradient (a_rho, a_m by component, a_s).
     [[nodiscard]] std::vector<declib::Expr> gradient_values(const GradientExprs& a) const;
     [[nodiscard]] Fields fields(const StateExprs& x) const;
+    [[nodiscard]] Fields water_fields(const StateExprs& x) const;
+    /// The gradient values @p a by (h, m, S, water) as those by (h, m, the entropy density, water).
+    void to_entropy_variable(const Fields& f, std::vector<declib::Expr>& a) const;
     [[nodiscard]] Rooms rooms(const Fields& f) const;
-    /// The limiter's factor for the parts of rho and s that a cell sends along @p axis: 2 and twice -1 times
-    /// (@p mass, @p entropy) to itself and its neighbours.
-    [[nodiscard]] declib::Expr factor(const Fields& f, const Rooms& room, std::size_t axis, const declib::Expr& mass,
-                                      const declib::Expr& entropy) const;
+    /// The limiter's factor for the parts of rho, s and the water that a cell sends along @p axis: 2 and twice -1 times
+    /// @p parts to itself and its neighbours.
+    [[nodiscard]] declib::Expr factor(const Fields& f, const Rooms& room, std::size_t axis,
+                                      const std::vector<declib::Expr>& parts) const;
     /// expression(); the limiter's factors per axis are appended to @p factors where that is given.
     [[nodiscard]] std::vector<declib::Expr> evaluate(const StateExprs& x, const GradientExprs& dH, const GradientExprs& dS,
                                                      std::vector<declib::Expr>* factors) const;
@@ -130,7 +158,12 @@ private:
     bool limited_ = true, relaxed_ = true;
     PointJacobians point_jacobians_ = PointJacobians::Cached;
     const Hamiltonian* H_ = nullptr;
-    const FluidHamiltonian* fluid_ = nullptr; ///< the same object
+    const FluidHamiltonian* fluid_ = nullptr; ///< the same object, or
+    const ThermalShallowWaterHamiltonian* water_ = nullptr;
+    std::string variable_;                    ///< `variable`, empty: not given
+    bool nonlinear_ = false;                  ///< shallow water: the entropy is not the total of S
+    std::vector<std::size_t> iwater_;         ///< Qv, Qc, Qr of a moist fluid
+    std::unique_ptr<ShallowWaterCells> cells_;
     const Entropy* S_ = nullptr;
     const VariableSet* vars_ = nullptr;
     std::size_t im_ = 0, irho_ = 0, is_ = 0;

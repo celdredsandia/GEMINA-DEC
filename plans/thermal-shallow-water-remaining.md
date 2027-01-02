@@ -1,7 +1,7 @@
 # Plan: what is left for thermal shallow water after the study
 
 2027-01-01. A plan, not documentation. It covers the shallow water items of `TODO.md` (S8 to S11, S16, S18, S19, S21, S23 to S25) and two gaps of
-[the study](thermal-shallow-water-study.md) that had no item (now S26 and S27). Chris asked for it after the study's
+[the study](thermal-shallow-water-study.md) that had no item (now S29 and S27). Chris asked for it after the study's
 last optional steps. "Measured" marks numbers obtained for this plan; the others are those of `TODO.md` and the study.
 
 ## A. Summary
@@ -10,7 +10,7 @@ Five steps, each one pull request or a few, in this order:
 
 | Step | Items | What it gives | Size | Needs DecLib++ |
 |---|---|---|---|---|
-| 1 (done) | S26, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
+| 1 (done) | S29, S27 | the options of open sides as defaults, and open sides checked on stretched and curved grids | small | no |
 | 2 | S18, S19 | limiters, Lie transport, viscosity and diffusion at open sides; several types on a side; flow faster than the waves | large | no, to be confirmed for the Lie transport |
 | 3 | S16, S24, S11, S25 | second order at walls and open sides in the curl form | medium | S16 |
 | 4 | S8 (S9 closed) | no-slip walls, viscosity and moist diffusion on mapped grids; Lie transport beside `straight-on-primal` walls | large | S9 |
@@ -28,11 +28,11 @@ Steps 1 and 2 come first because limited-area runs need them. Step 3 only touche
 
 ## B. Step 1: defaults at open sides, and other grids
 
-**Done on 2027-01-02** (section AA of the study). S26: both options are the defaults in shallow water. Compressible Euler keeps the old ones, because standing and slow shocks get
+**Done on 2027-01-02** (section AA of the study). S29: both options are the defaults in shallow water. Compressible Euler keeps the old ones, because standing and slow shocks get
 worse in some studies; what is left there is E27 of `TODO.md`. S27: order 2 on stretched grids and for discs on a sector of a ring, order 1 to 1.5 on wavy ones, which take `transmissive` sides only (S28), after a cure: reconstructions of order 5 and more let waves grow behind every `inflow` side
 with fast flow. The plan was:
 
-**S26. Make `open_condition: characteristic` and `open_values: faces` the defaults of `lie-poisson`.**
+**S29. Make `open_condition: characteristic` and `open_values: faces` the defaults of `lie-poisson`.**
 
 - Together they are at least as good as the old rules in every run of the study that has both, and much better for waves and for what the flow carries.
 - Shallow water first. No configuration or verification study of shallow water uses `lie-poisson` with open sides, so nothing has to be recomputed; `tswe-open` and `tswe-open-waves` get `lie-poisson` cases.
@@ -116,4 +116,4 @@ Each gets one search with a fixed end, then a choice between a fix and a paragra
 
 1. **Order:** step 2 (open sides) comes before step 4 (viscosity on mapped grids).
 2. **S9, S21 and S23** are closed as documented limits, because other settings avoid all three. They are off `TODO.md`; the guide says what to use instead. Step 4 is S8 and step 5 is S10.
-3. **Defaults (S26):** shallow water and compressible Euler may have different ones. The comparison spoke against a change for Euler, so they do for now (E27).
+3. **Defaults (S29):** shallow water and compressible Euler may have different ones. The comparison spoke against a change for Euler, so they do for now (E27).

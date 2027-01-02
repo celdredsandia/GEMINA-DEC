@@ -16,6 +16,7 @@
 #include "gemina/functionals/compressible_euler.hpp"
 #include "gemina/forcings/rain_formation.hpp"
 #include "gemina/functionals/shallow_water.hpp"
+#include "gemina/functionals/shallow_water_entropy.hpp"
 #include "gemina/functionals/maxwell.hpp"
 #include "gemina/functionals/moist_shallow_water.hpp"
 #include "gemina/ic/euler_fields.hpp"
@@ -181,6 +182,10 @@ void register_builtin_components()
             return std::make_unique<MoistShallowWaterEntropy>(std::move(ctx), b);
         },
         "entropy of moist thermal shallow water, largest on the saturation curve of Zerroukat and Allen");
+    EntropyRegistry::instance().add(
+        "shallow-water",
+        [](std::shared_ptr<const DecContext> ctx, const Config& b) { return std::make_unique<ShallowWaterEntropy>(std::move(ctx), b); },
+        "S_tot = integral h eta(S / h), a concave function of the buoyancy, for thermal shallow water");
     MetricBracketRegistry::instance().add(
         "phase-change",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
@@ -210,7 +215,7 @@ void register_builtin_components()
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
             return std::make_unique<FourthOrderRegularization>(std::move(ctx), b);
         },
-        "Hyperdiffusion of (rho, m, s) with the heating that keeps the energy, a rank-one mobility on second differences (symmetric, positive, degenerate; rectilinear meshes)");
+        "Hyperdiffusion of (rho, m, s), or of (h, m, S) and the water in shallow water, with the heating that keeps the energy, a rank-one mobility on second differences (symmetric, positive, degenerate; rectilinear meshes)");
     MetricBracketRegistry::instance().add(
         "entropy-dissipation",
         [](std::shared_ptr<const DecContext> ctx, const Config& b) {
